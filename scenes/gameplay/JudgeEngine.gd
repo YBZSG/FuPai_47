@@ -1,0 +1,677 @@
+class_name JudgeEngine
+extends Node
+
+## 核心判定引擎：处理五类音符判定、血量、Fever 能量、连击、得分与防作弊边缘逻辑
+
+signal judgement_made(note_id: int, result: String, detail: String, note_type: String, dir: String)
+signal hp_changed(current_hp: float, max_hp: float)
+signal score_changed(score: int, combo: int, max_combo: int)
+signal fever_changed(energy: float, max_energy: float, is_active: bool, time_left_ms: float)
+signal fever_activated()
+signal fever_ended()
+signal player_defeated()
+signal note_updated(note_data: Dictionary)
+signal hold_state_changed(is_holding: bool, dir: String)
+signal parry_deflected(note_id: int, shot_index: int)
+
+const MAX_HP: float = 100.0
+const MAX_FEVER: float = 100.0
+const FEVER_DURATION_MS: float = 10000.0
+const HOLD_EARLY_RELEASE_GRACE_MS: float = 150.0
+const HOLD_BREAK_INVULN_MS: float = 500.0
+const PARRY_HIT_INVULN_MS: float = 300.0
+
+var hp: float = MAX_HP
+var fever_energy: float = 0.0
+var is_fever_active: bool = false
+var fever_end_time_ms: float = 0.0
+var fever_lesson_until_ms := 0.0
+var _fever_length_ms := FEVER_DURATION_MS
+var score: int = 0
+var combo: int = 0
+var max_combo: int = 0
+var perfect_count: int = 0
+var good_count: int = 0
+var miss_count: int = 0
+var is_defeated: bool = false
+
+var notes: Array[Dictionary] = []
+
+var _touch_input: TouchInputManager = null
+var shield_used: bool = false
+var retained_bonus: float = 0.0
+var _invincible_until_ms: float = -1.0
+var _parry_hit_invuln_until_ms: float = -1.0
+var _active_hold_note_id: int = -1
+
+
+func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> void:
+	_touch_input = touch_input
+	if not _touch_input.swipe_detected.is_connected(_on_swipe_detected):
+		_touch_input.swipe_detected.connect(_on_swipe_detected)
+	if not _touch_input.touch_released.is_connected(_on_touch_released):
+		_touch_input.touch_released.connect(_on_touch_released)
+	if not _touch_input.frenzy_tap.is_connected(_on_frenzy_tap):
+		_touch_input.frenzy_tap.connect(_on_frenzy_tap)
+
+	hp = MAX_HP
+	shield_used = false
+	retained_bonus = 0.0
+	fever_energy = 0.0
+	is_fever_active = false
+	fever_end_time_ms = 0.0
+	fever_lesson_until_ms = 0.0
+	_fever_length_ms = FEVER_DURATION_MS
+	score = 0
+	combo = 0
+	max_combo = 0
+	perfect_count = 0
+	good_count = 0
+	miss_count = 0
+	is_defeated = false
+	_invincible_until_ms = -1.0
+	_parry_hit_invuln_until_ms = -1.0
+	_active_hold_note_id = -1
+
+	notes.clear()
+	for raw: Dictionary in chart_notes:
+		var item: Dictionary = _build_runtime_note(raw)
+		notes.append(item)
+
+	hp_changed.emit(hp, MAX_HP)
+	score_changed.emit(score, combo, max_combo)
+	fever_changed.emit(fever_energy, MAX_FEVER, is_fever_active, 0.0)
+
+
+func _build_runtime_note(raw: Dictionary) -> Dictionary:
+	var note_type: String = str(raw.get("type", "note"))
+	var time_ms: float = float(raw.get("time_ms", 0.0))
+	var duration_ms: float = float(raw.get("duration_ms", 0.0))
+	var item: Dictionary = {
+		"id": int(raw.get("id", 0)),
+		"type": note_type,
+		"orig_type": note_type,
+		"keep_silver": raw.get("keep_silver", false),
+		"time_ms": time_ms,
+		"duration_ms": duration_ms,
+		"dir": str(raw.get("dir", "right")),
+		"end_note_dir": str(raw.get("end_note_dir", "")),
+		"enemy_type": str(raw.get("enemy_type", "grunt")),
+		"fever_max_taps": int(raw.get("fever_max_taps", 10)),
+		"state": "pending",
+		"hold_touch_id": -1,
+		"hold_body_done": false,
+		"hold_last_tick_ms": time_ms,
+		"end_note_state": "pending" if str(raw.get("end_note_dir", "")) != "" else "none",
+		"parry_touch_id": -1,
+		"parry_had_miss": false,
+		"frenzy_taps": 0,
+		"roll_offsets_ms": raw.get("roll_offsets_ms", []),
+		"roll_played": {},
+		"roll_slot": -1,
+		"frenzy_end_ms": time_ms + maxf(duration_ms, 1400.0),
+	}
+
+	# Parry 弹列：将 duration_ms 均分为 4 发来弹
+	if note_type == "parry":
+		var volley: Array[Dictionary] = []
+		var offsets: Array = raw.get("volley_offsets_ms",[0.0,duration_ms/3.0,duration_ms*2.0/3.0,duration_ms])
+		for offset: Variant in offsets:
+			volley.append({
+				"time_ms": time_ms+float(offset),
+				"state": "pending",
+			})
+		item["volley"] = volley
+
+	# Slash 子拍列表
+	if note_type == "slash":
+		var sub_list: Array[Dictionary] = []
+		var raw_subs: Array = raw.get("sub_hits", []) as Array
+		var max_offset: float = 0.0
+		for sub_var: Variant in raw_subs:
+			var sub_dict: Dictionary = sub_var as Dictionary
+			var off_ms: float = float(sub_dict.get("offset_ms", 0.0))
+			max_offset = maxf(max_offset, off_ms)
+			sub_list.append({
+				"offset_ms": off_ms,
+				"time_ms": time_ms + off_ms,
+				"dir": str(sub_dict.get("dir", "up")),
+				"state": "pending",
+			})
+		item["sub_hits"] = sub_list
+		item["frenzy_end_ms"] = time_ms + maxf(max_offset + 500.0, 1400.0)
+		if not item["roll_offsets_ms"].is_empty():
+			item["frenzy_end_ms"] = time_ms + maxf(duration_ms,float(item["roll_offsets_ms"][-1])+GameManager.get_good_window_ms())
+
+	return item
+
+
+func try_manual_activate_fever() -> bool:
+	if is_defeated or is_fever_active:
+		return false
+	if fever_energy < MAX_FEVER:
+		return false
+	_activate_fever(Conductor.song_time_ms)
+	return true
+
+
+func _process(_delta: float) -> void:
+	if is_defeated or not Conductor.is_playing or Conductor.is_paused:
+		return
+
+	var now_ms: float = Conductor.song_time_ms
+	_update_fever(now_ms)
+	_update_notes(now_ms)
+
+
+func _update_fever(now_ms: float) -> void:
+	if is_fever_active:
+		var remaining: float = maxf(0.0, fever_end_time_ms - now_ms)
+		fever_energy = clampf(remaining / _fever_length_ms, 0, 1) * MAX_FEVER
+		fever_changed.emit(fever_energy, MAX_FEVER, true, remaining)
+		if now_ms >= fever_end_time_ms:
+			is_fever_active = false
+			fever_energy = 0.0
+			fever_changed.emit(0.0, MAX_FEVER, false, 0.0)
+			fever_ended.emit()
+
+
+func _update_notes(now_ms: float) -> void:
+	var good_win: float = GameManager.get_good_window_ms()
+
+	for note: Dictionary in notes:
+		var state: String = str(note["state"])
+		if state == "completed" or state == "missed":
+			continue
+
+		var ntype: String = str(note["type"])
+
+		# Fever 期间将尚未结束的 Slash 自动转化为金色狂斩 (frenzy)
+		if is_fever_active and ntype == "slash" and not note["keep_silver"]:
+			var start_t: float = float(note["time_ms"])
+			if now_ms >= start_t - 1200.0:
+				note["type"] = "frenzy"
+				ntype = "frenzy"
+				note_updated.emit(note)
+
+		match ntype:
+			"note":
+				var t: float = float(note["time_ms"])
+				if is_fever_active and now_ms > t + good_win:
+					note["state"] = "completed"
+					_add_score(500, 1)
+					score_changed.emit(score, combo, max_combo)
+					judgement_made.emit(int(note["id"]), "good", "斩意代击 · 半分", "note", str(note["dir"]))
+				elif now_ms > t + good_win:
+					note["state"] = "missed"
+					_apply_miss(int(note["id"]), "漏击", "note", str(note["dir"]), 10.0, now_ms)
+					note_updated.emit(note)
+
+			"hold":
+				_update_hold_note(note, now_ms, good_win)
+
+			"parry":
+				_update_parry_note(note, now_ms, good_win)
+
+			"slash":
+				_update_slash_note(note, now_ms, good_win)
+
+			"frenzy":
+				_update_frenzy_note(note, now_ms, good_win)
+
+
+func _update_hold_note(note: Dictionary, now_ms: float, good_win: float) -> void:
+	var state: String = str(note["state"])
+	var start_t: float = float(note["time_ms"])
+	var end_t: float = start_t + float(note["duration_ms"])
+	var nid: int = int(note["id"])
+
+	if state == "pending":
+		if is_fever_active and now_ms > start_t + good_win:
+			note["state"] = "completed"
+			_add_score(500.0 + float(note["duration_ms"]) * 0.25, 1.0)
+			score_changed.emit(score, combo, max_combo)
+			judgement_made.emit(nid, "good", "斩意代推 · 半分", "hold", str(note["dir"]))
+		elif now_ms > start_t + good_win:
+			note["state"] = "missed"
+			_apply_miss(nid, "漏击", "hold", str(note["dir"]), 10.0, now_ms)
+			note_updated.emit(note)
+		return
+
+	if state == "active":
+		var body_done: bool = bool(note["hold_body_done"])
+		if not body_done:
+			# 持续按住期间按 500 分/秒 累分
+			var last_tick: float = float(note["hold_last_tick_ms"])
+			var dt_ms: float = maxf(0.0, minf(now_ms, end_t) - last_tick)
+			if dt_ms >= 50.0:
+				note["hold_last_tick_ms"] = minf(now_ms, end_t)
+				var base_pts: float = 500.0 * (dt_ms / 1000.0)
+				_add_score(base_pts, 1.0)
+
+			# 在接近尾部时允许直接续滑触发 end_note_dir
+			var end_dir: String = str(note["end_note_dir"])
+			if end_dir != "" and now_ms >= end_t - good_win:
+				var tid: int = int(note["hold_touch_id"])
+				if tid != -1:
+					_touch_input.enable_hold_continue_swipe(tid)
+
+			if now_ms >= end_t:
+				note["hold_body_done"] = true
+				hold_state_changed.emit(false, "")
+				if end_dir == "":
+					note["state"] = "completed"
+					_touch_input.release_hold_owner(nid)
+					_active_hold_note_id = -1
+					_add_score(500.0, 1.0)
+					_add_fever(5.0, now_ms)
+					judgement_made.emit(nid, "perfect", "推斩完结", "hold", str(note["dir"]))
+					note_updated.emit(note)
+		else:
+			# 主体已完成，等待可选尾判 end_note_dir
+			var end_state: String = str(note["end_note_state"])
+			if end_state == "pending" and now_ms > end_t + good_win:
+				note["end_note_state"] = "missed"
+				note["state"] = "completed"
+				_touch_input.release_hold_owner(nid)
+				_active_hold_note_id = -1
+				_apply_miss(nid, "收刀漏击", "hold", str(note["end_note_dir"]), 10.0, now_ms)
+				note_updated.emit(note)
+
+
+func _update_parry_note(note: Dictionary, now_ms: float, good_win: float) -> void:
+	var volley: Array = note["volley"] as Array
+	var nid: int = int(note["id"])
+	var all_done: bool = true
+
+	for i in range(volley.size()):
+		var shot: Dictionary = volley[i] as Dictionary
+		var s_state: String = str(shot["state"])
+		if s_state != "pending":
+			continue
+
+		var shot_t: float = float(shot["time_ms"])
+		if now_ms < shot_t - 45.0:
+			all_done = false
+			continue
+
+		# Fever 期间刀光自动承接
+		if is_fever_active:
+			shot["state"] = "parried"
+			_on_parry_shot_success(note, i, now_ms)
+			continue
+
+		var p_tid: int = int(note["parry_touch_id"])
+		var holding_ok: bool = false
+
+		if p_tid != -1:
+			if _touch_input.is_pointer_down(p_tid):
+				holding_ok = true
+			else:
+				# 中途松手
+				note["parry_touch_id"] = -1
+				p_tid = -1
+
+		if not holding_ok:
+			var valid_tid: int = _touch_input.has_valid_parry_hold(now_ms)
+			if valid_tid != -1:
+				note["parry_touch_id"] = valid_tid
+				_touch_input.mark_parry_engaged(valid_tid)
+				holding_ok = true
+
+		if holding_ok:
+			shot["state"] = "parried"
+			_on_parry_shot_success(note, i, now_ms)
+		elif now_ms > shot_t + minf(good_win * 0.65, 80.0):
+			shot["state"] = "missed"
+			note["parry_had_miss"] = true
+			# 300ms 连续受击保护
+			var dmg: float = 10.0 if now_ms >= _parry_hit_invuln_until_ms else 0.0
+			if dmg > 0.0:
+				_parry_hit_invuln_until_ms = now_ms + PARRY_HIT_INVULN_MS
+			var reason: String = "预按超时" if _touch_input.is_any_parry_expired() else "未格挡"
+			_apply_miss(nid, reason, "parry", "", dmg, now_ms)
+		else:
+			all_done = false
+
+	if all_done:
+		note["state"] = "completed"
+		if not bool(note["parry_had_miss"]):
+			_add_fever(8.0, now_ms)
+			judgement_made.emit(nid, "parry", "完破弹列", "parry", "")
+		note_updated.emit(note)
+
+
+func _on_parry_shot_success(note: Dictionary, shot_idx: int, _now_ms: float) -> void:
+	var nid: int = int(note["id"])
+	note["state"] = "active"
+	combo += 1
+	max_combo = maxi(max_combo, combo)
+	perfect_count += 1
+	_add_score(350.0, 1.0)
+	score_changed.emit(score, combo, max_combo)
+	parry_deflected.emit(nid, shot_idx)
+	judgement_made.emit(nid, "parry", "格挡", "parry", "")
+	note_updated.emit(note)
+
+
+func _update_slash_note(note: Dictionary, now_ms: float, good_win: float) -> void:
+	var sub_hits: Array = note["sub_hits"] as Array
+	var nid: int = int(note["id"])
+	var all_resolved: bool = true
+
+	for sub_var: Variant in sub_hits:
+		var sub: Dictionary = sub_var as Dictionary
+		if str(sub["state"]) != "pending":
+			continue
+		var hit_t: float = float(sub["time_ms"])
+		if now_ms > hit_t + good_win:
+			sub["state"] = "missed"
+			# 漏单拍仅扣该拍血量，不中断后续子拍
+			_apply_miss(nid, "连斩漏拍", "slash", str(sub["dir"]), 10.0, now_ms)
+			note_updated.emit(note)
+		else:
+			all_resolved = false
+
+	if all_resolved:
+		note["state"] = "completed"
+		note_updated.emit(note)
+
+
+func _update_frenzy_note(note: Dictionary, now_ms: float, good_win: float) -> void:
+	var start_t: float = float(note["time_ms"])
+	var end_t: float = float(note["frenzy_end_ms"])
+	if str(note["state"]) == "pending" and now_ms >= start_t - good_win:
+		note["state"] = "active"
+		note_updated.emit(note)
+	if now_ms >= end_t:
+		note["state"] = "completed"
+		note_updated.emit(note)
+
+
+func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now_ms: float) -> void:
+	if is_defeated or not Conductor.is_playing or Conductor.is_paused:
+		return
+
+	var good_win: float = GameManager.get_good_window_ms()
+	var perfect_win: float = GameManager.get_perfect_window_ms()
+
+	# 1. 优先检查 Hold 尾判（支持续滑或抬手重滑）
+	for note: Dictionary in notes:
+		if str(note["type"]) != "hold":
+			continue
+		if str(note["state"]) != "active":
+			continue
+		var end_dir: String = str(note["end_note_dir"])
+		if end_dir == "" or str(note["end_note_state"]) != "pending":
+			continue
+		var end_t: float = float(note["time_ms"]) + float(note["duration_ms"])
+		var diff: float = absf(now_ms - end_t)
+		if diff <= good_win:
+			var nid: int = int(note["id"])
+			note["hold_body_done"] = true
+			hold_state_changed.emit(false, "")
+			_touch_input.release_hold_owner(nid)
+			_active_hold_note_id = -1
+			if dir == end_dir:
+				note["end_note_state"] = "hit"
+				note["state"] = "completed"
+				var is_perf: bool = diff <= perfect_win or is_fever_active
+				_apply_hit(nid, is_perf, 500.0, "hold", dir, "收刀斩", now_ms)
+			else:
+				note["end_note_state"] = "missed"
+				note["state"] = "completed"
+				_apply_miss(nid, "方向错误", "hold", end_dir, 10.0, now_ms)
+			note_updated.emit(note)
+			return
+
+	# 如果是 Hold 续滑但未命中尾判，不误触发其他音符
+	if is_continue_swipe:
+		return
+
+	# 2. 查找时间窗内最近的待判定目标（note / hold 起点 / slash 子拍）
+	var best_kind: String = ""
+	var best_note: Dictionary = {}
+	var best_sub: Dictionary = {}
+	var best_diff: float = good_win + 1.0
+
+	for note: Dictionary in notes:
+		var state: String = str(note["state"])
+		if state == "completed" or state == "missed":
+			continue
+		var ntype: String = str(note["type"])
+
+		if (ntype == "note" or ntype == "hold") and state == "pending":
+			var diff: float = absf(now_ms - float(note["time_ms"]))
+			if diff <= good_win and diff < best_diff:
+				best_diff = diff
+				best_kind = ntype
+				best_note = note
+		elif ntype == "slash":
+			var subs: Array = note["sub_hits"] as Array
+			for sub_var: Variant in subs:
+				var sub: Dictionary = sub_var as Dictionary
+				if str(sub["state"]) != "pending":
+					continue
+				var s_diff: float = absf(now_ms - float(sub["time_ms"]))
+				if s_diff <= good_win and s_diff < best_diff:
+					best_diff = s_diff
+					best_kind = "slash"
+					best_note = note
+					best_sub = sub
+
+	if best_kind == "":
+		return
+
+	var target_id: int = int(best_note["id"])
+
+	if best_kind == "note":
+		var target_dir: String = str(best_note["dir"])
+		if dir == target_dir:
+			best_note["state"] = "completed"
+			var is_perf: bool = best_diff <= perfect_win or is_fever_active
+			_apply_hit(target_id, is_perf, 1000.0, "note", dir, "", now_ms)
+		else:
+			best_note["state"] = "missed"
+			_apply_miss(target_id, "方向错误", "note", target_dir, 10.0, now_ms)
+		note_updated.emit(best_note)
+
+	elif best_kind == "hold":
+		var target_dir: String = str(best_note["dir"])
+		if dir == target_dir:
+			best_note["state"] = "active"
+			best_note["hold_touch_id"] = touch_id
+			best_note["hold_last_tick_ms"] = now_ms
+			_active_hold_note_id = target_id
+			_touch_input.mark_hold_owner(touch_id, target_id)
+			hold_state_changed.emit(true, dir)
+			var is_perf: bool = best_diff <= perfect_win or is_fever_active
+			_apply_hit(target_id, is_perf, 500.0, "hold", dir, "推敌!", now_ms)
+		else:
+			best_note["state"] = "missed"
+			_apply_miss(target_id, "方向错误", "hold", target_dir, 10.0, now_ms)
+		note_updated.emit(best_note)
+
+	elif best_kind == "slash":
+		var target_dir: String = str(best_sub["dir"])
+		if dir == target_dir:
+			best_sub["state"] = "hit"
+			var is_perf: bool = best_diff <= perfect_win or is_fever_active
+			_apply_hit(target_id, is_perf, 1000.0, "slash", dir, "连斩!", now_ms)
+		else:
+			# 错向仅判该子拍 Miss，不中断后续子拍
+			best_sub["state"] = "missed"
+			_apply_miss(target_id, "方向错误", "slash", target_dir, 10.0, now_ms)
+		note_updated.emit(best_note)
+
+
+func _on_touch_released(touch_id: int, now_ms: float) -> void:
+	if is_defeated or not Conductor.is_playing or Conductor.is_paused:
+		return
+
+	for note: Dictionary in notes:
+		if str(note["type"]) != "hold" or str(note["state"]) != "active":
+			continue
+		if int(note["hold_touch_id"]) != touch_id:
+			continue
+		if bool(note["hold_body_done"]):
+			continue
+
+		var nid: int = int(note["id"])
+		var end_t: float = float(note["time_ms"]) + float(note["duration_ms"])
+		var remaining_ms: float = end_t - now_ms
+
+		note["hold_touch_id"] = -1
+		_touch_input.release_hold_owner(nid)
+		hold_state_changed.emit(false, "")
+
+		# 终点前 <= 150ms 松手均算完整通过
+		if remaining_ms <= HOLD_EARLY_RELEASE_GRACE_MS:
+			note["hold_body_done"] = true
+			if str(note["end_note_dir"]) == "":
+				note["state"] = "completed"
+				_active_hold_note_id = -1
+				_add_score(500.0, 1.0)
+				_add_fever(5.0, now_ms)
+				judgement_made.emit(nid, "perfect", "推斩完结", "hold", str(note["dir"]))
+			note_updated.emit(note)
+		else:
+			# 中途松手立刻中断，判 Miss -15 HP，赋予 500ms 无敌帧继续前进
+			note["state"] = "missed"
+			_active_hold_note_id = -1
+			_invincible_until_ms = maxf(_invincible_until_ms, now_ms + HOLD_BREAK_INVULN_MS)
+			_apply_miss(nid, "蓄力中断", "hold", str(note["dir"]), 15.0, now_ms, true)
+			note_updated.emit(note)
+
+
+func _on_frenzy_tap(_touch_id: int, now_ms: float) -> void:
+	if is_defeated or not Conductor.is_playing or Conductor.is_paused:
+		return
+
+	var good_win: float = GameManager.get_good_window_ms()
+	for note: Dictionary in notes:
+		if str(note["type"]) != "frenzy":
+			continue
+		var state: String = str(note["state"])
+		if state == "completed" or state == "missed":
+			continue
+		var start_t: float = float(note["time_ms"])
+		var end_t: float = float(note["frenzy_end_ms"])
+		if now_ms < start_t - good_win or now_ms > end_t:
+			continue
+
+		note["state"] = "active"
+		var taps: int = int(note["frenzy_taps"]) + 1
+		note["frenzy_taps"] = taps
+		var offsets: Array = note["roll_offsets_ms"]
+		if not offsets.is_empty():
+			# 自由连点仍计入原有上限。每个谱点只有第一次踩中时奏出重音。
+			var closest := -1
+			var distance := minf(82.0,good_win)
+			for slot in range(offsets.size()):
+				var error := absf(now_ms-start_t-float(offsets[slot]))
+				if error <= distance:
+					closest = slot
+					distance = error
+			var played: Dictionary = note["roll_played"]
+			note["roll_slot"] = -1
+			if closest >= 0 and not played.has(closest):
+				note["roll_slot"] = closest
+				played[closest] = true
+		var max_taps: int = int(note["fever_max_taps"])
+		var nid: int = int(note["id"])
+
+		if taps <= max_taps:
+			combo += 1
+			max_combo = maxi(max_combo, combo)
+			perfect_count += 1
+			_add_score(200.0, 1.0)
+			score_changed.emit(score, combo, max_combo)
+			judgement_made.emit(nid, "frenzy", "狂斩 x%d" % taps, "frenzy", "")
+		else:
+			# 达到上限后停止加分但保留斩击演出
+			judgement_made.emit(nid, "frenzy", "极斩!", "frenzy", "")
+
+		note_updated.emit(note)
+		return
+
+
+func _apply_hit(
+	note_id: int,
+	is_perfect: bool,
+	base_score: float,
+	note_type: String,
+	dir: String,
+	detail: String,
+	now_ms: float
+) -> void:
+	combo += 1
+	max_combo = maxi(max_combo, combo)
+	if is_perfect:
+		perfect_count += 1
+		_add_score(base_score, 1.0)
+		_add_fever(5.0, now_ms)
+		score_changed.emit(score, combo, max_combo)
+		judgement_made.emit(note_id, "perfect", detail, note_type, dir)
+	else:
+		good_count += 1
+		_add_score(base_score, 0.6)
+		_add_fever(3.0, now_ms)
+		score_changed.emit(score, combo, max_combo)
+		judgement_made.emit(note_id, "good", detail, note_type, dir)
+
+
+func _apply_miss(
+	note_id: int,
+	reason: String,
+	note_type: String,
+	dir: String,
+	base_damage: float,
+	now_ms: float,
+	bypass_invuln: bool = false
+) -> void:
+	retained_bonus = minf(0.5, floorf(combo / 10.0) * 0.1) * 0.5 if GameManager.has_art(4) else 0.0
+	combo = 0
+	miss_count += 1
+	score_changed.emit(score, combo, max_combo)
+
+	if base_damage > 0.0 and (bypass_invuln or now_ms >= _invincible_until_ms):
+		var actual_dmg: float = base_damage * GameManager.get_damage_multiplier()
+		if GameManager.has_art(2) and not shield_used:
+			shield_used = true
+			reason = "护心符 · 抵消伤害"
+		else:
+			hp = maxf(0.0, hp - actual_dmg)
+		hp_changed.emit(hp, MAX_HP)
+
+	judgement_made.emit(note_id, "miss", reason, note_type, dir)
+
+	if hp <= 0.0 and not is_defeated:
+		is_defeated = true
+		hold_state_changed.emit(false, "")
+		player_defeated.emit()
+
+
+func _add_score(base_pts: float, judge_mult: float) -> void:
+	var combo_bonus: float = minf(0.5, floor(float(combo) / 10.0) * 0.1)
+	var combo_mult: float = 1.0 + maxf(combo_bonus, retained_bonus)
+	var fever_mult: float = 1.5 if is_fever_active else 1.0
+	var gained: int = int(round(base_pts * judge_mult * combo_mult * fever_mult))
+	score += gained
+
+
+func _add_fever(amount: float, now_ms: float) -> void:
+	if is_fever_active:
+		return
+	fever_energy = minf(MAX_FEVER, fever_energy + amount)
+	fever_changed.emit(fever_energy, MAX_FEVER, false, 0.0)
+	if fever_energy >= MAX_FEVER and GameManager.auto_fever:
+		_activate_fever(now_ms)
+
+
+func _activate_fever(now_ms: float) -> void:
+	is_fever_active = true
+	_fever_length_ms = maxf(FEVER_DURATION_MS, fever_lesson_until_ms - now_ms)
+	fever_end_time_ms = now_ms + _fever_length_ms
+	fever_changed.emit(MAX_FEVER, MAX_FEVER, true, _fever_length_ms)
+	fever_activated.emit()

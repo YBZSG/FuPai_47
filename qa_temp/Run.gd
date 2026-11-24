@@ -1,0 +1,429 @@
+extends Node
+
+var visual: bool
+var faults: int = 0
+var kinds: Dictionary = {}
+func _ready() -> void:
+	if ProjectSettings.get_setting("application/config/name") == "符拍 (Fupai)":
+		push_error("请在独立测试工程中运行，正式存档不可用于流程测试。")
+		get_tree().quit(2)
+		return
+	run.call_deferred()
+
+func check(value: bool, caption: String) -> void:
+	if not value:
+		faults += 1
+		print("FAIL ", caption)
+	else:
+		print("PASS ", caption)
+
+func frames(count: int = 4) -> void:
+	for i in range(count):
+		await get_tree().process_frame
+
+func click_control(item: Control) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = item.get_global_transform_with_canvas()*(item.size*.5)
+	for down: bool in [true,false]:
+		event.pressed = down
+		get_viewport().push_input(event,true)
+
+func shot(label: String) -> void:
+	if visual:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://build/previews/" + label + ".png"))
+
+func run() -> void:
+	reparent(get_tree().root)
+	visual = "--visual" in OS.get_cmdline_user_args()
+	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
+	await frames(6)
+	var menu = get_tree().current_scene
+	check(not SaveManager.has_story and menu.sheet.get_child(2).disabled, "new profile disables Continue")
+	await shot("行卷")
+	var calibration_link: Button = menu.sheet.get_child(5)
+	check(calibration_link.text=="节拍校准","calibration is one click from the cover")
+	click_control(calibration_link)
+	await frames(4)
+	check(menu.calibration and menu.taps.is_empty(),"cover click opens calibration without counting itself")
+	var touch_beat := InputEventScreenTouch.new()
+	touch_beat.position = Vector2(50,600)
+	touch_beat.index = 2
+	touch_beat.pressed = true
+	await get_tree().create_timer(.57).timeout
+	get_viewport().push_input(touch_beat,true)
+	touch_beat.pressed = false
+	get_viewport().push_input(touch_beat,true)
+	check(menu.taps.size()==1,"outside-page screen touch counts on press")
+	await shot("随拍校准")
+	click_control(menu.calibration_exit)
+	await frames(4)
+	check(not menu.calibration and not Conductor.is_playing,"return cancels calibration without saving")
+	menu._endless()
+	check(menu.sheet.get_child(1).text.contains("通关"), "endless lock message")
+	menu._settings()
+	menu._calibrate(menu._settings)
+	for stamp: float in [535,1035,1535,1544,2035,2700,3035]:
+		menu._record_tap(stamp)
+	check(GameManager.audio_offset_ms == -35 and not menu.calibration,"all four beats count, double tap ignored, outlier resists median")
+	await shot("校准结果")
+	GameManager.audio_offset_ms = 0
+	SaveManager.start_story()
+	menu._new_game()
+	check(menu.sheet.get_child(0).text == "另起一卷", "overwrite confirmation")
+	menu.sheet.get_child(-1).pressed.emit()
+	await frames(5)
+	var village = get_tree().current_scene
+	check(not SaveManager.village_learned and village.has_method("_step"), "new game opens the village tutorial")
+	await shot("村口教步")
+	Conductor.set_process(false)
+	for stamp in [2000,2500,3000,3500]:
+		Conductor.song_time_ms = stamp
+		village.step_button.button_down.emit()
+	Conductor.song_time_ms = 3900
+	village._process(0)
+	check(not village.finished and village.response.is_empty(), "third beat retries the lesson")
+	for stamp in [2000,2500,3500]:
+		Conductor.song_time_ms = stamp
+		village.step_button.button_down.emit()
+	Conductor.song_time_ms = 3900
+	village._process(0)
+	village._process(1.0)
+	check(SaveManager.village_learned and village.finished, "one-two-rest-four unlocks Ningcun memory")
+	await shot("村口失散")
+	village.step_button.button_down.emit()
+	Conductor.set_process(true)
+	await frames()
+	var g: GameStage = get_tree().current_scene as GameStage
+	check(g != null and absf(g._stream.get_length()-120.0)<0.02, "story entry plays 120 s music")
+	Conductor.set_process(false)
+	g.judge_engine.set_process(false)
+	var start_y := g.terrain.ground_at(0)
+	var climb_y := g.terrain.ground_at(7000)
+	check(start_y-climb_y > 200 and g.terrain.flight_at(8000)>0.9 and g.terrain.flight_at(9000)<0.01, "mountain climb, treetop apex and landing")
+	check(g.terrain.archer_perch(9000).x-g.terrain.landing_near(9000).x>60,"first archer stands on a separate perch within sword reach")
+	var grounded := true
+	var species := {}
+	var shortest_tree := INF
+	for tree: Dictionary in g.terrain.grove:
+		var kind := int(tree["variant"])
+		var root_pos: Vector2 = tree["root"]
+		species[kind] = true
+		grounded = grounded and g.terrain.soil.has(root_pos)
+		if tree["landing"] != Vector2.INF:
+			shortest_tree = minf(shortest_tree,root_pos.y-Vector2(tree["landing"]).y+12)
+			var crown := root_pos + Vector2(0,12) + (Vector2(RouteTerrain.CROWNS[kind])-Vector2(RouteTerrain.ROOTS[kind]))*float(tree["scale"])
+			grounded = grounded and crown.distance_to(tree["landing"]) < 0.1
+	check(grounded and species.size()==4, "all tree roots share a soil vertex; four silhouettes and exact crown contacts")
+	var standing_height := 340.0*182.0/(Ink.TRAVELER.get_height()/2.0)*g.player.scale.y
+	check(shortest_tree/standing_height > 4.7,"smallest load-bearing crown to root is %.2f standing heroes" % (shortest_tree/standing_height))
+	var airborne: Array[int] = []
+	for stamp in [7040, 7500, 8000, 8550, 8920]:
+		g.player.jump_phase = g.terrain.jump_phase_at(stamp)
+		airborne.append(g.player.current_pose())
+	check(airborne == [Player.Pose.BRANCH_COIL, Player.Pose.AIR_RISE, Player.Pose.AIR_TUCK, Player.Pose.AIR_REACH, Player.Pose.LAND], "takeoff, rise, tuck, reach, landing follow route time")
+	g.player.jump_phase = 0.5
+	for dir: String in ["up","down","left","right"]:
+		g.player.play_slash(dir)
+		check(g.player.current_pose()==Player.AIR_CUTS[dir],"airborne blade pose "+dir)
+	g.player._process(0.17)
+	check(g.player.current_pose()==Player.Pose.AIR_TUCK,"post strike stays tucked in air")
+	g.player.play_parry()
+	check(g.player.current_pose()==Player.Pose.AIR_GUARD,"air guard keeps both feet raised")
+	g.player.play_hurt()
+	check(g.player.current_pose()==Player.Pose.AIR_RECOIL,"airborne damage uses airborne recoil")
+	g.player.reset()
+	var cuts := {}
+	for dir: String in ["up", "left", "down", "right"]:
+		g.player.play_slash(dir)
+		cuts[g.player.current_pose()] = true
+	g.player._process(0.17)
+	check(cuts.size() == 4 and g.player.current_pose() == Player.Pose.SHEATHE, "four strike silhouettes return to recovery")
+	g.player.set_hold_push(true, "right")
+	g.player._process(0.12)
+	Conductor.song_time_ms = 32000
+	var first_push := g.player.current_pose()
+	Conductor.song_time_ms = 32250
+	check(first_push == Player.Pose.PUSH_LEFT and g.player.current_pose() == Player.Pose.PUSH_RIGHT, "push changes supporting foot on the half beat")
+	g.player.play_hurt()
+	check(g.player.current_pose() == Player.Pose.RECOIL, "miss uses recoil pose")
+	g.player.reset()
+	var ground_error := 0.0
+	var boot_error := 0.0
+	for stone in range(g.creek.landings.size()-1):
+		var stamp := 48000.0+1000.0*stone
+		Conductor.song_time_ms = stamp
+		g._process(1.0)
+		var sole := g.creek.joints["AnkleL"].to_global(Vector3(0,-.055,0))
+		boot_error = maxf(boot_error,absf(sole.y-g.creek.stones[stone].y))
+		ground_error = maxf(ground_error,g.player.global_position.distance_to(g.creek.project(g.creek.landings[stone])))
+	check(boot_error<.025,"articulated boot sole meets stone height, max %.3f m" % boot_error)
+	check(ground_error<2.0,"stone tops meet hero pivot across all sixteen contacts, max %.2f px" % ground_error)
+	Conductor.song_time_ms = 53000
+	g._process(1.0)
+	check(g.creek.turn>.99 and g.creek.depth_scale(g.creek.landings[8].x)<.56,"oblique chase foreshortens three landings ahead")
+	var chase := (g.creek.camera.position-g.creek.foot)
+	var azimuth := rad_to_deg(atan2(absf(chase.x),chase.z))
+	var ahead := g.creek.project(g.creek.landings[8])-g.creek.project(g.creek.landings[5])
+	check(azimuth>29 and azimuth<48 and ahead.x>150 and ahead.y < -115,"diagonal chase %.1f deg, future stones travel up-right" % azimuth)
+	g.player.play_slash("left")
+	check(g.player.current_pose()==Player.Pose.AIR_BACK,"landing input retains its blade pose")
+	check(g.hud._judge_label.get_theme_font("font").has_char("良".unicode_at(0)),"Good grade uses a real brush glyph")
+	check(g.creek.stones.size()==17 and g.creek.figure.visible and g.creek.view.own_world_3d and g.creek.mirror.get_world_3d()==g.creek.camera.get_world_3d(),"Blender stones and articulated traveler share a reflected 3D river")
+	var actual := g.creek.camera.unproject_position(g.creek.figure.global_position)/Vector2(g.creek.view.size)
+	check((g.creek.area.position+actual*g.creek.area.size).distance_to(g.player.global_position)<.1,"3D figure and rhythm cue share the live Camera3D")
+	var grid: Array = g._accompaniment.grid["strength"]
+	check(grid.size()==480 and grid.slice(192,256).max()-grid.slice(192,256).min()>25,"recorded eighth-note dynamics vary across the creek")
+	Conductor.song_time_ms = 64800
+	g._process(1.0)
+	check(g.creek.turn==0 and g.player.position.length()<.01,"side view and route pivot restored on far bank")
+	g._reset_notes(53000)
+	Conductor.song_time_ms = 52840
+	g._process(1.0)
+	g.camera.force_update_scroll()
+	await frames(4)
+	await shot("斜向踏溪")
+	swipe(g,8,53000+GameManager.get_perfect_window_ms()+18,"right")
+	g._process(1.0)
+	g.camera.force_update_scroll()
+	await get_tree().create_timer(.165).timeout
+	check(g.hud._judge_label.text=="良","late creek swipe produces Good on screen")
+	var verdict_center := g.hud._judge_label.get_global_transform_with_canvas()*(g.hud._judge_label.size*.5)
+	check(verdict_center.distance_to(g.get_viewport_rect().size*Vector2(.5,.24))<1.0 and InkVerdict.EM>=195,"enlarged brush verdict sits on the horizontal centerline above the route")
+	check(not g.hud._hint.visible and g.hud._judge_detail_label.text.is_empty(),"no repeated instruction or grade subtitle on a successful crossing")
+	await shot("踏溪良判")
+	g.hud._judge_timer = 0.0
+	g.hud._judge_label.modulate.a = 0.0
+	g.hud._judge_detail_label.modulate.a = 0.0
+	g._reset_notes(8350)
+	Conductor.song_time_ms = 8350
+	g._process(1.0)
+	g.camera.force_update_scroll()
+	await frames(4)
+	await shot("松梢跃进")
+	g._reset_notes(0)
+	Conductor.song_time_ms = 3730
+	g.judge_engine.set_process(true)
+	g._process(0.2)
+	g.camera.force_update_scroll()
+	await frames(3)
+	await shot("竹溪演奏")
+	# Tap and drag through the viewport's normal touch route.
+	Conductor.song_time_ms = 4000
+	var finger := InputEventScreenTouch.new()
+	finger.index = 8
+	finger.pressed = true
+	finger.position = Vector2(750,760)
+	get_viewport().push_input(finger,true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 8
+	drag.position = Vector2(840,760)
+	drag.relative = Vector2(90,0)
+	get_viewport().push_input(drag,true)
+	finger.pressed = false
+	get_viewport().push_input(finger,true)
+	check(g.judge_engine.score >= 1000, "viewport touch hits first arrow")
+	await frames(8)
+	await shot("墨笔命中")
+	g.hud._on_pause_pressed()
+	check(Conductor.is_paused and not g.touch_input.input_enabled, "pause isolates gestures")
+	await get_tree().create_timer(.24).timeout
+	await shot("暂停册页")
+	g.hud.practice_requested.emit()
+	g.hud.practice_selected.emit(0,0.5)
+	await frames()
+	g = get_tree().current_scene
+	check(Conductor.speed == 0.5 and g.judge_engine.notes.back()["time_ms"] < 16000, "slow practice filters phrase")
+	Conductor.song_time_ms = 16005
+	g._process(0.0)
+	check(Conductor.song_time_ms < 100 and SaveManager.cleared == 0, "practice loops without reward")
+	g._on_retry_requested()
+	await frames()
+	g = get_tree().current_scene
+	g._rewind(3,false)
+	Conductor.song_time_ms = 48000
+	g._process(0.1)
+	Conductor.song_time_ms = 48220
+	g.judge_engine._process(0.0)
+	await get_tree().create_timer(0.85).timeout
+	check(Conductor.song_time_ms < 48000 and g.judge_engine.hp < 100 and g.judge_engine.score == 0,"water penalty rewinds phrase")
+	g._on_retry_requested()
+	await frames()
+	for chapter in range(6):
+		g = get_tree().current_scene as GameStage
+		var j := g.judge_engine
+		var chart := g._chart_data
+		for raw: Dictionary in chart["notes"]:
+			var t := float(raw["time_ms"])
+			var n: Dictionary = j.notes[int(raw["id"])-1]
+			Conductor.song_time_ms = t-25
+			g._update_active_phrase(t)
+			j._process(0)
+			var kind := str(n["type"])
+			if chapter == 0 and str(raw["type"]) == "slash" and t >= 80000 and t < 112000:
+				check(kind == ("slash" if t < 96000 else "frenzy"), "first chapter replay teaches the correct form at %d" % int(t))
+			kinds[kind] = true
+			var tid := 1
+			match kind:
+				"note": swipe(g,tid,t,str(raw["dir"]))
+				"hold":
+					swipe(g,tid,t,str(raw["dir"]),true)
+					Conductor.song_time_ms = t + float(n["duration_ms"])-5
+					j._process(0)
+					var tail := InputEventScreenDrag.new()
+					tail.index = tid
+					tail.position = Vector2(800,700)+direction(str(raw["dir"]))*90+direction(str(raw["end_note_dir"]))*90
+					g.touch_input._unhandled_input(tail)
+					touch(g,tid,false)
+				"parry":
+					touch(g,tid,true)
+					for step: Dictionary in n["volley"]:
+						Conductor.song_time_ms = step["time_ms"]
+						j._process(0)
+					touch(g,tid,false)
+				"slash":
+					for h: Dictionary in n["sub_hits"]:
+						if chapter==0 and t==80000:
+							Conductor.song_time_ms = h["time_ms"]
+							g._process(1.0)
+						swipe(g,tid,h["time_ms"],h["dir"])
+					if chapter==0 and t==80000:
+						check(g._combat_ink.strokes[-1]["final"],"silver last sub-hit triggers the finishing stroke")
+						Conductor.song_time_ms += 72
+						await frames(3)
+						await shot("银斩收锋")
+					j._process(0)
+				"frenzy":
+					for k in range(int(n["fever_max_taps"])):
+						var offsets: Array = n["roll_offsets_ms"]
+						Conductor.song_time_ms = t+(k*65 if offsets.is_empty() else float(offsets[k]))
+						if chapter==0 and t==96000: g._process(1.0)
+						j._process(0)
+						touch(g,tid,true)
+						touch(g,tid,false)
+					if chapter==0 and t==96000:
+						check(g._combat_ink.strokes[-1]["final"],"gold cap tap triggers one finishing burst")
+						check(n["roll_played"].size()==n["roll_offsets_ms"].size(),"each performed roll accent lands in its authored musical slot")
+						Conductor.song_time_ms += 72
+						await frames(3)
+						await shot("金斩交锋")
+			if j.is_defeated:
+				break
+		check(not j.is_defeated and j.miss_count == 0 and j.score>10000, "chapter %d performance score %d misses %d" % [chapter+1,j.score,j.miss_count])
+		if chapter == 0:
+			Conductor.song_time_ms = 80000
+			g._process(1.0)
+			check(g._sage.position.distance_to(g.path_follow.position)<145.,"duelist reaches blade distance on the written strike")
+			Conductor.song_time_ms = 118500
+			g._process(1.0)
+			check(g._sage.pose == 5 and g.player.saluting, "sage closes the fan and hero sheathes at the summit")
+			await get_tree().create_timer(0.75).timeout
+			await shot("隐士收招")
+			Conductor.set_process(true)
+			Conductor.seek_to(119650.0)
+			await get_tree().create_timer(0.95).timeout
+			check(g._stage_cleared and not Conductor.is_playing,"natural end of valley audio opens the result")
+			Conductor.set_process(false)
+		else:
+			Conductor.stop_song()
+			g._on_song_finished()
+		check(SaveManager.cleared == chapter+1 and g.hud._casket.visible, "chapter %d reward saved before opening" % (chapter+1))
+		await frames(3)
+		if chapter == 0: await shot("点匣前")
+		click_control(g.hud._casket)
+		check(g.hud._casket.screening and not g.hud._next.visible,"one click starts isolated opening shot")
+		if chapter == 0:
+			await get_tree().create_timer(.53).timeout
+			await shot("开匣中段")
+			await get_tree().create_timer(1.15).timeout
+			check(g.hud._casket.opened > .99 and g.hud._casket.caption == Campaign.REWARDS[0],"Blender shot reveals the first seal after the last frame")
+			await shot("开匣显符")
+			await get_tree().create_timer(.80).timeout
+			check(g.hud._next.visible and not g.hud._casket.screening,"result navigation returns after the film")
+			await shot("竹叶符入匣")
+			var first_score := int(SaveManager.best_scores["valley"])
+			g._on_retry_requested()
+			await frames()
+			g = get_tree().current_scene
+			GameManager.set_auto_fever(false)
+			g._reset_notes(80000)
+			var silver: Dictionary = g.judge_engine.notes[0]
+			Conductor.song_time_ms = 80220
+			g.judge_engine._process(0)
+			var second: Dictionary = silver["sub_hits"][1]
+			swipe(g,1,second["time_ms"],second["dir"])
+			check(silver["sub_hits"][0]["state"]=="missed" and second["state"]=="hit","missing the first slash preserves the second sub-hit")
+			g._reset_notes(96000)
+			Conductor.song_time_ms = 96000
+			g._update_active_phrase(96000)
+			g.judge_engine._process(0)
+			check(g.judge_engine.notes[0]["type"]=="slash" and g.hud._fever_orb.mouse_filter==Control.MOUSE_FILTER_STOP,"manual replay waits for the full ink orb")
+			g.hud.fever_orb_clicked.emit()
+			g.judge_engine._process(0)
+			check(g.judge_engine.notes[0]["type"]=="frenzy","manual ink orb converts the replay to gold")
+			var roll: Dictionary = g.judge_engine.notes[0]
+			for stamp: float in [96000.0,96048.0,96250.0]:
+				Conductor.song_time_ms = stamp
+				touch(g,1,true)
+				touch(g,1,false)
+			check(roll["frenzy_taps"]==3 and roll["roll_played"].size()==2,"free taps retain score while a written accent sounds only once")
+			GameManager.set_auto_fever(true)
+			Conductor.set_process(true)
+			Conductor.seek_to(119700)
+			g.judge_engine.set_process(false)
+			await get_tree().create_timer(0.9).timeout
+			check(not g.hud._casket.visible and SaveManager.cleared==1 and int(SaveManager.best_scores["valley"])==first_score,"repeat clear keeps the record and awards no second seal")
+			Conductor.set_process(false)
+		g.hud._next.pressed.emit()
+		await frames()
+		if chapter < 5:
+			var intro = get_tree().current_scene
+			intro.sheet.get_child(-2).pressed.emit()
+			await frames()
+	check(kinds.size() == 5,"all five note types")
+	SaveManager.load_data()
+	check(SaveManager.cleared == 6 and SaveManager.best_scores.size() >= 6, "six chapters persisted")
+	GameManager.play_chapter(0,true)
+	await frames()
+	g = get_tree().current_scene
+	var wav := g._stream as AudioStreamWAV
+	check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and is_equal_approx(wav.get_length(),96.0), "endless 6 paired excerpts seamless PCM")
+	g.judge_engine.hp = 73
+	g.judge_engine.score = 4500
+	Conductor.set_process(true)
+	Conductor.seek_to(Conductor.song_length_ms - 280)
+	g.judge_engine.set_process(false)
+	await get_tree().create_timer(0.8).timeout
+	check(g._laps == 1 and g.judge_engine.hp == 73 and g.judge_engine.score == 4500, "endless preserves score and health")
+	g.judge_engine._apply_miss(1,"试验","note","right",100,0)
+	check(g.judge_engine.shield_used and g.judge_engine.hp == 73,"shield blocks first damage")
+	g.judge_engine._apply_miss(1,"试验","note","right",200,1000)
+	await get_tree().create_timer(1.3).timeout
+	check(g.hud._modal_title.text == "无尽收卷" and SaveManager.best_scores["endless"] == 4500,"endless defeat and high score")
+	GameManager.play_original()
+	await frames()
+	g = get_tree().current_scene
+	check(g.terrain.ground_at(8000) - g.terrain.ground_at(6500) > 150 and g.terrain.ground_at(4500) < g.terrain.ground_at(3000), "hand sketch rises to the archer and descends for the hold")
+	print("DONE failures=", faults)
+	get_tree().quit(1 if faults else 0)
+
+func direction(dir: String) -> Vector2:
+	return {"up":Vector2.UP,"down":Vector2.DOWN,"left":Vector2.LEFT,"right":Vector2.RIGHT}[dir]
+
+func touch(g: GameStage, id: int, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = id
+	event.position = Vector2(800,700)
+	event.pressed = pressed
+	g.touch_input._unhandled_input(event)
+
+func swipe(g: GameStage, id: int, time_ms: float, dir: String, hold: bool = false) -> void:
+	Conductor.song_time_ms = time_ms
+	touch(g,id,true)
+	var ev := InputEventScreenDrag.new()
+	ev.index = id
+	ev.position = Vector2(800,700)+direction(dir)*90
+	g.touch_input._unhandled_input(ev)
+	if not hold:
+		touch(g,id,false)

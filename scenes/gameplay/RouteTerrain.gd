@@ -1,0 +1,398 @@
+class_name RouteTerrain
+extends Node2D
+
+const TREES := preload("res://assets/art/valley_grove.png")
+const EARTH := preload("res://assets/art/mountain_earth.png")
+const ROCK_WASH := preload("res://assets/art/valley_rock_wash.png")
+const STONES := preload("res://assets/art/valley_stones.png")
+const UNDERSTORY := preload("res://assets/art/valley_understory.png")
+const MOSS_LEDGE := preload("res://assets/art/valley_moss_ledge.png")
+# 取图集实测的冠顶和根颈，单位为对应区域内的像素。
+const FRAMES := [Rect2(12,103,615,461),Rect2(645,30,664,539),Rect2(26,612,534,566),Rect2(577,646,732,529)]
+const CROWNS := [Vector2(265,16),Vector2(287,17),Vector2(397,18),Vector2(343,16)]
+const ARCHER_PERCHES := [Vector2(314,20),Vector2(336,27),Vector2(446,20),Vector2(392,12)]
+const ROOTS := [Vector2(287,442),Vector2(317,519),Vector2(160,546),Vector2(265,505)]
+var ink_valley := false
+var soil := PackedVector2Array()
+var grove: Array[Dictionary] = []
+var understory: Array[Dictionary] = []
+var creek_floor: Dictionary[int, bool] = {}
+var moss_ledges: Array[ArrayMesh] = []
+var canopy_sections: Array[Vector2] = []
+
+const STEP := 50.0
+const GUIDE_Y := -72.0
+var curve := Curve2D.new()
+var spans: Array[Dictionary] = []
+var distances := PackedFloat32Array()
+var samples := PackedVector2Array()
+var footprints := PackedVector2Array()
+var clock_ms := 0.0
+
+func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
+	var y := 750.0
+	for index in range(plan.size()):
+		var item: Array = plan[index]
+		var start := float(item[0])
+		if start >= duration_ms: break
+		var end := minf(duration_ms,float(plan[index+1][0])) if index+1 < plan.size() else duration_ms
+		var kind := str(item[1])
+		if kind == "pine" and ink_valley:
+			if not canopy_sections.is_empty() and canopy_sections[-1].y == start:
+				canopy_sections[-1].y = end
+			else:
+				canopy_sections.append(Vector2(start,end))
+		var rise := float(item[2])
+		var next := start
+		var n := 0
+		while next < end:
+			var stride := 2000.0
+			if kind == "stone":
+				stride = 1000.0
+			elif kind in ["pine","roof","scaffold"]:
+				stride = [2000.0,2500.0,1500.0,3000.0][n%4]
+			var stop := minf(end,next+stride)
+			var u := (stop-start)/(end-start)
+			var dest := y + rise*u + sin(PI*u)*sin(n*1.37+index)*44
+			var origin := float(spans.back()["y1"]) if not spans.is_empty() else y
+			var leap := 0.0
+			if kind in ["pine","roof","scaffold","stone"]:
+				leap = minf(210, (stop-next)*0.076) * (1.0 if kind=="pine" else 0.68)
+			spans.append({"a":next,"b":stop,"y0":origin,"y1":dest,"lift":leap,"kind":kind,"n":n})
+			footprints.append(Vector2(float(x_at.call(next)),origin))
+			next = stop
+			n += 1
+		y += rise
+	footprints.append(Vector2(float(x_at.call(duration_ms)),y))
+	_plant_landscape()
+	var which := 0
+	var length := 0.0
+	for i in range(ceili(duration_ms/STEP)+1):
+		var time := minf(i*STEP,duration_ms)
+		while which + 1 < spans.size() and time >= float(spans[which]["b"]):
+			which += 1
+		var span := spans[which]
+		var u := _ratio(span,time)
+		var ground := lerpf(float(span["y0"]),float(span["y1"]),u)
+		var pos := Vector2(float(x_at.call(time)),ground-_arch(u)*float(span["lift"]))
+		if i > 0:
+			length += samples[-1].distance_to(pos)
+		samples.append(pos)
+		distances.append(length)
+		curve.add_point(pos)
+
+func _ratio(s: Dictionary, time: float) -> float:
+	return clampf((time-float(s["a"]))/(float(s["b"])-float(s["a"])),0,1)
+
+func _arch(u: float) -> float:
+	var flight := clampf((u - 0.08)/0.84,0,1)
+	return 4.0*flight*(1.0-flight)
+
+func sample_distance(ms: float) -> float:
+	var slot := clampf(ms/STEP,0,distances.size()-1)
+	var i := floori(slot)
+	return lerpf(distances[i],distances[mini(i+1,distances.size()-1)],slot-i)
+
+func _span_at(ms: float) -> Dictionary:
+	for span: Dictionary in spans:
+		if ms < float(span["b"]): return span
+	return spans.back()
+
+func ground_at(ms: float) -> float:
+	var span := _span_at(ms)
+	return lerpf(float(span["y0"]),float(span["y1"]),_ratio(span,ms))
+
+func canopy_camera_offset(ms: float) -> float:
+	for section in canopy_sections:
+		if ms >= section.x-1400 and ms <= section.y+1400:
+			return 285.0*smoothstep(section.x-1400,section.x+1400,ms)*(1.0-smoothstep(section.y-1400,section.y+1400,ms))
+	return 0.0
+
+func flight_at(ms: float) -> float:
+	var phase := jump_phase_at(ms)
+	return _arch(phase) if phase >= 0 else 0.0
+
+func jump_phase_at(ms: float) -> float:
+	var span := _span_at(ms)
+	return _ratio(span,ms) if float(span["lift"]) > 0 else -1.0
+
+func soil_height(x: float) -> float:
+	var i := 1
+	while i < soil.size()-1 and soil[i].x < x:
+		i += 1
+	var a := soil[i-1]
+	var b := soil[i]
+	return lerpf(a.y, b.y, clampf(inverse_lerp(a.x,b.x,x),0,1))
+
+func landing_near(ms: float) -> Vector2:
+	var span := _span_at(ms)
+	var at := ms
+	if float(span["lift"]) > 0:
+		at = float(span["a"]) if _ratio(span,ms) < 0.5 else float(span["b"])
+	return curve.sample_baked(sample_distance(at))
+
+func archer_perch(ms: float) -> Vector2:
+	var landing := landing_near(ms)
+	for tree: Dictionary in grove:
+		var crown: Vector2 = tree["landing"]
+		if crown.distance_squared_to(landing)<16.0:
+			var variant := int(tree["variant"])
+			return crown+(Vector2(ARCHER_PERCHES[variant])-Vector2(CROWNS[variant]))*float(tree["scale"])
+	var x := landing.x+79.
+	return Vector2(x,soil_height(x))
+
+func _plant_landscape() -> void:
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR
+	var pins := PackedVector2Array()
+	for i in range(footprints.size()):
+		var p := footprints[i]
+		var before := str(spans[maxi(0,i-1)]["kind"])
+		var after := str(spans[mini(i,spans.size()-1)]["kind"])
+		var ground := p
+		if before == "pine" and after == "pine" and i%8 != 2:
+			var variant: int = [0,1,3,0,2,3,1][i%7]
+			var tree_height: float = [290,244,345,266,318][i%5]
+			if ink_valley: tree_height = [725,665,780,705,760][i%5]
+			var scale_factor := tree_height / (float(ROOTS[variant].y) - float(CROWNS[variant].y))
+			ground.x += (float(ROOTS[variant].x)-float(CROWNS[variant].x))*scale_factor
+			ground.y += tree_height-12
+			grove.append({"root":ground,"variant":variant,"scale":scale_factor,"landing":p})
+		elif before in ["bridge","roof","scaffold"] and after in ["bridge","roof","scaffold"]:
+			ground.y += 210 + sin(i*0.8)*38
+		elif before=="stone" or after=="stone":
+			if not ink_valley or (before=="stone" and after=="stone"):
+				ground.y += 84
+		pins.append(ground)
+	soil.append(pins[0]-Vector2(1800,0))
+	for i in range(spans.size()):
+		var a := pins[i]
+		var b := pins[i+1]
+		soil.append(a)
+		var kind := str(spans[i]["kind"])
+		if ink_valley and kind == "stone":
+			creek_floor[soil.size()-1] = true
+		if kind == "pine":
+			var middle := a.lerp(b,0.49) + Vector2(0,45+21*sin(i*1.6))
+			if ink_valley:
+				_add_cliff_shelves(a,middle,i)
+			soil.append(middle)
+			if ink_valley:
+				_add_cliff_shelves(middle,b,i+1)
+			if i%3 != 0:
+				grove.append({"root":middle,"variant":(i+1)%4,"scale":0.22+0.09*(i%3),"landing":Vector2.INF})
+	soil.append(pins[-1])
+	soil.append(pins[-1]+Vector2(1800,0))
+	if ink_valley:
+		var moss_cover := PackedFloat32Array()
+		for i in range(soil.size()-1):
+			var segment := soil[i+1] - soil[i]
+			var cover := 1.0 - smoothstep(0.26,0.86,absf(segment.y/segment.x))
+			moss_cover.append(0.0 if creek_floor.has(i) else cover)
+		moss_ledges.resize(moss_cover.size())
+		for i in range(moss_cover.size()):
+			if moss_cover[i] > 0:
+				moss_ledges[i] = _make_ledge(i,moss_cover)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 57419
+		var x := soil[0].x + 150.0
+		var section := 0
+		while x < soil[-1].x:
+			while section + 1 < spans.size() and x > footprints[section+1].x:
+				section += 1
+			var kind := str(spans[section]["kind"])
+			var slope := (soil_height(x + 80) - soil_height(x - 80)) / 160.0
+			if absf(slope) < 0.53:
+				var choices := [0,1,3,3,4]
+				if kind == "stone": choices = [5]
+				elif kind == "pine": choices = [0,2,2,3,4]
+				var variant := int(choices[rng.randi_range(0,choices.size()-1)])
+				var width := rng.randf_range(200,345) if kind == "pine" else rng.randf_range(118,195)
+				if kind == "stone": width = rng.randf_range(165,255)
+				var y := soil_height(x)
+				var half := width * 0.5
+				var edge_gap := maxf(soil_height(x-half)-(y-half*slope), soil_height(x+half)-(y+half*slope))
+				if edge_gap < 9:
+					understory.append({"root":Vector2(x,y), "slope":slope, "width":width,
+						"variant":variant, "flip":rng.randf() < 0.45})
+			x += rng.randf_range(300,690)
+
+func _add_cliff_shelves(a: Vector2, b: Vector2, index: int) -> void:
+	var width := b.x-a.x
+	if width < 190 or absf(b.y-a.y) < width*0.70: return
+	var downhill := b.y > a.y
+	var high := a if downhill else b
+	var drop := (b if downhill else a) - high
+	var shelf := 0.31 + 0.065*sin(index*1.73)
+	# 突出的岩肩托住一块缓坡，再转入下方断崖。两端仍接原来的起跳点和树根。
+	var ledges := PackedVector2Array([
+		high+drop*Vector2(0.11,0.025), high+drop*Vector2(shelf,0.35),
+		high+drop*Vector2(shelf+0.20,0.38), high+drop*Vector2(0.69,0.79),
+		high+drop*Vector2(0.84,0.82)])
+	var root_pos := ledges[1].lerp(ledges[2],0.53)
+	var terrace_width := width*0.20
+	understory.append({"root":root_pos,"slope":(ledges[2].y-ledges[1].y)/(ledges[2].x-ledges[1].x),
+		"width":minf(170,terrace_width*1.14),"variant":0 if index%3==0 else 3,"flip":downhill})
+	if not downhill: ledges.reverse()
+	soil.append_array(ledges)
+
+func _draw() -> void:
+	if samples.is_empty(): return
+	var cam := get_viewport().get_camera_2d()
+	var viewport_size := get_viewport_rect().size
+	var left := cam.get_screen_center_position().x - viewport_size.x*0.5 - 420
+	var right := left + viewport_size.x + 840
+	var bottom := cam.get_screen_center_position().y + viewport_size.y*0.5 + 260
+	for patch: Dictionary in understory:
+		var root_pos: Vector2 = patch["root"]
+		if root_pos.x < left or root_pos.x > right: continue
+		var variant := int(patch["variant"])
+		var cell := UNDERSTORY.get_size() / Vector2(3,2)
+		var region := Rect2(Vector2(variant%3, floori(variant/3.0))*cell,cell)
+		var width := float(patch["width"])
+		var size := Vector2(width, width * cell.y / cell.x)
+		var side := -1.0 if bool(patch["flip"]) else 1.0
+		var axes := Transform2D(Vector2(side, side * float(patch["slope"])), Vector2.DOWN, root_pos)
+		draw_set_transform_matrix(axes)
+		draw_texture_rect_region(UNDERSTORY,Rect2(-size*Vector2(0.5,0.82),size),region,Color("#eee6cdda"))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	for tree: Dictionary in grove:
+		var root_pos: Vector2 = tree["root"]
+		if root_pos.x < left or root_pos.x > right: continue
+		var kind := int(tree["variant"])
+		var factor := float(tree["scale"])
+		var at := root_pos + Vector2(0,12) - Vector2(ROOTS[kind])*factor
+		var tint := Color.WHITE if tree["landing"] != Vector2.INF else Color(1,1,1,0.65)
+		draw_texture_rect_region(TREES,Rect2(at,FRAMES[kind].size*factor),FRAMES[kind],tint)
+	for i in range(soil.size()-1):
+		var a := soil[i]
+		var b := soil[i+1]
+		if b.x<left or a.x>right: continue
+		var floor_y := maxf(bottom,maxf(a.y,b.y)+5)
+		var poly := PackedVector2Array([a,b,Vector2(b.x,floor_y),Vector2(a.x,floor_y)])
+		var uv := PackedVector2Array([Vector2(a.x/1100,0),Vector2(b.x/1100,0),Vector2(b.x/1100,(floor_y-b.y)/550),Vector2(a.x/1100,(floor_y-a.y)/550)])
+		if ink_valley:
+			for j in range(uv.size()):
+				uv[j].x *= 0.48
+			draw_polygon(poly,PackedColorArray([Color("#adb6aa"),Color("#adb6aa"),Color("#e7dfcb"),Color("#e7dfcb")]),uv,ROCK_WASH)
+			if moss_ledges[i]:
+				draw_mesh(moss_ledges[i],MOSS_LEDGE)
+		else:
+			draw_polygon(poly,PackedColorArray([Color("#dde2d6")]),uv,EARTH)
+			draw_line(a,b,Color("#6e806d7f"),2.6,true)
+	for i in range(spans.size()):
+		var a := footprints[i]
+		var b := footprints[i+1]
+		if b.x < left or a.x > right: continue
+		var kind := str(spans[i]["kind"])
+		if kind == "stone" and ink_valley:
+			var start_bank: bool = i == 0 or spans[i-1]["kind"] != "stone"
+			var end_bank: bool = i == spans.size()-1 or spans[i+1]["kind"] != "stone"
+			var surface_a := a.lerp(b,32.0/84.0) + Vector2(0,32) if start_bank else a+Vector2(0,32)
+			var surface_b := b.lerp(a,32.0/84.0) + Vector2(0,32) if end_bank else b+Vector2(0,32)
+			var water := PackedVector2Array([surface_a,surface_b])
+			var water_ink := PackedColorArray([Color("#90aaa19c"),Color("#90aaa19c")])
+			if not end_bank:
+				water.append(b+Vector2(0,84))
+				water_ink.append(Color("#c3cbb955"))
+			if not start_bank:
+				water.append(a+Vector2(0,84))
+				water_ink.append(Color("#c3cbb955"))
+			draw_polygon(water,water_ink)
+			var frame := ValleyArt.strip_region(STONES,i%3)
+			var stone_size := Vector2(154 + 12*sin(i*1.7),153)
+			draw_texture_rect_region(STONES,Rect2(a-stone_size*Vector2(.5,.39),stone_size),frame)
+		elif kind == "stone":
+			draw_colored_polygon(PackedVector2Array([a+Vector2(-1,42),b+Vector2(1,42),b+Vector2(1,110),a+Vector2(-1,110)]),Color("#83adaa9c"))
+			draw_line(a+Vector2(0,48),b+Vector2(0,48),Color("#6e969380"),3,true)
+			draw_set_transform(a+Vector2(0,13),0,Vector2(1,0.29))
+			draw_circle(Vector2.ZERO,49,Color("#50645c"),true,-1,true)
+			draw_set_transform(Vector2.ZERO)
+		elif kind in ["roof","scaffold"]:
+			var deck := 115.0
+			if kind == "roof":
+				draw_colored_polygon(PackedVector2Array([a+Vector2(-deck-22,40),a+Vector2(-45,2),a+Vector2(35,2),a+Vector2(deck,40),a+Vector2(deck-12,50),a+Vector2(-deck,50)]),Color("#545954"))
+			else:
+				draw_line(a-Vector2(deck,0),a+Vector2(deck,0),Color("#665747"),13,true)
+			for side in [-1,1]:
+				var post := a+Vector2(side*(deck-32),10 if kind=="scaffold" else 45)
+				draw_line(post,post+Vector2(0,230),Color("#736756"),12,true)
+			if kind == "scaffold":
+				draw_line(a+Vector2(-83,200),a+Vector2(83,15),Color("#7e6c54"),9,true)
+		elif kind=="bridge":
+			draw_colored_polygon(PackedVector2Array([a,b,b+Vector2(0,35),a+Vector2(0,35)]),Color("#8d9687"))
+			draw_line(a+Vector2(0,28),a+Vector2(0,223),Color("#687467"),18,true)
+			draw_line(a+Vector2(0,-47),b+Vector2(0,-47),Color("#6e796d"),6,true)
+			for k in range(5):
+				var rail := a.lerp(b,k/5.0)
+				draw_line(rail,rail+Vector2(0,-52),Color("#758174"),6,true)
+	if not ink_valley:
+		draw_guide(self)
+
+func draw_guide(canvas: CanvasItem, creek: CreekCrossing = null) -> void:
+	var first := maxi(0,floori((clock_ms-360)/STEP))
+	var last := mini(samples.size()-1,ceili((clock_ms+2120)/STEP))
+	var previous := Vector2.ZERO
+	var previous_width := 0.0
+	var previous_alpha := 0.0
+	var span_index := 0
+	for j in range(first,last+1):
+		var t := j*STEP
+		while span_index+1 < spans.size() and t >= float(spans[span_index]["b"]):
+			span_index += 1
+		var span := spans[span_index]
+		var phase := _ratio(span,t)
+		var pressure := .63+.37*sin(j*.106+.9*sin(j*.038))
+		var wet := smoothstep(.035,.16,phase)*(1.0-smoothstep(.84,.973,phase)) if float(span["lift"])>0 else 1.0
+		var envelope := smoothstep(clock_ms-360,clock_ms-80,t)*(1.0-smoothstep(clock_ms+930,clock_ms+2120,t))
+		var p := samples[j]+Vector2(0,GUIDE_Y+1.5*sin(j*.11))
+		var depth := 1.0
+		if creek != null and creek.coverage > .001:
+			depth = creek.depth_scale(p.x)
+			p.y += 65.0*creek.coverage
+			p = creek.project(p)
+		var width := (1.1+2.4*pressure)*envelope*wet*minf(depth,1.3)
+		var alpha := (.18+.16*pressure)*wet*envelope
+		if j>first and width+previous_width>.28:
+			var normal := (p-previous).normalized().orthogonal()
+			var a := Color("#384b44",previous_alpha)
+			var b := Color("#384b44",alpha)
+			canvas.draw_primitive(PackedVector2Array([previous-normal*previous_width,p-normal*width,p+normal*width,previous+normal*previous_width]),PackedColorArray([a,b,b,a]),PackedVector2Array())
+		previous = p
+		previous_width = width
+		previous_alpha = alpha
+
+func _make_ledge(index: int, moss_cover: PackedFloat32Array) -> ArrayMesh:
+	var a := soil[index]
+	var b := soil[index+1]
+	var cover := moss_cover[index]
+	var start_cover := minf(cover,moss_cover[maxi(0,index-1)])
+	var end_cover := minf(cover,moss_cover[mini(moss_cover.size()-1,index+1)])
+	var segments := maxi(2,ceili((b.x-a.x)/100.0))
+	var taper := minf(130,(b.x-a.x)*0.32)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var triangles := PackedInt32Array()
+	for i in range(segments+1):
+		var p := a.lerp(b, i/float(segments))
+		var u := p.x/1170.0
+		var from_left := lerpf(start_cover,cover,smoothstep(0,taper,p.x-a.x))
+		var from_right := lerpf(end_cover,cover,smoothstep(0,taper,b.x-p.x))
+		var opacity := minf(from_left,from_right) * smoothstep(0.0,0.43,absf(sin(PI*u)))
+		var tint := Color(Color("#dde0ca"), opacity*0.91)
+		points.append_array(PackedVector2Array([p+Vector2(0,-64), p+Vector2(0,9), p+Vector2(0,77)]))
+		uvs.append_array(PackedVector2Array([Vector2(u,0.08), Vector2(u,0.45), Vector2(u,0.80)]))
+		colors.append_array(PackedColorArray([tint,tint,Color(tint,0)]))
+		if i < segments:
+			for row in range(2):
+				var k := i*3+row
+				triangles.append_array(PackedInt32Array([k,k+3,k+4,k,k+4,k+1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = triangles
+	var ledge := ArrayMesh.new()
+	ledge.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return ledge

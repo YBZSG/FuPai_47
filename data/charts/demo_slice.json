@@ -1,0 +1,67 @@
+{
+	"song_id": "demo_slice",
+	"bpm": 120.0,
+	"audio_path": "procedural://demo_120bpm",
+	"audio_offset_ms": 0,
+	"route": [
+		[0, "rock", -70], [3000, "ridge", -92], [4500, "rock", -25],
+		[6500, "rock", 180], [8000, "ridge", -40], [9500, "pine", -110],
+		[15500, "rock", 105], [18500, "ridge", -75], [23500, "pine", -125]
+	],
+	"phrases": [
+		{ "id": "p1", "name": "接弹与斩击", "start_ms": 0, "end_ms": 8500 },
+		{ "id": "p2", "name": "下坡僵持与三连追击", "start_ms": 8500, "end_ms": 16000 },
+		{ "id": "p3", "name": "蓄势破阵", "start_ms": 16000, "end_ms": 23500 },
+		{ "id": "p4", "name": "斩意爆发 · 狂斩精英", "start_ms": 23500, "end_ms": 33000 }
+	],
+	"speed_segments": [
+		{ "start_ms": 0, "move_speed": 260.0, "camera_anchor_x": 0.25 },
+		{ "start_ms": 8500, "move_speed": 310.0, "camera_anchor_x": 0.28 },
+		{ "start_ms": 16000, "move_speed": 290.0, "camera_anchor_x": 0.26 },
+		{ "start_ms": 23500, "move_speed": 320.0, "camera_anchor_x": 0.30 }
+	],
+	"notes": [
+		{ "id": 1, "type": "parry", "time_ms": 3000, "duration_ms": 1000, "enemy_type": "archer_volley" },
+		{ "id": 2, "type": "note", "time_ms": 4500, "dir": "right", "enemy_type": "archer_body" },
+		{ "id": 3, "type": "note", "time_ms": 5000, "dir": "up", "enemy_type": "blade_grunt" },
+		{ "id": 4, "type": "note", "time_ms": 5500, "dir": "right", "enemy_type": "blade_grunt" },
+		{ "id": 5, "type": "hold", "time_ms": 6500, "duration_ms": 1500, "dir": "down", "end_note_dir": "up", "enemy_type": "blade_grunt" },
+		{
+			"id": 6,
+			"type": "slash",
+			"time_ms": 9500,
+			"sub_hits": [
+				{ "offset_ms": 0, "dir": "up" },
+				{ "offset_ms": 500, "dir": "left" },
+				{ "offset_ms": 1000, "dir": "right" }
+			],
+			"fever_max_taps": 10,
+			"enemy_type": "elite"
+		},
+		{ "id": 7, "type": "parry", "time_ms": 12000, "duration_ms": 1000, "enemy_type": "archer_volley" },
+		{ "id": 8, "type": "note", "time_ms": 13500, "dir": "right", "enemy_type": "archer_body" },
+		{ "id": 9, "type": "note", "time_ms": 14000, "dir": "down", "enemy_type": "blade_grunt" },
+		{ "id": 10, "type": "note", "time_ms": 14500, "dir": "left", "enemy_type": "blade_grunt" },
+		{ "id": 11, "type": "note", "time_ms": 15000, "dir": "up", "enemy_type": "blade_grunt" },
+		{ "id": 12, "type": "hold", "time_ms": 16500, "duration_ms": 1500, "dir": "right", "end_note_dir": "down", "enemy_type": "blade_grunt" },
+		{ "id": 13, "type": "note", "time_ms": 19000, "dir": "up", "enemy_type": "blade_grunt" },
+		{ "id": 14, "type": "note", "time_ms": 19500, "dir": "right", "enemy_type": "blade_grunt" },
+		{ "id": 15, "type": "parry", "time_ms": 20500, "duration_ms": 1000, "enemy_type": "archer_volley" },
+		{ "id": 16, "type": "note", "time_ms": 22500, "dir": "right", "enemy_type": "archer_body" },
+		{
+			"id": 17,
+			"type": "slash",
+			"time_ms": 24500,
+			"sub_hits": [
+				{ "offset_ms": 0, "dir": "up" },
+				{ "offset_ms": 500, "dir": "left" },
+				{ "offset_ms": 1000, "dir": "right" }
+			],
+			"fever_max_taps": 12,
+			"enemy_type": "elite"
+		},
+		{ "id": 18, "type": "parry", "time_ms": 27500, "duration_ms": 1000, "enemy_type": "archer_volley" },
+		{ "id": 19, "type": "note", "time_ms": 29500, "dir": "right", "enemy_type": "archer_body" },
+		{ "id": 20, "type": "note", "time_ms": 30000, "dir": "up", "enemy_type": "elite" }
+	]
+}

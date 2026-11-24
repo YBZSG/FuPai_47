@@ -1,0 +1,292 @@
+class_name Player
+extends Node2D
+
+## 身法跟随地形乐句；招式的接触姿势由判定事件直接触发。
+
+signal defeat_anim_finished()
+
+enum ActionState {
+	RUN,
+	SLASH,
+	HOLD_PUSH,
+	PARRY,
+	FRENZY,
+	HURT,
+	DEFEAT,
+	RECOVER,
+}
+
+enum Pose {
+	RUN_A, RUN_B, RUN_C, RUN_D, FORWARD_CUT, PUSH_START, GUARD, KNEEL,
+	COIL, SPRING, TUCK, REACH, RISING_CUT, LOW_CUT, BACK_CUT, SHEATHE,
+	PUSH_LEFT, PUSH_RIGHT, DEFLECT, RECOIL,
+	BRANCH_COIL, AIR_RISE, AIR_TUCK, AIR_REACH, AIR_FORWARD, AIR_UP, AIR_DOWN, AIR_BACK,
+	AIR_GUARD, AIR_PUSH, AIR_RECOIL, LAND,
+}
+
+const TRANSITIONS := preload("res://assets/art/traveler_transitions.png")
+const SIDE_PIVOTS := [Vector2(243,389),Vector2(262,383),Vector2(256,367),Vector2(242,347),Vector2(244,343),Vector2(246,349),Vector2(249,392),Vector2(253,409)]
+const AIR := preload("res://assets/art/traveler_air.png")
+const AIR_CUTS := {"right": Pose.AIR_FORWARD,"up": Pose.AIR_UP,"down": Pose.AIR_DOWN,"left": Pose.AIR_BACK}
+# 手绘各格的握刀与脚尖稍有越界。以腰部横坐标及脚底基线逐格取景。
+const AIR_FRAMES := [Rect2(60,88,250,242),Rect2(381,61,314,260),Rect2(779,63,268,190),Rect2(1099,66,311,281),
+	Rect2(10,413,403,229),Rect2(441,355,255,310),Rect2(792,377,225,329),Rect2(1087,415,332,239),
+	Rect2(71,752,234,281),Rect2(405,757,282,265),Rect2(741,744,321,274),Rect2(1089,803,341,238)]
+const AIR_PIVOTS := [Vector2(128,228),Vector2(185,250),Vector2(133,216),Vector2(149,266),
+	Vector2(196,235),Vector2(124,294),Vector2(109,254),Vector2(169,249),
+	Vector2(127,272),Vector2(143,272),Vector2(157,249),Vector2(127,225)]
+const ACTIONS := preload("res://assets/art/traveler_ink_actions.png")
+const CUT_POSES := {"right": Pose.FORWARD_CUT, "up": Pose.RISING_CUT, "down": Pose.LOW_CUT, "left": Pose.BACK_CUT}
+const FRENZY_SEQUENCE := ["up", "left", "right", "down"]
+# 各格内的纵向支点。腾空收腿共用伸腿时的虚拟脚底，以保持重心连续。
+const ACTION_BASELINES := [336, 332, 318, 332, 319, 315, 319, 315, 321, 321, 322, 321]
+
+var state: ActionState = ActionState.RUN
+var is_fever: bool = false
+var jump_phase: float = -1.0
+var saluting := false
+var stage_fx := false
+
+var _state_timer: float = 0.0
+var _slash_dir: String = "right"
+var _slash_alpha: float = 0.0
+var _parry_flash: float = 0.0
+var _hurt_flash: float = 0.0
+var _defeat_progress: float = 0.0
+var _defeat_emitted: bool = false
+var stride_phase := 0.0
+var _frenzy_step: int = 0
+
+
+func reset() -> void:
+	state = ActionState.RUN
+	is_fever = false
+	jump_phase = -1.0
+	saluting = false
+	_frenzy_step = 0
+	_state_timer = 0.0
+	_slash_alpha = 0.0
+	_parry_flash = 0.0
+	_hurt_flash = 0.0
+	_defeat_progress = 0.0
+	_defeat_emitted = false
+	queue_redraw()
+
+
+func play_slash(dir: String) -> void:
+	if state == ActionState.DEFEAT:
+		return
+	state = ActionState.SLASH
+	_slash_dir = dir
+	_state_timer = 0.24
+	_slash_alpha = 1.0
+	queue_redraw()
+
+
+func set_hold_push(active: bool, dir: String) -> void:
+	if state == ActionState.DEFEAT:
+		return
+	if active:
+		state = ActionState.HOLD_PUSH
+		_state_timer = 0.10
+		_slash_dir = dir
+	elif state == ActionState.HOLD_PUSH:
+		state = ActionState.RECOVER
+		_state_timer = 0.14
+	queue_redraw()
+
+
+func play_parry() -> void:
+	if state == ActionState.DEFEAT:
+		return
+	state = ActionState.PARRY
+	_state_timer = 0.22
+	_parry_flash = 1.0
+	queue_redraw()
+
+
+func play_frenzy() -> void:
+	if state == ActionState.DEFEAT:
+		return
+	state = ActionState.FRENZY
+	_state_timer = 0.20
+	_slash_alpha = 1.0
+	_slash_dir = FRENZY_SEQUENCE[_frenzy_step]
+	_frenzy_step = (_frenzy_step + 1) % FRENZY_SEQUENCE.size()
+	queue_redraw()
+
+
+func play_hurt() -> void:
+	if state == ActionState.DEFEAT:
+		return
+	state = ActionState.HURT
+	_state_timer = 0.26
+	_hurt_flash = 1.0
+	queue_redraw()
+
+
+func play_defeat() -> void:
+	state = ActionState.DEFEAT
+	_defeat_progress = 0.0
+	_defeat_emitted = false
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if Conductor.is_paused:
+		return
+	delta *= Conductor.speed
+	if state == ActionState.DEFEAT:
+		_defeat_progress = minf(1.0, _defeat_progress + delta * 0.95)
+		if _defeat_progress >= 1.0 and not _defeat_emitted:
+			_defeat_emitted = true
+			defeat_anim_finished.emit()
+		queue_redraw()
+		return
+
+	_slash_alpha = maxf(0.0, _slash_alpha - delta * 4.5)
+	_parry_flash = maxf(0.0, _parry_flash - delta * 4.5)
+	_hurt_flash = maxf(0.0, _hurt_flash - delta * 4.0)
+
+	if _state_timer > 0.0:
+		_state_timer -= delta
+		if _state_timer <= 0.0 and state != ActionState.HOLD_PUSH:
+			state = ActionState.RUN
+
+	queue_redraw()
+
+
+func current_pose() -> int:
+	if state != ActionState.DEFEAT and jump_phase >= 0.0:
+		match state:
+			ActionState.SLASH, ActionState.FRENZY:
+				if _state_timer > 0.09: return AIR_CUTS[_slash_dir]
+			ActionState.PARRY: return Pose.AIR_GUARD
+			ActionState.HOLD_PUSH: return Pose.AIR_PUSH
+			ActionState.HURT: return Pose.AIR_RECOIL
+		if jump_phase < 0.08: return Pose.BRANCH_COIL
+		if jump_phase >= 0.92: return Pose.LAND
+		if jump_phase < 0.34: return Pose.AIR_RISE
+		if jump_phase < 0.66: return Pose.AIR_TUCK
+		return Pose.AIR_REACH
+	match state:
+		ActionState.SLASH, ActionState.FRENZY:
+			return CUT_POSES[_slash_dir] if _state_timer > 0.09 else Pose.SHEATHE
+		ActionState.HOLD_PUSH:
+			if _state_timer > 0: return Pose.PUSH_START
+			return Pose.PUSH_LEFT if floori(Conductor.song_time_ms / 250.0) % 2 == 0 else Pose.PUSH_RIGHT
+		ActionState.PARRY:
+			return Pose.DEFLECT if _state_timer > 0.13 else Pose.GUARD
+		ActionState.HURT:
+			return Pose.RECOIL if _state_timer > 0.10 else Pose.COIL
+		ActionState.DEFEAT:
+			if _defeat_progress < 0.20: return Pose.RECOIL
+			if _defeat_progress < 0.40: return Pose.COIL
+			return Pose.KNEEL
+		ActionState.RECOVER:
+			return Pose.SHEATHE
+	if saluting: return Pose.SHEATHE
+	return floori(stride_phase) % 4
+
+
+static func draw_pose(canvas: CanvasItem, pose: int, tint: Color) -> void:
+	if pose >= Pose.BRANCH_COIL:
+		var air_index := pose - Pose.BRANCH_COIL
+		var region: Rect2 = AIR_FRAMES[air_index]
+		canvas.draw_texture_rect_region(AIR,Rect2(-Vector2(AIR_PIVOTS[air_index])*0.48,region.size*0.48),region,tint)
+		return
+	var extended := pose >= Pose.COIL
+	var texture := ACTIONS if extended else Ink.TRAVELER
+	var index := pose - Pose.COIL if extended else pose
+	var cell := texture.get_size() / Vector2(4, 3 if extended else 2)
+	var source := Rect2(Vector2(index % 4, floori(index / 4.0)) * cell, cell)
+	var scale_factor := 0.47 if extended else 182.0 / cell.y
+	var baseline: float = ACTION_BASELINES[index] + 4.0 if extended else cell.y * 0.915
+	canvas.draw_texture_rect_region(texture, Rect2(Vector2(-cell.x * 0.5, -baseline) * scale_factor, cell * scale_factor), source, tint)
+
+
+func _draw() -> void:
+	var bob := sin(stride_phase * PI) * 0.75 if state == ActionState.RUN and jump_phase < 0.0 else 0.0
+	var tint := Color.WHITE.lerp(Color("#b8533b"), _hurt_flash)
+	draw_set_transform(Vector2(0, 1), 0, Vector2(1, 0.19))
+	if jump_phase <= 0.08 or jump_phase >= 0.92:
+		draw_circle(Vector2.ZERO, 25, Color("#27332d44"))
+	draw_set_transform(Vector2.ZERO)
+	if state == ActionState.DEFEAT:
+		tint = Color("#e8e0cd")
+		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
+	var pose := current_pose()
+	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
+	if leaping and pose in [Pose.BRANCH_COIL,Pose.AIR_RISE,Pose.AIR_TUCK,Pose.AIR_REACH,Pose.LAND]:
+		var frame := mini(7,floori(jump_phase*8))
+		var sheet := TRANSITIONS
+		var pivot: Vector2 = SIDE_PIVOTS[frame]
+		var cell := sheet.get_size()/Vector2(4,2)
+		var source := Rect2(Vector2(frame%4,floori(frame/4.0))*cell,cell)
+		var compression := .055*(1-smoothstep(.0,.15,jump_phase))+.045*smoothstep(.89,1,jump_phase)
+		var lean := .045*sin(TAU*jump_phase) + (.08*_hurt_flash if state==ActionState.HURT else 0.0)
+		var width := 1.0+compression
+		draw_set_transform(Vector2.ZERO,lean,Vector2(width,1.0-compression))
+		var size_factor := .39
+		draw_texture_rect_region(sheet,Rect2(-pivot*size_factor,cell*size_factor),source,tint)
+	else:
+		var origin := Vector2(0,bob)
+		var lean := -.06*_hurt_flash
+		var stretch := Vector2.ONE
+		if state == ActionState.RUN and not saluting:
+			var foot := fposmod(stride_phase,2.)*.5
+			var push := sin(foot*PI)
+			lean += .048+.038*push
+			stretch = Vector2(1.+.028*push,1.-.014*push)
+			if jump_phase < 0.0 and foot < .58:
+				var age := foot/.58
+				var heel := Vector2(-23.-age*44,-3.-9.*sin(age*PI))
+				Brush.line(self,heel-Vector2(17.+age*17,-3),heel,4.6,Color(Ink.SOFT,.38*(1.-age)),1.4)
+		elif state in [ActionState.SLASH,ActionState.FRENZY]:
+			var age := 1.0-_slash_alpha
+			var drive := (.66+.34*smoothstep(0,.18,age))*(1.-smoothstep(.30,1.,age))
+			var axis := Vector2.from_angle(_dir_to_angle(_slash_dir))
+			origin += Vector2(15+9*axis.x,clampf(4*axis.y,-4,2))*drive
+			lean += (.086+.060*axis.x)*drive
+			stretch = Vector2(1.+.052*drive,1.-.022*drive)
+		draw_set_transform(origin,lean,stretch)
+		draw_pose(self,pose,tint)
+	draw_set_transform(Vector2.ZERO)
+	# 挥击刀光
+	if _slash_alpha > 0.02 and not stage_fx:
+		var arc_center: Vector2 = Vector2(24.0, -56.0)
+		var base_ang: float = _dir_to_angle(_slash_dir)
+		var slash_col: Color = Color(0.95, 0.76, 0.22, _slash_alpha) if is_fever else Color(0.85, 0.22, 0.18, _slash_alpha)
+		Brush.arc_stroke(self,arc_center,67,base_ang-1.02,1.95,15*_slash_alpha,slash_col)
+
+	# 格挡黄月牙刀光
+	if _parry_flash > 0.02 and not stage_fx:
+		var p_col: Color = Color(0.98, 0.80, 0.28, _parry_flash)
+		Brush.arc_stroke(self,Vector2(34,-56),61,-1.2,2.4,13*_parry_flash,p_col)
+
+	# Hold 僵持火花
+	if state == ActionState.HOLD_PUSH:
+		var spark_col: Color = Color(0.98, 0.78, 0.25, 0.95)
+		var spark_pos: Vector2 = Vector2(58.0, -57.0 + bob)
+		draw_circle(spark_pos, 10.0 + sin(stride_phase * 4.0) * 3.0, spark_col)
+
+	# 失败水墨散落效果
+	if state == ActionState.DEFEAT:
+		for i in range(6):
+			var ang: float = float(i) * TAU / 6.0
+			var dist: float = 20.0 + _defeat_progress * 45.0
+			var drop_pos: Vector2 = Vector2(cos(ang) * dist, -40.0 + sin(ang) * dist * 0.5)
+			draw_circle(drop_pos, 6.0 * (1.0 - _defeat_progress * 0.5), Color(0.1, 0.1, 0.12, 0.65 * (1.0 - _defeat_progress)))
+
+
+func _dir_to_angle(dir: String) -> float:
+	match dir:
+		"right":
+			return 0.0
+		"down":
+			return PI * 0.5
+		"left":
+			return PI
+		"up":
+			return -PI * 0.5
+	return 0.0

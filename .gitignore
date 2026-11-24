@@ -1,0 +1,8 @@
+/.godot/
+/build/*.exe
+/build/*.pck
+/build/*.apk
+/build/*.idsig
+*.blend1
+*.blend2
+__pycache__/

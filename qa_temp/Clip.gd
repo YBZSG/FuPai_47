@@ -1,0 +1,100 @@
+extends GameStage
+
+var finger_down := false
+var capturing := false
+const EXCERPTS := [Vector2(6600,9100), Vector2(31700,34000), Vector2(47200,53600), Vector2(61300,65300), Vector2(79600,82200), Vector2(95700,98200), Vector2(117200,119650)]
+var excerpt := 0
+var last_tap := -1000.0
+var excerpts: Array = EXCERPTS
+var music_review := false
+
+func _ready() -> void:
+	if ProjectSettings.get_setting("application/config/name") == "符拍 (Fupai)":
+		get_tree().quit(2)
+		return
+	super()
+	music_review = "--accompaniment-review" in OS.get_cmdline_user_args()
+	if "--strike-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(560,3200),Vector2(8080,9660),Vector2(33100,35080),Vector2(79650,81750),Vector2(95650,97750)]
+	if "--creek-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(46100,65700)]
+	if music_review:
+		excerpts = [Vector2(79500,83500),Vector2(79500,83500),Vector2(95500,99500)]
+		_sfx_player.volume_db = -80
+	_start_excerpt()
+	capturing = true
+
+func _start_excerpt() -> void:
+	_finger(false)
+	var start: float = excerpts[excerpt].x
+	if music_review: _accompaniment.volume_db = -80 if excerpt==0 else 0
+	_reset_notes(start)
+	_active_phrase = -1
+	Conductor.seek_to(start)
+	last_tap = start - 1000
+	camera.position = Vector2(terrain.curve.sample_baked(terrain.sample_distance(start)).x + get_viewport_rect().size.x*(0.5-_get_camera_anchor_x(start)),terrain.ground_at(start)-get_viewport_rect().size.y*.15 + terrain.canopy_camera_offset(start))
+	camera.reset_smoothing()
+
+func _finger(pressed: bool) -> void:
+	if finger_down == pressed: return
+	var ev := InputEventScreenTouch.new()
+	ev.index = 1
+	ev.position = Vector2(910,785)
+	ev.pressed = pressed
+	touch_input._unhandled_input(ev)
+	finger_down = pressed
+
+func _process(delta: float) -> void:
+	super(delta)
+	if not capturing or not Conductor.is_playing: return
+	var ms := Conductor.song_time_ms
+	if ms >= excerpts[excerpt].y:
+		excerpt += 1
+		if excerpt == excerpts.size():
+			print("CAPTURED ", excerpts.size(), " gameplay excerpts")
+			get_tree().quit()
+			capturing = false
+		else:
+			_start_excerpt()
+		return
+	for n: Dictionary in judge_engine.notes:
+		if n["state"] in ["completed","missed"]: continue
+		var t := float(n["time_ms"])
+		if n["type"] == "parry" and ms >= t-250 and ms <= t+float(n["duration_ms"]):
+			_finger(true)
+			return
+		if t>ms: continue
+		if not music_review and t==50000 and ms < t+GameManager.get_perfect_window_ms()+18: continue
+		if n["type"] == "slash":
+			for hit: Dictionary in n["sub_hits"]:
+				if hit["state"] == "pending" and ms >= float(hit["time_ms"]):
+					judge_engine._on_swipe_detected(1,hit["dir"],false,ms)
+					break
+			return
+		if n["type"] == "frenzy":
+			var tap := ms-last_tap>=105.0
+			var offsets: Array = n["roll_offsets_ms"]
+			if not offsets.is_empty():
+				tap = false
+				for slot in range(offsets.size()):
+					var age := ms-t-float(offsets[slot])
+					if age >= 0 and age < 48 and not n["roll_played"].has(slot):
+						tap = true
+						break
+			if tap:
+				_finger(true)
+				_finger(false)
+				last_tap = ms
+			return
+		if n["type"] == "hold":
+			_finger(true)
+			if n["state"]=="pending":
+				judge_engine._on_swipe_detected(1,n["dir"],false,ms)
+			elif ms >= t + float(n["duration_ms"])-8:
+				judge_engine._on_swipe_detected(1,n["end_note_dir"],true,ms)
+				_finger(false)
+			return
+		if n["type"]=="note":
+			_finger(false)
+			judge_engine._on_swipe_detected(1,n["dir"],false,ms)
+	_finger(false)

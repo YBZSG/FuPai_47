@@ -1,0 +1,234 @@
+# 《符拍》研发目标与任务
+
+**本轮交付目标是完整可玩的第一章《竹溪试锋》。** 从新档村口教步到隐士收扇、竹叶符入匣，玩家应当先看出敌人要做什么，再听着鼓点出手。每轮验收都要主动找茬，逐帧对照手稿和美术参考，修复影响体验的差距后复验。全作长线目标是返回守堡时，玩家能主动空出第三拍，在第四拍收招。全作首次通关约九十分钟含试错与练习，须用真人记录验证。
+
+## 每轮怎样审画面
+
+从正常玩法入口取实机画面，把对应参考与实机按相近显示尺寸并排。对《曲中剑》截图看近景、中景、远景能否一眼分开，暖色天光里能否看清人；对手稿看路线、接敌位置、箭头与收笔；对纹样参考看能力槽缩小时的外轮廓，以及宝箱花瓣亮起的顺序。每轮都要挑最难读的一帧，包含墨色最深处、脚与树冠或石面的接触、多人交错和连击接续。发现问题记录场景或时间、可见的缺陷、修改和同帧复查结果。连续播放检查遮挡和漂移，桌面实拍与手机真机手感分别验收。
+
+## 第一章本轮返工与验收
+
+| 步骤 | 实现及验收 |
+| --- | --- |
+| 封面与校准 | 封面直接使用山水留白。首页「节拍校准」一击进入，木鱼以 120 BPM 连敲，每拍均可跟。鼠标、触屏或空格采集六次，以中位数保存偏移。检查首次打开有没有误计、同一拍连点、一次偏晚、返回取消及完成后入关。 |
+| 村口入山 | 手动跟一、二、四拍或点「随长辈走」看一轮示范。随行模式在第三拍留空，走完失散过场后直接进第一章。 |
+| 奔跑与击退 | 跑姿跟随路线距离，贴地蹬离时近景后移。冷启动回放曾把开播前约 1.6 秒的混音间隔计入新曲，人物冻结。现以本次起播或跳转后的有效插值修正音频时钟，复录时前五帧内路线与步态均已推进。射手站在树冠另一处落脚点，脱力后沿出刀方向退出。隐士接刀时进入刀程，收势后退开；方向符提到两人头顶，两处刀口沿实际受力点绘制。 |
+| 水墨界面与开匣 | 「良」等书法判定水平居中，位于画面高度的 24%。斩意瓶改用飞白墨圈。暂停、结算纸页放大，难度与斩意分行。Blender 素材使用松烟墨身、暗朱口沿、旧铜提环、青绢内衬和竹叶符纸。匣盖绕后枢转动，24 帧每秒、36 帧透明渲染。点击匣体或「开匣」即在纸上放映，显印后自动返回成绩页。 |
+| 验收材料 | [校准、随行与开匣有声实录](build/previews/封面校准与开匣.mp4) · [第一章奔跑与接敌](build/previews/奔袭与收刀.mp4) · [关键帧与参考](build/参考复核/本轮实机与参考.jpg) · [透明开匣动画](build/previews/竹叶符开匣-透明.webm) · [Blender 源场景](build/art-source/松烟符匣.blend) |
+
+游戏内复验使用桌面 Vulkan 和独立存档。校准短片的偏移值来自受控输入，玩家需在自己的音频输出设备上跟拍。手机实机的持握、外放和蓝牙耳机延迟仍待体验。
+
+## 制作顺序与验收
+
+顺序沿用策划案的四个里程碑。六章已有可运行原型，第一章优先。每步列出依赖、可观察的验收条件和已核实的进度。
+
+| 步骤与依赖 | 要交付的内容 | 怎样算通过 | 当前进度 |
+| --- | --- | --- | --- |
+| 1 · M1 手稿遭遇，最先做 | 赖总与策划一起在约 34 秒鼓谱上定位射手、坡顶、刀敌和精英。3 秒按住接弹，4.5 秒松手滑击射手，6.5 秒开始顺坡推敌，8 秒收刀，9.5 秒开始银三角追击，后段满能转金圆。美术画出三类敌人各自的出手前兆。 | 录一遍全中和一遍漏击。预按能接整串，断按会受伤，漏一刀仍能追下一拍，金圆连点有上限。角色在 Hold 头尾之间确实下坡，出手对象与落点始终可辨。 | 初版鼓谱已有独立地形，程序核对过 6.5～8 秒的下坡段。五类操作在正式关已跑通；本轮录制的是两分钟正式第一章的代表片段。 |
+| 2 · M1 山林与人物动作，接步骤 1 的遭遇时刻 | 美术与程序统一青灰远山、山坡和树。主角有小步跑、压枝起跳、腾空收腿、探脚落枝、四向出刀、推敌换步、格挡、狂斩、受击和败退。用动作轮廓区别招式，命中帧跟输入走。 | 录一次爬坡到跃枝。每株树都能追到坡面，脚踩树冠或石面。停在接触帧能认出是推、挡还是斩；只看连续画面，下一枚箭头在上一刀收笔后仍然可见。 | 第一章已接入四种有根树形、三种溪石、地面招式与独立的 12 格腾跃动作、黑脸射手六姿和黑脸隐士九姿。树根与坡面、脚与树冠的坐标已核对。 |
+| 3 · M1 手机手感，依赖 1、2 | 调试用横屏真机，新玩家先看一次示范，再独立打同一段。赖总校准音频，策划记录误读发生在哪一拍。 | 留下设备、音频输出方式、偏移、失败的键和玩家以为自己该做的动作。分别验证 Hold 尾部续滑、左右换向、双指狂斩、右下「斩」误触。浅天色与深墙前都能辨出五种键形。 | Windows 的脚本输入与实跑画面可复查。手机持握、外放／耳机音画偏移和小屏读谱待测。 |
+| 4 · M2 村口序章，依赖 3 的听拍结果 | 策划、美术做长辈牵手教步与突袭失散。第一遍听，第二遍跟一、二、四拍，第三拍看见长辈回身等人；结束时收录宁村见闻。 | 新档从村口进入第一关。第三拍没有强制输入；合格与提前出手都有可辨反馈；玩家能复述长辈为什么停这一下。 | 新档进入村口，先听示范，再踏一、二、四拍。第三拍抢拍会重来；正确后亲人失散，宁村见闻写档，按钮进入竹溪。 |
+| 5 · M2 第一关，依赖 2～4 | 前半关斩竹、推草人、逐石踏溪、跃枝接竹叶。后半关隐士第一次给银三角，第二次按同一音乐动机重奏并给足斩意，末尾隐士收招。联通设置、重试、练习、宝箱、继续。 | 每块石头落在隔拍低鼓上，落水后扣血回该句；银斩与金斩的目标句能在谱表中逐拍对应，玩家也能在器乐中认出；练习退出不发奖，首次通关后重开还能继续。 | 已接通八句 120 秒纯器乐。80～96 秒首次银斩，96～112 秒按相同器乐和谱句重奏，可转金圆。118.2 秒主角停步收刀，隐士合扇，末尾回到村口脚步。独立存档检查覆盖真实谱尾结算、开匣、重试与练习。 |
+| 6 · M3 第二、三关，依赖第一关通过 | 第二关依次接投物、击投手、推开横杆，桥头重新通行。第三关沿同一批粮袋追进木寨，先教弱拍，再做寨主扬刀、停顿、接触；Hold 结束后另留半拍收刀。 | 二关 Boss 战能认出投物、头领和横杆三个目标。三关以 120 BPM 对照回放，半拍为 250 ms；早出手有反馈，重现同句时能靠接触姿势出手。 | 桥、寨台、谱与奖励已有原型，专属角色姿势、延迟收刀及过桥人群待逐句制作。 |
+| 7 · M3 第四关，依赖 6 形成的敌人动作 | 夜街入厅、绕柱折返。短刀客先露手和刀尖，再出第一句 ↑←→，重遇改为 ↑→←。按屏幕方向读箭头。 | 在两处转向时分别录出全中与反向失误；前景柱从箭头外经过；同一套输入在镜头折返后仍有效。 | 夜景、廊道和换向谱已有原型，入厅机位与专属短刀客待做。 |
+| 8 · M3 第五、六关，依赖 5 的叙事和 7 的交锋 | 五关先建立石桥、水门、停船点和船家，活到谱尾领奖，再败退返舟。六关重走同一地标，堡外远火、完整堡墙、船接乡民；同一将领重现旧招，前两拍交锋、第三拍等、第四拍收招。结尾换成年主角等孩子。 | 叠放昼夜同机位，桥、水门和船头位置吻合。五关通关存档先于败退过场。六关最后一击与输入同拍。试玩者能指出白天船从哪里走、夜里主角在守谁。 | 五、六共用路线和背景底图。谱尾结算已接通，人物接应、敌将落马与村口尾声仍需画和演。 |
+| 9 · M3 成长、见闻，随对应章节交付 | 策划给每条见闻绑定场景事件，美术用能靠轮廓区分的团花画三个能力，领奖时逐笔点亮。程序保存首通并去重。 | 开场教步后收录汤和信俗，五关过堡门与过桥水门分别收录两项；回放与重复通关不会重复领奖。史实、虚构和未定年代道具在图鉴可区分。 | 村口教步收录宁村见闻，第一章首通先存竹叶符，点击符匣后播放开扣、掀盖和竹叶显印。三个能力槽按护心、听风、续势区分轮廓。后续章节的场景见闻触发仍属后续工作。 |
+| 10 · M4 无尽和发布，依赖 3、8、9 | 赖总按成对的曲段和谱面拼无尽，调试检查接缝、暂停、设备中断和连续游戏。记录每位试玩者的首次通关时间、重试次数和高频失败乐句，按记录调难度。 | 六章前锁定无尽，通关后能进入；跨段与回绕保留 HP 和分数，死亡保存成绩。Windows 成品能从菜单进关，目标移动平台分别完成安装、触控、音画校准；整理使用的乐曲、美术和字体来源。 | 无尽已通过引擎音频循环和成绩检查。Android 包可供调试，Android／iOS 真机和九十分钟体验目标待实测。 |
+
+## 第一关的路线与读谱
+
+| 乐曲时间 | 玩家看到什么、做什么 |
+| --- | --- |
+| 0～16 秒 | 岩坡起步，前 7 秒抬升，随后压枝跃入林间。小步跑时斗笠稳定；镜头给坡顶和下一落点留空间。 |
+| 16～32 秒 | 树梢斩竹。树冠有高低宽窄，间插矮树和露岩。落脚树与远景树用墨色层次区分。 |
+| 32～48 秒 | 下坡推草人。长线沿坡铺开，滑入后保持，尾端给收刀方向。 |
+| 48～64 秒 | 镜头转至侠客的三分之四斜后方，沿三维溪谷踏过 16 个隔拍落点，靠岸时转回侧面。箭头按屏幕方向读，踩空回到本句并保留扣血。 |
+| 64～80 秒 | 重入树梢，预按接隐士竹叶，弹列结束能松手换向。 |
+| 80～120 秒 | 银斩试招、金圆重奏、收招作揖。谱面同时核对起手、接触、留白与收势；策划和音乐以 80～96 秒的器乐与谱面作为重奏原句。 |
+
+树梢跳跃随音乐自动发生。玩家在屏幕空白处滑、按或连点。墨笔按音频时间逐渐写出，箭头在合圈前可读。深色中景突出人物，近景竹叶、屋檐和击中墨点为下一拍留出位置。团花与连续纹样留给宝箱、衣饰和能力图案。
+
+## 踏石过溪的三维场景
+
+48～64 秒使用 Blender 山谷与侠客模型。近岸松、竹、岩台、十七块踏石、远亭及峡壁都有三维位置。Godot 的透视相机从右后方斜拍，石径从左下穿向右上。中段机臂缓缓收短 0.65 米，前后两拨踏石的机位角度相差约六度，水面取同一场景镜像相机的低分辨率倒影。石面取墨皴原画的颜料，松枝使用透明笔触，随物距分层淡入山雾。出溪重新接回侧面手绘山道。
+
+1. 先核对承重和动作。逐个落点测鞋底高度，连续查看支撑脚、腾空时两膝的轮廓和落地压身。近岸竹丛要避开末拍的读谱区域。
+2. 用同一台相机投影墨迹和判定锚点。判定圈留在侠客肩侧，谱面仍以音频时钟判定。对照正拍、晚滑、踩空、暂停与乐句重练。
+3. 从正式器乐录音每 250 毫秒提取起音强弱与局部主音。将同一个力度用于伴奏、溪面涟漪和刀锋宽窄。完整溪段回放同时收录音乐、命中声和机位过渡。
+
+可编辑总景在 `build/art-source/踏石过溪.blend`，运行入口在 `scenes/gameplay/CreekSet.tscn`。实机对照重点是转镜前后有无第二个主角、箭头是否遮住斗笠、石纹在前后景是否连贯，以及墨色随距离变淡后还能否分清两岸。首页题字移至宣纸留白处，判定使用同套书法字形，补入「良」。
+
+### 松崖与溪泉的复查
+
+同机位对照中，第一版岸石像多面体，坡上的松树轮廓重复，衣摆会盖住腾空收腿。重建近岸六处岩台，弯松的主枝和根趾分别造型，群松根尖按岩面实测高度落下。泉水沿右岸两层石肩流入溪中，对岸亭子有台阶、翘角和实体台基。岩壁皴笔按每块石的比例取色，远岭减少纹理密度；溪面由水色原画、三维倒影与谱点涟漪组成。衣摆在跃起时分开，近岸竹子向外退，让出斗笠和判定区。
+
+用于三维表面的生图素材为 `creek_cliff_ink.png`（焦墨斧劈皴）、`creek_pine_bough.png`（透明破墨松枝）和 `creek_water_pigment.png`（青绿水色与留白）。它们分别映射到岩石、枝冠和水面。角色、山谷及石径的透视、遮挡和运动由三维相机决定。
+
+## 第一章实机找茬记录
+
+| 参考与取帧 | 找到的问题 | 游戏内修改与复查位置 |
+| --- | --- | --- |
+| 《曲中剑》截图、7～9 秒树梢 | 射手接近整株树的高度，深色远松压过主角斗笠 | 四类承重树实际根冠高度 665～780 个世界单位。用同景人物站姿核对，最矮一株约 4.77 个主角高。树梢段镜头留出树干，第一段远景让出跃起区域。 |
+| 用户手稿、空中接弹与踏石 | 空中格挡、攻击会切回地面姿势，溪石只有悬空的圆顶 | 主角新增蹬枝、抱膝、探足、压落、四向空斩、空中格挡、推手和受击。石身插入水线，入溪和出溪处水层在岸边收尖。 |
+| 小白工作室国区 App Store 预告 22.45～25.20 秒 | 挥刀只有一个短弧，远处隐士与出手缺少联系 | 观察到前导弧线汇向受击点，亮芯在重击时向外展开。银斩按箭头换向，金斩按点击交叉留痕，达到连点上限时第一次重击扩环。命中层在箭头下方。 |
+| 村口、深色松冠与近景边缘 | 长辈脚下像水面，细字与背景混在一起 | 村口加实体堤岸与脚下墨影。提示用窄纸底承托，判定飘字移出主角腾空范围。 |
+| 用户的山脚裁图、《曲中剑》的三层构图、第一章 3.73 秒 | 早期的三丛细草像重复贴图；改为连片金穗后又让山脚看起来像麦田。 | 林缘用阔叶蕨、矮竹与苔石，踏溪时才换入莎草和卵石。跃上高枝时前景向画外退。远林沿山脊聚散，近坡的岩肩承托低灌，峭壁露岩。[山道与溪岸同机位对照](<build/参考复核/第一章山道与溪岸对照.jpg>) |
+
+[《忍者必须死3》国区 App Store 官方预告](https://apps.apple.com/cn/app/id1020071295) · [官方预告逐帧](<build/参考复核/忍者必须死3-官方预告22.45秒起.jpg>) · [第一章实机与参考对照](<build/参考复核/第一章动作与特效对照.jpg>)
+
+## 第一章的伴奏谱
+
+以实际出包的 YuE2 器乐为底，玩家补奏一条打击声部。先从 Ogg 提取低、中、高三个频带的起音，按八分音符数出问答，再用村口母题、动作时长和手势切换决定哪些音交给玩家。16～96 秒保留 94 个可操作的接触点，落在八分反拍的点从 10 个改为 36 个。溪石保留隔拍的稳定落点，村口和结尾留出第三拍。
+
+| 乐句 | 玩家演奏的声部 |
+| --- | --- |
+| 松梢斩竹 | 16.00、16.75、17.50 秒用竹梆起句，18.00、18.75 秒作答。第二组从 20.25 秒接入，让伴奏跟随器乐的反拍。 |
+| 稻草推手 | 32.25 秒低鼓起手，33.50 秒鼓边收刀，34.00 与 34.75 秒两下作答。下一次推手缩短，留出扇叶和刀口的呼吸。 |
+| 踏石、放叶 | 踏石给较轻的双音石响，四枚叶片用短铜音。首句叶片的相对时刻是 0、500、750、1000 毫秒，整串完成只收势，第四枚叶片只响一次。 |
+| 隐士银斩、金斩重奏 | 80 秒的三刀在 0、750、1500 毫秒，84 秒换成 0、250、1000 毫秒。96 秒起原器乐和原重音回归，金圈用八个亮点提示加花。踩中原三刀位置奏出鼓边或低鼓，额外连点较轻，原有连点计分与上限继续生效。 |
+
+同一句试听依次为单独器乐、银斩伴奏、金斩伴奏，每段 3.45 秒，均从该句第一拍截起。三段均从游戏录音取出，使用相同的背景音乐音量。[同句伴奏对照](<build/previews/同句伴奏对照.m4a>)
+
+首章版本在 Godot 4.7 桌面实跑取得 65 项自动检查通过。Windows 导出成品已用独立存档从继续游戏、章节选择进入演奏并加载正式 Ogg。Android 调试包通过签名、资源与谱面一致性检查。手机外放、耳机、触控延迟及真人初次读谱仍待真机试听和试玩。
+
+## 需要用试玩定下来的规则
+
+| 事项 | 当前工程采用的做法 | 在哪一步决定 |
+| --- | --- | --- |
+| 提前显形 | 总案按沿路线剩余距离显形。工程遵循技术稿的音频时窗，侠士提前 900 ms 淡入、450 ms 显清，另两档按预警倍率缩放。 | 步骤 3 对比高速下坡与低速树梢的读谱录像，再定显形规则。 |
+| 正式关速度与练习 | 正式关三档原速。总案提出凡骨临时保音高降速；现有练习用播放速率，0.50、0.75、1.00 倍会相应改变音高。技术稿给的慢练档是 0.75、0.85。 | 步骤 3 用同一段器乐记录哪组倍率能听清接触拍；需要保音高时另验变速后的拍点。 |
+| 斩意（Fever） | 默认满能自启，可手动。当前普通方向键和未起手的 Hold 可自动代击半分，手动有升判及倍率；弹列自动接，银三角转金圆。总案写有自动半分，技术稿侧重手动高分。 | 步骤 5 将同一句分别手动打、放手打，对照成绩和反馈再定。 |
+| 三项能力 | 二至四关现在分别给首伤护盾、极判定放宽 10 ms、断连保留一半连击加成。总案的 HP 上限与回蓝是未定候选，技术稿给了当前三项示例。 | 步骤 6～9 用同一乐句比有无能力时的结果，检查新玩家能否理解奖励。 |
+
+## 责任与取材
+
+赖总负责主程序、音乐和制谱。策划负责剧情、敌人行为、关卡和试错曲线。美术负责角色动作、场景、HUD 与打击反馈。调试参与小屏读谱、音画校准、实机测试及策划美术复查。动作素材交接时标注脚底锚点、接触帧、循环段与收势；调试按乐句报问题，同时附画面和输入时刻。
+
+宁村所的汤和信俗是长辈讲的地方记忆，永昌堡是嘉靖年间乡民筹资兴建的返乡地点。主角、舞步和两场交锋属于原创。第四关先用普通海图，剧情年代确立在 1562 年以后再启用《浙江沿海山沙图》题签。史料线索和原图见总案第七、八、十、十一节，发行文案定稿前由策划核对所引原文。[整体游戏策划案](<C:/Users/21293/Downloads/符拍整体游戏策划案 (1).html>) · [工程技术稿](C:/Users/21293/Desktop/tishici.md)
+
+## 试玩与复核入口
+
+Godot 4.7 打开 `project.godot` 后按 F5。手稿样段从设置进入「初版四拍鼓谱」，两分钟正式关从「新游戏」入卷。桌面鼠标左键可模拟手指。Windows 可执行文件与 Android 调试包位于 `build/`。预览为桌面实跑自动输入录像。流程检查在独立测试存档中运行，覆盖六章、五种键、首次奖励、练习、落水回退及无尽回绕。
+
+<details>
+<summary>音乐、美术来源与生成提示词</summary>
+
+## 音乐来源
+
+六首关卡曲由本机 YuE2 Studio 按首版乐谱重新演奏。制作时将旋律移入器乐声部，保留鼓、贝斯、吉他、钢琴和其他器乐五个分轨，在乐句边界对齐游戏的 120 BPM 网格；每关成品 120 秒。首关将 80～96 秒器乐在 96～112 秒完整重奏，结尾收束为村口四拍脚步。游戏直接加载 Ogg，原型样段和校准使用程序战鼓。
+
+`music_source/` 保存六份器乐 ABC 与 `render_performance.py`。在该脚本中传入曲目标识和五轨等增益混合后的无损音频，可重建关卡 Ogg 和无尽片段；需要 NumPy、SciPy、FFmpeg 及其 Rubber Band 滤镜。
+
+| 曲目标识 | YuE2 乐库曲目 ID | 采用分轨 |
+| --- | --- | --- |
+valley | 01a20877-43e0-70e2-bb4f-d77ea0cd48b9 | drums, bass, other, guitar, piano
+bridge | 01a20878-f8c6-706d-8331-ae12d3d3b568 | drums, bass, other, guitar, piano
+stockade | 01a20879-ae3c-71b0-a1c2-d518f028ca60 | drums, bass, other, guitar, piano
+lantern | 01a2087a-6359-77b1-9d5b-aa0b6a1c73a5 | drums, bass, other, guitar, piano
+watergate | 01a2087b-0e7c-73c7-af0b-991e8da3de06 | drums, bass, other, guitar, piano
+beacons | 01a2087b-bb8f-7215-943b-2aa167745d4d | drums, bass, other, guitar, piano
+
+## 美术来源
+
+本章采用内置 ImageGen 制作的山林、人物、道具与纹样，以及 Godot 按音乐时间绘制的墨笔。主角和敌对角色使用纯黑无五官剪影。村口家人保留表情，使用 valley_cast 图集底排。字体 Ma Shan Zheng 的授权文件在 assets/fonts/brush-OFL.txt。下列为本版采用的图集与生成提示词。
+
+应用图标提示词
+
+> A single square 1:1 application icon for a minimalist Chinese ink rhythm game. On warm pale rice paper, a single bold vermilion almost-closed enso circle, slightly uneven painterly pressure and subtle white dry-brush breaks. At the lower center of the circle a tiny charcoal silhouette of a Ming Chinese traveler wearing a wide conical straw hat and a short red scarf, upright, two compact steps, very simple graphic. The ring and the hat shape should read perfectly at 48 pixels. Deliberately restrained, 3 colors only, no writing, no words, no outer frame, opaque edge-to-edge ivory paper, minimal empty margin about 12 percent.
+
+判定笔圈提示词
+
+> Transparent PNG game brush asset. A single roughly circular open ensō brush stroke in pure rich black Chinese ink, a dry, elegant ink master’s small wrist gesture on invisible paper. Full almost-closed loop, small gap at 12 o'clock. Strong pressure at 2 o'clock, taper to a sharp dry tail at 11 o'clock. Richly irregular feathered outer edges, bristle streaks and dry-brush negative spaces through the ink, smooth sweeping silhouette. Center completely empty and TRANSPARENT, outside completely transparent, no background, no paper, no text, no objects, no splatters, no border, no shadow. Perfectly centered square composition. Circle occupies about 82% of canvas diameter, stroke about one ninth of diameter. The ink itself is the only content.
+
+
+**valley_ink.png**
+
+> A professional original background atlas for Chinese martial arts rhythm game, STRICTLY expressive Chinese 大写意 ink painting. An artist using a loaded broad calligraphy brush on PURE SMOOTH WHITE SIZE-TREATED SILK; daring, gestural, almost abstract, ancient Southern Song one-corner asymmetry with modern graphic staging. Entire geography described in just 5-9 LARGE interlocking brush gestures per view. Each dark stroke has a deep carbon core and a soft broad wet edge, decisive thick-to-thin tapered bristle shapes; flowing pale grey wash bleeds into empty ivory. Bold knife-like rock ledges and wildly bent pines, clean pools of ink, silent luminous negative space. Use mostly soot black, cool grey/teal and warm ivory, one faint apricot wash or a quiet small ochre sun. Ink power comes from large irregular silhouettes. NO paper texture, no dots or spray, no scratches, stipple, noisy grain, fine branches, outlines around filled objects, digital vector gradients or glossy cel-shading. Preserve large untouched plain blank areas. NO text, inscriptions, seals, HUD or people.
+Layout: exactly 2 columns, 2 rows, four equal full-bleed 16:9 cinematic paintings meeting at center, overall 16:9 atlas. TOP LEFT: steep climbing mountain pass at daybreak, a black windswept pine rises from a massive angular cliff in far left lower corner, three horizontal gray-blue misty ridge brushstrokes in distance and warm blank sky. TOP RIGHT: mountain stream, broad S-shaped reserved unpainted water ribbon and three black stepping stones, bamboo leaf gestures confined to far upper right, white mist. BOTTOM LEFT: summit duel clearing, giant distant dark peak breaks cloud near rightmost edge, masses of pale gray peaks dropping beneath a vast warm white sky; a few fingertips of ochre light and one solitary pine. BOTTOM RIGHT: village festival by river, distant Ming silhouettes of a roof, bridge and pennant represented by a few loaded ink strokes, quiet morning sky and reflection; no foreground bodies. All four maintain a pale clear middle zone for dark moving actors. Painted scenes, NOT decorative pattern samples.
+
+**valley_cast.png**
+
+> A sprite atlas for a strongly stylized Chinese martial-arts game, a contemporary 大写意 figurative ink master draws figures with just 4–7 tapering solid calligraphic shapes and 1 light gray wash per body. Broad loaded brush, forceful irregular silhouettes with tiny intentional negative-space cuts, angular expressive folds. One restrained ochre, celadon or red accent. Faces and fingers only suggested with brush, NO individual strands, NO paper or ink speckle, no outlines/cel-shading, no realistic anatomy rendering. True transparent alpha, exact 3 columns x 3 rows on square canvas with very substantial clear padding, each complete composition entirely inside its own equal cell and a common foot baseline within each row. TOP row same white-bearded sage with topknot, willow-green single-stroke robe and a leaf fan facing LEFT. Frames: fan raised and weight drawn back; arm stretches left releasing a bamboo leaf; fan lowered against chest, completed upright saluting bow. MIDDLE row same compact russet-cloaked mountain archer, distinctive tied hair and clean curved bow facing LEFT at all times. Frames: drawing left; releasing left; leaning back after a hit. BOTTOM row comprises THREE vignettes of the same pair: the elder of the village in ochre and small child in black with a vermilion scarf. Left image pair step forward together to right, middle elder turns back and holds out a hand to wait for lagging child, right both turn in alarm and reach toward each other as they separate. Keep figures readable at the size of a Chinese chess piece. Transparent alpha ONLY: NO background, floor, shadows, flecks, mist, text, frames or labels.
+
+**valley_grove.png**
+
+> Strongly stylized Chinese 大写意 ink animation game asset, true transparent alpha, EXACT 2 columns 2 rows, four full independent mountain trees, one entire tree in each equal square cell separated with generous transparent margins. EACH rooted tree has a clear broad landing surface on its canopy, a visible trunk leading to a low root flare, consistent nominal height. Chinese brushmaster uses only FIVE large ink gestures per TREE, loaded juicy black and muted pine-gray canopy masses, ink bleeds softly only INSIDE the silhouettes, trunks like bold calligraphy falling from wrist and suddenly turning. Big shapes, strategic white cuts, smooth clean area between branches. No tiny leaves, no dot texturing, no paper grain, no rock, no dirt, ground, sky or other objects. Top left wind-bent flat-crowned mountain pine with elbowed trunk. Top right round broad-crown tallow tree with two trunks splitting halfway up. Bottom left tall wind-trained cypress leaning right in one clear gesture. Bottom right a broad low twisting oak with twin unequal crowns. Full trees side profile, feet at corresponding baselines, hard silhouette tips, velvety gradient wet ink within large masses. Not clipart, not photorealistic, not vector outline.
+
+**traveler_ink.png**
+
+> Repaint the EXISTING SPRITE SHEET keeping the exact number, order, scale and baseline of poses, orientation, weapon and compact running amplitude. Only change art direction: genuinely bold Chinese 大写意 figurative ink painting, with three broad calligraphic brush masses and a single smoky gray wash making the short robe. Adult wandering swordsman with a sharply sloped wide bamboo hat, black silhouette, short russet-red scarf, subtly tapered limbs and sleeve shapes. Seamlessly matches expressive ink illustration of a fan-bearing sage. Confident wet-black edges and a tiny deliberate gap of white at robe fold, lots of smooth clear alpha; no surface noise, no paper background, speckles, fine linework, enclosing outlines, painted ground or decorative splash. Keep the entire figure apart in each cell, same anatomical proportions across all poses, facing RIGHT, no text. Retain the EXACT 4 column by 2 row layout. First row four small jogging frames; second row forward sword cut, pushing with palms extended, guard, kneeling in defeat.
+
+**traveler_ink_actions.png**
+
+> Repaint the EXISTING SPRITE SHEET keeping the exact number, order, scale and baseline of poses, orientation, weapon and compact running amplitude. Only change art direction: genuinely bold Chinese 大写意 figurative ink painting, with three broad calligraphic brush masses and a single smoky gray wash making the short robe. Adult wandering swordsman with a sharply sloped wide bamboo hat, black silhouette, short russet-red scarf, subtly tapered limbs and sleeve shapes. Seamlessly matches expressive ink illustration of a fan-bearing sage. Confident wet-black edges and a tiny deliberate gap of white at robe fold, lots of smooth clear alpha; no surface noise, no paper background, speckles, fine linework, enclosing outlines, painted ground or decorative splash. Keep the entire figure apart in each cell, same anatomical proportions across all poses, facing RIGHT, no text. EXACTLY FOUR columns THREE rows equal square cells. Row 1 crouch, push off, tuck airborne, reach for landing. Row 2 upcut, downcut, leftward backcut, sheathing. Row 3 pushing on left leg, pushing on right leg, deflect, recoil.
+
+**valley_opponents.png**
+
+> Production keyframe atlas for the first chapter of a boldly stylized Chinese ink-painting action game. Reference is the hero model: match his COMPLETELY FACELESS JET-BLACK INK HEAD and solid BLACK HANDS, short simple silhouette proportions. BOTH opponents have a perfectly flat opaque soot-black face, every single frame, NO eyes, nose lines, lips, facial highlights, beard over face, skin or masks with visible details. Use the detail budget in dense silhouettes of layered sleeves, belt knots, bowstring tension, leaf fan ribs, cloth folds and trailing hems, like expressive broad Chinese xieyi brush gestures. Small deliberate flying-white cuts INSIDE garments; smooth clear transparent outside, no random speckles or paper.
+Exact GRID of THREE columns and FOUR rows on a portrait 3:4 atlas, 12 full-body same-scale distinct poses. Each pose fully isolated within its equal square cell with large empty margins. All face LEFT. The first SIX cells (rows 1 and 2) are ONE mountain sage, high round topknot, blank solid black head visible under hair, light celadon wide sleeves, dark sash, folded bamboo fan. Row 1: (1) quiet alert stance holding fan at waist; (2) twists weight to rear foot, lifting closed fan; (3) unfurls fan above shoulder with sleeve curved. Row 2: (1) snaps wrist releasing a leaf left, torso and arm extended, complete gesture; (2) struck in the shoulder, recoils with sleeve displaced; (3) respectful bow in profile, both hands close folded fan in front, head clearly bowed. The remaining SIX cells (rows 3 and 4) are ONE russet mountain marksman, black face without features, black head wrap with small tail, short ochre/russet jacket, quiver and curved bow. Row 3: (1) ready with bow lowered; (2) reaches back for a shaft; (3) lifts bow aimed left and draws string fully. Row 4: (1) releases string with open arm; (2) recoils after being struck; (3) loses footing and retreats, rear foot stretched back, bow dips. Strong silhouettes as distinct as theatrical cut-paper. Foot baselines consistent within rows. No figures sharing a cell. No labels, decoration, ground, shadows, HUD or border.
+
+**training_props.png**
+
+> Production sprite sheet for first level of a side-scrolling martial arts game, true transparent alpha. EXACTLY 3 independent full objects side by side in three equal columns. LEFT: one small cluster of 3 elegant slim green bamboo trunks with a few angular leaf clumps, growing together from a common grounded root. CENTER: same bamboo with clean diagonal cut, top stems and leaves starting to swing away from rooted stumps. RIGHT: full human-size recognizable Chinese straw training dummy on a wooden stake, conical woven straw shoulders and head with no face, outstretched wrapped crossbar arms, two broad straw clumps and a red rope sash at waist, short weighted wooden foot/base. Whole objects, matching foot baselines, readable at 100 pixels, under 5 colors per object, celadon/ochre/warm charcoal ink. Graceful shape design like classic modern Chinese cut-paper animation, smooth pigment with a select few broad strokes, NO noisy detail or tiny strands, no cast shadows, no background, no lettering, no border, generous transparent clearance in each cell.
+
+**river_reeds.png · 初版独立草丛，已退出第一章实景**
+
+> A clean studio sprite sheet, real transparent alpha. EXACTLY three separate independent side-view tussocks of Chinese marsh reeds and wild grass in three equal columns on a wide 3:1 canvas. Left: long curved golden miscanthus leaves and five cream plume heads leaning right. Center: an airy asymmetric clump of dark muted teal sword-shaped leaves with two tawny heads and a few taller stems. Right: a very low broad clump of faded ochre bent reeds with only three heads. All stems meet the bottom of their clump, separated by generous fully transparent padding. Broad clean tapering brush silhouettes, only 3 colors per clump, like minimal original Chinese 2D ink animation cels. No scattering of dots or fine bristles, no stippling, no grain, no shadows, no background, soil or paper, no labels, people or borders. Should read as a graceful single gesture at phone size.
+
+**ability_flowers.png**
+
+> An original 3:1 horizontal sprite sheet of THREE distinct Chinese floral TALISMAN EMBLEMS for a martial arts game HUD, three evenly spaced isolated objects with equal visual weight on REAL transparent alpha. They must be distinguishable by their outer silhouette alone at 32 pixels (no common bounding circle). Each has a distinct center, a single tier of large petals, and a simplified closing rim following its own outline. Beautiful quietly luminous lacquer inlay and pale mineral pigment: bold flat filled shapes, dark ink outline, thin warm gold piping, no blurred glows, speckles, grain or textured surface. LEFT protective heart emblem: soft rounded FOUR-lobed plum/caltrop window frame like a quatrefoil shield, rounded celadon green petals surround a warm heart seed. MIDDLE hearing-wind emblem: unmistakable slender FOUR-POINT DIAMOND star of long acute blue-and-ivory wind leaves, square gold center and open cuts between leaves. RIGHT continuing momentum emblem: spinning SIX curved vermilion and amber petals, asymmetric clockwise swept outer tips like a compact flower pinwheel, deep red center. Center each inside its own equal square cell. Deep intentional empty cuts between petals, simple geometry, crisp broad rim; intricate only around the three central seeds. No generic circular backing, no text, characters, numerals, ground, diagram or shadows.
+
+**festival_cloth.png**
+
+> One original ceremonial fabric wall hanging for a historical Chinese music game, vertical pennant on a REAL transparent background. Clean simple silhouette, front-facing flat textile hanging from a short dark wood rod with muted gold caps, slight asymmetry at its swallowtail bottom, muted cinnabar-red silk with a border in warm antique ochre. A repeating sparse line of simplified flowering vines on the cloth: centers, four plain outline flower petals, pointed leaves, each drawn with one quiet ivory brushstroke. A narrow traditional rectilinear meander at the top and bottom hem. Main fabric field flat vermilion with just two broad shadow planes; NO threads, speckles, paper, grain, tiny patterns or fine texture. Very spare, calm and readable at 110 pixels. No writing, numbers, backdrop or other objects. Generous transparent margins.
+
+**valley_rock_wash.png**
+
+> Stylized-concept, production seamless terrain texture for a Chinese xieyi ink side-scrolling game. A full-bleed horizontal swatch of the exposed sloping side of a pale limestone ledge. Viewed side-on, as if a Chinese landscape master painted one broad stratum with a wet, loaded flat brush. No horizon, sky, ground line, objects, writing, vegetation, cracks grid or silhouettes. Whole canvas occupied by rock pigment. Across the top 40%: five or six wide overlapping soft-edged angular planes of subdued slate blue-grey, warm greige and ink grey on ivory. Long, broad, mostly horizontal watermarks and decisive diagonal axe-cut strokes, with far more unmarked space than marks. Paler lower half dissolves gently into almost uniform warm ivory. Very low detail, quiet large shapes, graceful irregular wash, NO noise, grain, speckles, hatching, detail texture or black. Left and right edges continuous in tone and density. Pale globally, subtle enough to sit behind foreground reed silhouettes. This is facial geology texture on a solid cliff, NOT a landscape painting. Very wide landscape aspect ratio 3:1. Opaque.
+
+**valley_stones.png**
+
+> Original strongly stylized Chinese 大写意 ink art game sprite sheet. EXACT 3 columns by 1 row on real transparent background, each cell one isolated side-view low broad river stepping stone emerging from water, WITHOUT the water. Three different asymmetrical rocks: rounded flat pale slab left, darker squat angular boulder center, tapered wedge at right. All stones have a generous mostly flat light grey-green upper contact plane with its highest center at same baseline 37% down each cell. All have dark mossy grey ink shadow faces, lowest edge at 70% of cell, broad base, natural asymmetric silhouette, about 2.2 times as wide as tall. Sparse Ming Chinese landscape calligraphic brushwork, brush pressure visible, one bold side wash and one pale top wash plus a few wet black accents. Gentle ochre rim in warm dusk. At most 4 broad pigment shapes per rock. Clean silhouette, no paper grain, no noise, no hatching, no text, no numbers, no floor shadows, no grass/moss tufts, no ground, no water, no ripples. All three fully inside own cell with generous transparent spacing. Horizontal 3:1 atlas. Gameplay art readable at 38 pixels.
+
+**valley_sage_leap.png**
+
+> Use only the top two rows of this model sheet as the exact model of a single martial arts sage. Produce a NEW THREE COLUMN ONE ROW sprite sheet of this same sage's retreating leap. Three same scale full body poses, side view, LEFT-facing towards his student; movement to the RIGHT as a backwards jump. Each cell square. Left: poised to spring, a deep low knee compression, torso forward, fan closed pointing forward, trailing sleeve dips. Middle: visibly AIRBORNE, BOTH KNEES TUCKED to the right, body angled left, robes and legs clear of the ground, left arm and fan stretched out horizontal as counterweight, hair ribbons curl high. Right: landing, left foot reaching downward in a long diagonal with right knee still high, torso trails and both sleeves fan to the left. Consistent black circular featureless face under small round black topknot, all skin BLACK, black hands, long celadon-gray robe, black belt and traditional short folding fan. Use same bold sparse brush planes and the same proportions, only 2 robe values plus black. Real transparent background, centered within each of three identical square cells, generous space between sprites and at each edge, no stamps, no text, no illustrations other than 3 sage poses. No floor or shadows or effects. Wide 3:1 atlas.
+
+透明修订
+
+> Deliver a production transparent PNG CUTOUT. Retain exactly these three isolated sage sprites, their pose, layout and ink colors. ERASE the entire white/grey textured sheet, all cast shadows and all glows from every part outside the silhouettes and between each sleeve, fan, and figure. Fully transparent alpha of exactly zero outside the three figures. Entirely opaque interior on garments, hands and completely solid ink-black faces. Matte crisp cut-paper edges. No extra content and no shadow anywhere. Preserve the wide 3:1 frame.
+
+**traveler_air.png**
+
+> Stylized-concept, production KEYFRAME SPRITE ATLAS, exactly 4 columns x 3 rows, transparent background, no lettering, no effects. Use attached sheet ONLY as character model (same faceless jet-black head, broad black triangular straw hat, grey short tunic, short red neckerchief and short dao, same stylized brush silhouette). Create visibly different wuxia aerial poses facing RIGHT. A vigorous wuxia leap with body tilted diagonally or practically horizontal; pointed toes, folded knees, trailing leg high behind hips; NO WALKING, no upright mid-stride figures, no two feet pointing down in air, no contact shadows. 12 independent isolated full body figures scale and hat width consistent; center each fully inside equal grid cell, broad padding. Row one from left to right: (1) very deep branch crouch, fingertips at ankle, hips almost at heel; (2) explosive stretched flight launch, low forward torso, rear leg stretched behind to the left with toe pointed, forward knee HIGH; (3) apex: torso nearly horizontal, both knees tightly tucked to chest, heels pulled back high, hat tipped and sleeves trailing, no hanging foot; (4) descent: lead foot clearly reaching down toward a perch, rear leg still tucked UP behind, both arms wide for balance. Row two, ALL with feet LIFTED, four strongly different sword poses: (1) airborne horizontal forward thrust RIGHT, rear leg kicked straight back high, (2) airborne uppercut UP with both knees curled, (3) overhead somersault diving blade straight DOWN and hips raised, (4) mid-air twist backward sword to LEFT, knees folded. Row three: (1) mid-air parry with diagonal blade across chest, BOTH knees curled behind, (2) mid-air bracing push with hands forward and legs folded behind, (3) airborne struck recoil with torso turned back and both feet swept UP, (4) landing in deep low squat on one foot with one hand touching ground, hat nearly horizontal. Retain the asset model's black figure proportion, bold simple Chinese xieyi ink washes. Shoulder, elbow, waist, hips and knees really articulate, airborne shape differs greatly from the supplied jog. Fully transparent, exactly 12 sprites, no marks or lines between cells.
+
+**valley_dawn.png · 初版构图**
+
+> Production environment background plate, wide panoramic 16:9 for an original strongly stylized Chinese 大写意 martial arts platform game. This is ONLY the distant layer. Palette warm ivory silk, pale apricot dawn, smoke-grey diluted ink and muted slate. A low luminous amber sun on far RIGHT third, two ridges in one wide loaded stroke and a very tiny cluster of distant Ming town roofs on the right horizon, blunt rising mountains at the right edge. Very wide clear valley with a barely visible creek fading out at left distance. LEFT TWO THIRDS FROM TOP DOWN TO 65% HEIGHT MUST BE ALMOST EMPTY PALE MIST, because small black characters jump through that exact part of the image. Small light distant mountains grouped far right or bottom quarter only. Original evocative bold gestural brush shapes, tonal breadth and uneven pooling on smooth paper, NO outlines, NO flecks, NO dense paper grain. NO foreground tree, no pine branch, no trees in upper left, no reeds, no close objects, no actors, no text or seal. Background must read with just three large horizontal ink washes. Warm sky behind clear action silhouettes — restrained dawn, poetic light, early mist outdoors. Image straight to all edges, no frames, no panel divisions.
+
+**valley_dawn.png · 山脊林相修订**
+
+> Edit this precise Chinese ink dawn landscape for a widescreen side-scrolling rhythm game. The grassless bare ridges need to become graceful mountain woodland. Preserve exact composition and approximate original heights of the mountain ridges, tiny town in the far right, amber disk, shallow winding creek and pale left action space. Along the central ridge and descending on the right-facing flanks, paint several connected groves of real, varied Chinese mountain pines / deciduous trees in pale grey-green ink, with two or three darker brush gestures for nearer woodland shoulders. Distinct umbrella shapes emerging from soft groups; distant crowns small and soft. Break treeline with exposed rocks, notches and generous light mist. The slopes should feel genuinely wooded in three depths even at mobile game scale; do not just stipple dots. Forested groups occupy a meaningful fraction of lower half of plate. Preserve the upper left TWO THIRDS empty calm apricot sky. Smooth, very low-noise broad 大写意 ink washes. A side-view low pale mist bank below the near ridges flows gently to the bottom edge, the lowest band near uniform pale sandmist (layer will continue down). No individual foreground trees, graphic foreground leaves or reeds, people, lettering, seals, UI. Same widescreen aspect ratio. Strong negative space behind hero; preserve luminous warm sunrise.
+
+**valley_reedbed.png · 已弃用的金穗草带草稿**
+
+> Create a polished production parallax FOREGROUND CUTOUT, wide 3.5:1 panoramic strip. Side view, waist-height cross-section into a windblown field of Chinese silvergrass, feathery ivory reed plumes and long ribbon-shaped leaves on a mountain in warm evening light. Heroic Chinese xieyi ink painting for an action game. This is a continuous FIELD extending out of both left and right edges, with fully transparent air above and between the upper stems, NOT a few isolated decorative plant icons. The whole lower 25% of the canvas is a continuous interwoven dark mass of broad leaves, watercolor shapes and grounded stalks cropped by the bottom edge. Moving across: a medium sweeping patch, an open low swale, dense lit cream-and-ochre plumes tilting right at several angles, a hollow, and a dramatic dark clump reaching diagonally over pale rear grasses. Coherent wind, visibly different silhouettes; a dozen to two dozen foreground stems of different lengths and depth, their lower portions merge into thick shadow, shorter leaves fill the spaces. Warm lit middle rank in buff, honey and flax, closest leaves in olive ink and deep sepia brushed silhouettes. Large calm blocks of wash, only a few detailed plumes, layered overlaps and beautiful rhythm, low noise, clean alpha. Whole rooted band painted as ONE composition. No sky, mountains, path, lettering, actors, pots, boxes, white sheet or borders. Compatible left/right edges of approximately the same height and mass for joining. Extra-wide, true transparent background.
+
+**valley_understory.png · 林下植被**
+
+> Production prop sheet, 3 equal columns x 2 equal rows, six independent Chinese xieyi ink-and-wash landscape vignettes on TRUE transparent alpha. Each is a very wide LOW cluster of vegetation and rocks side-viewed on an unseen mountain slope, all six entirely isolated from each other with generous padding. Stylized painterly foliage in warm sage green, umber, blue grey and pale flax on detached craggy mossy bed, two or three broad ink values, some irregular negative spaces, no grain, no uniform tiny speckles. Upper row left: mossy slate outcrop with a windblown low pine spreading LEFT from a crevice; center: low arching bamboo thicket with long expressive leaves; right: group of uneven dark evergreen saplings with broad flattened needle masses, one exposed ochre rock. Lower row left: a bank of golden fern fronds, creepers and gray rounded stones; center: a low sprawling sage-green shrub and several rust-colored broad leaves rooting into irregular slate; right: stream-bank low rushes, water grass and two mossed stones. Paint as connected miniature landscapes, some rich masses and some gaps, NOT pots or plant specimens. View at foot level, no aerial isometric perspective, every cluster's bottom should blend irregularly into the terrain rather than float on a heavy oval base. No soil cutaway or floating islands, absolutely no sky, floor, white sheet, text, numbers or panels. Wide 3:1 canvas with six evenly arranged cells. An artist's confident large brush shapes should read at 100 px, avoid etching or fine grass noise.
+
+**valley_moss_ledge.png · 苔岸与岩隙**
+
+> Production game environment TRANSPARENT CUTOUT, panoramic 3:1 continuous side elevation ribbon for the lip of a Chinese mountain trail. A long, uninterrupted handpainted band of moss-covered slate, low native summer grass, rooted tufts of fern and rounded low shrubs growing out of the ROCK FACE. Sichuan mountain brush painting: bold clean Chinese 大写意 pigment shapes, horizontal broad drybrush and large wet celadon / olive-grey washes over pale broken stone, rusty tan grass and a few confident dark cool ink shadows under ledge. Paint a winding horizontal rhythm of thicker mats, exposed stratified rock, small rock pockets full of plants and open gaps where the grey shale shows. Naturalistic shape design, organic irregular silhouettes; no repeated icons. Side elevation: top edge (ranging 23%-36% canvas height) is the grassy WALKING SURFACE with ONLY small irregular wisps and low shrub tips over it, seen against fully TRANSPARENT AIR. Most visual weight is BELOW the walking surface on the near vertical face of the ledge, dark earth clefts near the lip, broader flat mossy rock planes lower down. Pigment and opacity dissolve organically to complete transparency by bottom edge of the image. Continuous left to right to both canvas edges, match both edges. All marks belong to the continuous hillside. NOT isolated rocks or plant pots, no trees sticking up, no reeds, no people, no sky or distant view or floor or text. Real alpha top and bottom. Paint visually broad shapes; deliberate quiet spaces, no stipple, no paper texture, no random flecks or tiny dense details. Wide landscape output, palette subdued grey moss, dusty sage, soft olive, warm limestone. Understated landscape behind a black silhouette. No framing.
+
+**valley_fern_bank.png · 山脚林缘**
+
+> A production foreground CUTOUT for a Chinese xieyi ink-wash 2D side-scrolling action game, very wide panoramic 3:1 strip on REAL TRANSPARENT ALPHA. Side-on eye-level view into the undergrowth of a MOIST SHADED WOODED MOUNTAIN in Zhejiang. The vegetation must unmistakably read as FOREST FERNS AND DWARF BAMBOO. No grain field, no wheat, no pampas, NO SILVERGRASS NO REEDS NO FLOWERS OR SEEDHEADS whatsoever, no thin plumes or lit beige grasses. Big iconic silhouettes, assertive sweeping xieyi ink brush: one low bank of broad arching fern fronds with FEW big triangular paired leaflets, a hollow with mossy stones, large pointed lance-shaped bamboo leaves hanging diagonally from a short angled green cane still attached to its root, a low cluster of broad wild leaves, more open space, a bolder near fern and root. Natural irregular spacing, different heights, plants intergrown into low rocks/roots, never separate specimen charts. Largely OPEN upper two thirds. Lowest vegetation only at some stretches, peak around one third from top in 2 places. Connected but irregular bottom edge of grounded deep muted ink-teal shadow leaves and rock cropped by bottom edge. Restrained grey celadon, damp olive, smoky deep ink; very little pale yellow-green backlight on rim. Wet, loaded brush strokes, quiet pigments in wide flat masses, clean transparent air, no detailed linework, grain or white outlines. Strongly stylized ancient Chinese landscape, clear rooted shapes even at 100px height; keep left and right edge roughly same low height to enable joining. No sky, ribbons, landscape behind, lettering, paper ground, scene border, people. Do not fill with blade grass, ears or feathers. Real transparent asset.
+
+**valley_sedge_bank.png · 溪岸**
+
+> A very wide low horizontal fringe of a rocky freshwater BROOK in the subtropical hills of Zhejiang. Side view, TRANSPARENT game foreground CUTOUT, panorama 3:1. A few wet rounded irregular slate and river pebbles nearly buried along the bottom rim, a flat exposed mud pocket in between, low tawny grey-green moss, a small swath of short emerald water sedge leaves beside one stone, some dark heart-shaped damp leaves springing from a crack, bare pebbles again, a tuft of jointed seedless green rush blades, two flat low rocks with soft reflections in a small area. Absolutely NO seedheads, grass flowers, wheat, beige stalks, golden tufts, pampas plumes, grain fields or trunks. Crucially there should be very little rendered mass; transparent air across most of the image. Uneven, asymmetrical bank: bare stony breaks between rooted plants; strong different grouped silhouettes on either side, both outer edges low in value and height for blending. Bold strong Chinese freehand 大写意 ink, black-green marks and pale blue-grey stone with controlled soft wet pigment inside the silhouettes. Land forms apart from the river-edge trim should be transparent; no scene, backdrop, sky or horizon; NO backdrop of water or mountains. Broad low rock and leaf shapes in three values, NO tiny speckles or evenly spaced individual plants. Landscape quiet enough for extended side scrolling at mobile scale. No text or decorative borders.
+
+</details>

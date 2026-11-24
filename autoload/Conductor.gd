@@ -1,0 +1,140 @@
+extends Node
+
+## 全局音频时钟单例（严格 Audio-Driven）
+## 所有音符淡入、显现、判定与推进均严格绑定 song_time_ms。
+
+signal beat_changed(beat_index: int, beat_in_measure: int)
+signal measure_changed(measure_index: int)
+signal song_finished()
+signal loop_wrapped()
+
+var bpm: float = 120.0
+var beats_per_measure: int = 4
+var audio_offset_ms: float = 0.0
+var song_time_ms: float = 0.0
+var song_length_ms: float = 0.0
+var is_playing: bool = false
+var is_paused: bool = false
+var current_beat: int = -1
+var current_measure: int = -1
+
+var _audio_player: AudioStreamPlayer = null
+var speed: float = 1.0
+var looping: bool = false
+var _transport_start_usec := 0
+var _seek_floor: float = 0.0
+var _paused_time_ms: float = 0.0
+
+
+func _ready() -> void:
+	_audio_player = AudioStreamPlayer.new()
+	_audio_player.name = "MusicPlayer"
+	_audio_player.bus = &"Master"
+	add_child(_audio_player)
+	_audio_player.finished.connect(_on_audio_finished)
+
+
+func play_stream(stream: AudioStream, new_bpm: float, offset_ms: float = 0.0, start_ms: float = 0.0, rate: float = 1.0, loop: bool = false) -> void:
+	bpm = maxf(new_bpm, 1.0)
+	audio_offset_ms = offset_ms
+	song_time_ms = 0.0
+	_paused_time_ms = 0.0
+	current_beat = -1
+	current_measure = -1
+	is_paused = false
+	song_length_ms = stream.get_length() * 1000.0 if stream != null else 0.0
+	_audio_player.stream = stream
+	_audio_player.stream_paused = false
+	speed = rate
+	looping = loop
+	_audio_player.pitch_scale = speed
+	_seek_floor = start_ms
+	song_time_ms = start_ms
+	_transport_start_usec = Time.get_ticks_usec()
+	_audio_player.play(start_ms / 1000.0)
+	is_playing = true
+
+
+func seek_to(ms: float) -> void:
+	song_time_ms = ms
+	_seek_floor = ms
+	current_beat = -1
+	current_measure = -1
+	_transport_start_usec = Time.get_ticks_usec()
+	_audio_player.play(ms / 1000.0)
+	is_playing = true
+	is_paused = false
+	_audio_player.stream_paused = false
+
+func stop_song() -> void:
+	is_playing = false
+	is_paused = false
+	_audio_player.stop()
+
+
+func set_paused(paused: bool) -> void:
+	if not is_playing:
+		return
+	if is_paused == paused:
+		return
+	is_paused = paused
+	if paused:
+		_paused_time_ms = song_time_ms
+		_audio_player.stream_paused = true
+	else:
+		_audio_player.stream_paused = false
+
+
+func get_ms_per_beat() -> float:
+	return 60000.0 / maxf(bpm, 1.0)
+
+
+func get_beat_progress() -> float:
+	var ms_per_beat: float = get_ms_per_beat()
+	if ms_per_beat <= 0.0:
+		return 0.0
+	return fposmod(song_time_ms, ms_per_beat) / ms_per_beat
+
+
+func playback_time_ms() -> float:
+	# 第一块声音提交前，上次混音可能属于加载界面或跳转前的曲段。
+	var since_start := (Time.get_ticks_usec()-_transport_start_usec)*.000001
+	var interpolation := minf(AudioServer.get_time_since_last_mix(),since_start)
+	return (
+		_audio_player.get_playback_position()
+		+ (interpolation - AudioServer.get_output_latency()) * speed
+	) * 1000.0 + audio_offset_ms
+
+
+func _process(_delta: float) -> void:
+	if not is_playing or is_paused:
+		return
+	if not _audio_player.playing:
+		return
+
+	# 架构铁律：严格使用音频硬件时钟计算当前精准乐曲时间（ms）
+	var raw_time_ms := playback_time_ms()
+
+	if looping and song_time_ms > song_length_ms - 1000.0 and raw_time_ms < 1000.0:
+		song_time_ms = 0.0
+		_seek_floor = 0.0
+		current_beat = -1
+		loop_wrapped.emit()
+	song_time_ms = maxf(song_time_ms, maxf(_seek_floor, raw_time_ms))
+
+	var ms_per_beat: float = get_ms_per_beat()
+	var beat_idx: int = int(floor(song_time_ms / ms_per_beat))
+	if beat_idx != current_beat and beat_idx >= 0:
+		current_beat = beat_idx
+		var beat_in_measure: int = beat_idx % beats_per_measure
+		beat_changed.emit(current_beat, beat_in_measure)
+		var measure_idx: int = int(beat_idx / beats_per_measure)
+		if measure_idx != current_measure:
+			current_measure = measure_idx
+			measure_changed.emit(current_measure)
+
+
+func _on_audio_finished() -> void:
+	if is_playing and not is_paused:
+		is_playing = false
+		song_finished.emit()

@@ -1,0 +1,272 @@
+extends Control
+
+var mast := VBoxContainer.new()
+var mount := CenterContainer.new()
+var panel := PanelContainer.new()
+var calibration_exit: Button
+var calibration_return: Callable
+var tap_pulse: Label
+var sheet := VBoxContainer.new()
+var bg := TextureRect.new()
+var book_title: Label
+var beat_hint: Label
+var offset_text: Label
+var taps: Array[float] = []
+var landscape_ink := ShaderMaterial.new()
+var wind_time := 0.0
+var calibration := false
+var last_tap_beat: int = -1
+
+func _ready() -> void:
+	Conductor.stop_song()
+	bg.texture = Ink.landscape(0)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.flip_h = true
+	landscape_ink.shader = preload("res://scenes/menu/InkBreath.gdshader")
+	bg.material = landscape_ink
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 题字留在淡纸上，卷首的浓松移到右侧。
+	var wash := GradientTexture2D.new()
+	wash.gradient = Gradient.new()
+	wash.gradient.offsets = PackedFloat32Array([0.0,0.37,0.70])
+	wash.gradient.colors = PackedColorArray([Color("#f6efdfed"),Color("#f6efdfd4"),Color("#f6efdf00")])
+	var paper_wash := TextureRect.new()
+	paper_wash.texture = wash
+	paper_wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(paper_wash)
+	paper_wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(mast)
+	mast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	mast.offset_left = 255
+	mast.offset_top = -127
+	mast.add_theme_constant_override("separation", 5)
+	var title := Ink.label("符拍", 184,Color("#17241d"))
+	title.add_theme_font_override("font",preload("res://assets/fonts/brush.ttf"))
+	mast.add_child(title)
+	var rule := ColorRect.new()
+	rule.color = Ink.RED
+	rule.custom_minimum_size = Vector2(75, 4)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mast.add_child(rule)
+	book_title = Ink.label("", 32, Ink.SOFT)
+	mast.add_child(book_title)
+	add_child(mount)
+	mount.anchor_left = 0.44
+	mount.anchor_right = 0.97
+	mount.anchor_bottom = 1.0
+	panel.custom_minimum_size = Vector2(810,650)
+	var paper := Ink.folio()
+	panel.add_theme_stylebox_override("panel", paper)
+	mount.add_child(panel)
+	sheet.add_theme_constant_override("separation", 13)
+	panel.add_child(sheet)
+	sheet.alignment = BoxContainer.ALIGNMENT_CENTER
+	if GameManager.next_intro >= 0:
+		_intro(GameManager.next_intro)
+		GameManager.next_intro = -1
+	else:
+		_home()
+
+func _page(heading: String) -> void:
+	var cover := heading.is_empty()
+	if cover:
+		mount.anchor_left = .04
+		mount.anchor_right = .30
+		mount.anchor_top = .28
+		mount.anchor_bottom = .98
+		mast.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		mast.anchor_left = .073
+		mast.anchor_right = .073
+		mast.anchor_top = .065
+		mast.anchor_bottom = .065
+		panel.custom_minimum_size = Vector2(395,0)
+		panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	else:
+		mount.anchor_left = .44
+		mount.anchor_right = .97
+		mount.anchor_top = 0
+		mount.anchor_bottom = 1
+		mast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+		mast.offset_left = 215
+		mast.offset_top = -127
+		panel.custom_minimum_size = Vector2(810,650)
+		panel.add_theme_stylebox_override("panel",Ink.folio())
+	if calibration:
+		Conductor.stop_song()
+		calibration = false
+	for item: Node in sheet.get_children():
+		sheet.remove_child(item)
+		item.queue_free()
+	var title := Ink.label(heading, 53)
+	title.add_theme_font_override("font",Ink.BRUSH)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.visible = not heading.is_empty()
+	sheet.add_child(title)
+	Ink.unfold(sheet.get_parent() as Control)
+
+func _action(caption: String, fn: Callable, primary: bool = false, audible: bool = true) -> Button:
+	var b := Ink.button(caption, primary, audible)
+	b.pressed.connect(fn)
+	sheet.add_child(b)
+	return b
+
+func _copy(words: String) -> Label:
+	var line := Ink.label(words, 27, Ink.SOFT)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sheet.add_child(line)
+	return line
+
+func _home() -> void:
+	bg.texture = Ink.landscape(0)
+	book_title.text = ""
+	_page("")
+	_action("新游戏", _new_game, not SaveManager.has_story)
+	var resume := _action("继续游戏", _chapters, SaveManager.has_story)
+	resume.disabled = not SaveManager.has_story
+	_action("无尽模式", _endless)
+	_action("见闻录", _journal)
+	_action("节拍校准", _calibrate.bind(_home))
+	_action("设置", _settings)
+	_action("退出游戏", get_tree().quit)
+
+func _new_game() -> void:
+	if not SaveManager.has_story:
+		_begin()
+		return
+	_page("另起一卷")
+	_copy("重新建档将覆盖当前故事进度、通关记录和符印。")
+	_action("保留旧卷", _home, true)
+	_action("确认重新建档", _begin)
+
+func _begin() -> void:
+	SaveManager.start_story()
+	GameManager.play_chapter(0)
+
+func _chapters() -> void:
+	_page("选择章节")
+	for i in range(mini(SaveManager.cleared + 1, 6)):
+		_action("%s　·　%s" % [Campaign.PLACES[i], Campaign.TITLES[i]], _intro.bind(i), i == mini(SaveManager.cleared, 5))
+	_action("返回", _home)
+
+func _intro(i: int) -> void:
+	_page(Campaign.TITLES[i])
+	bg.texture = Ink.landscape(Campaign.PLATES[i])
+	book_title.text = "卷%s　·　%s" % ["一二三四五六"[i], Campaign.PLACES[i]]
+	_copy(Campaign.INTROS[i])
+	_action("入卷演奏", GameManager.play_chapter.bind(i), true)
+	_action("返回行卷", _home)
+
+func _endless() -> void:
+	_page("无尽模式")
+	if SaveManager.cleared == 6:
+		_copy("六首配乐各取一段，与对应谱面一同洗牌拼接。气血耗尽时结算。\n最高分　%d" % int(SaveManager.best_scores.get("endless", 0)))
+		_action("开始演奏", GameManager.play_chapter.bind(0, true), true)
+	else:
+		_copy("通关第六章《江上留一拍》后开放。")
+	_action("返回", _home)
+
+func _journal() -> void:
+	_page("见闻录")
+	if not SaveManager.village_learned:
+		_copy("跟长辈学完村口的四拍，第一则见闻便会写入此卷。")
+	else:
+		for i in range(mini(SaveManager.cleared + 1, 6)):
+			if i == SaveManager.cleared and i > 0:
+				break
+			_action(Campaign.ENTRIES[i][0], _entry.bind(i))
+	_action("返回", _home)
+
+func _entry(i: int) -> void:
+	_page(Campaign.ENTRIES[i][0])
+	bg.texture = Ink.landscape(Campaign.PLATES[i])
+	_copy(Campaign.ENTRIES[i][1])
+	if i < SaveManager.cleared:
+		_copy("已藏符印　%s\n本章最高分　%d" % [Campaign.REWARDS[i], int(SaveManager.best_scores.get(Campaign.IDS[i], 0))])
+	_action("返回见闻录", _journal)
+
+func _settings() -> void:
+	_page("演奏设置")
+	_action("难度　%s" % GameManager.get_difficulty_name(), func() -> void: GameManager.cycle_difficulty(); _settings())
+	_action("斩意　%s" % ("自动" if GameManager.auto_fever else "手动"), func() -> void: GameManager.set_auto_fever(not GameManager.auto_fever); _settings())
+	offset_text = _copy("音频偏移　%+d ms" % roundi(GameManager.audio_offset_ms))
+	var slider := HSlider.new()
+	slider.min_value = -200
+	slider.max_value = 200
+	slider.step = 1
+	slider.value = GameManager.audio_offset_ms
+	slider.custom_minimum_size.y = 42
+	slider.value_changed.connect(func(v: float) -> void:
+		GameManager.audio_offset_ms = v
+		offset_text.text = "音频偏移　%+d ms" % roundi(v)
+		SaveManager.save_data())
+	sheet.add_child(slider)
+	_action("节拍校准", _calibrate.bind(_settings))
+	_action("试演初版四拍鼓谱", GameManager.play_original)
+	_action("返回", _home)
+
+func _calibrate(back: Callable) -> void:
+	_page("节拍校准")
+	calibration_return = back
+	var help := _copy("听到木鱼就轻点屏幕，或按空格。")
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tap_pulse = Ink.label("拍",107)
+	tap_pulse.add_theme_font_override("font",Ink.BRUSH)
+	tap_pulse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sheet.add_child(tap_pulse)
+	beat_hint = Ink.label("0 / 6",34)
+	beat_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sheet.add_child(beat_hint)
+	calibration_exit = _action("返回",back)
+	taps.clear()
+	last_tap_beat = -1
+	calibration = true
+	Conductor.play_stream(BeatGenerator.calibration_clicks(),120,0,0,1,true)
+
+func _process(delta: float) -> void:
+	wind_time += delta
+	landscape_ink.set_shader_parameter("breath",wind_time)
+	if calibration:
+		var pulse := 1.0-smoothstep(0,.46,Conductor.get_beat_progress())
+		tap_pulse.pivot_offset = tap_pulse.size*.5
+		tap_pulse.scale = Vector2.ONE*(1.0+.078*pulse)
+		tap_pulse.modulate = Ink.SOFT.lerp(Ink.RED,pulse)
+
+func _input(event: InputEvent) -> void:
+	if not calibration or event.device == InputEvent.DEVICE_ID_EMULATION: return
+	if event is InputEventKey:
+		if not event.pressed or event.echo: return
+		if event.keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			calibration_return.call()
+			return
+		if event.keycode != KEY_SPACE: return
+	elif event is InputEventMouseButton or event is InputEventScreenTouch:
+		if not event.pressed: return
+		if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT: return
+		if calibration_exit.get_global_rect().has_point(event.position): return
+	else: return
+	get_viewport().set_input_as_handled()
+	_record_tap(Conductor.playback_time_ms())
+
+func _record_tap(ms: float) -> void:
+	if not calibration or ms < 0: return
+	var beat := roundi(ms / 500.0)
+	var slot := posmod(beat, 8)
+	if slot == last_tap_beat: return
+	last_tap_beat = slot
+	taps.append(beat*500.0-ms)
+	beat_hint.text = "%d / 6" % taps.size()
+	if taps.size() == 6:
+		taps.sort()
+		GameManager.audio_offset_ms = clampf(roundf((taps[2]+taps[3])*.5),-200,200)
+		SaveManager.save_data()
+		_page("校准完成")
+		var value := Ink.label("%+d ms" % roundi(GameManager.audio_offset_ms),47)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sheet.add_child(value)
+		_action("完成",calibration_return,true)
+		_action("重新校准",_calibrate.bind(calibration_return))

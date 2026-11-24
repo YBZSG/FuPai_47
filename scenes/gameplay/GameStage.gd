@@ -1,0 +1,701 @@
+class_name GameStage
+extends Node2D
+
+## 主游玩场景：管理 Path2D 路线、水墨背景绘制、摄像机锚点、音符生成、音效与战败遮罩演出
+
+const NOTE_SCENE: PackedScene = preload("res://scenes/gameplay/NoteObject.tscn")
+
+@onready var path_2d: Path2D = $RoutePath
+@onready var path_follow: PathFollow2D = $RoutePath/PlayerFollow
+@onready var player: Player = $RoutePath/PlayerFollow/Player
+@onready var camera: Camera2D = $GameCamera
+@onready var notes_layer: Node2D = $NotesLayer
+@onready var touch_input: TouchInputManager = $TouchInputManager
+@onready var judge_engine: JudgeEngine = $JudgeEngine
+@onready var hud: GameHUD = $HUD
+
+var _chart_data: Dictionary = {}
+var _speed_segments: Array[Dictionary] = []
+var _phrases: Array[Dictionary] = []
+var _note_nodes: Dictionary = {} ## note_id (int) -> NoteObject
+
+var _sfx_player: AudioStreamPlayer = null
+var _sfx_perfect: AudioStreamWAV = null
+var _sfx_good: AudioStreamWAV = null
+var _sfx_parry: AudioStreamWAV = null
+var _sfx_miss: AudioStreamWAV = null
+var _sfx_fever: AudioStreamWAV = null
+
+var _strike_axis := Vector2.ZERO
+var _strike_ms := -1000.0
+var _shake_intensity: float = 0.0
+var _is_defeat_mask_active: bool = false
+var _defeat_mask_alpha: float = 0.0
+var terrain := RouteTerrain.new()
+var creek: CreekCrossing
+var _stage_cleared: bool = false
+
+
+var _stream: AudioStream
+var _backdrop: AtlasTexture
+var _active_phrase: int = -1
+var _valley := false
+var _combat_ink: CombatInk
+var _accompaniment: ValleyPercussion
+var _sage: ValleyDuel
+var _underbrush: ValleyUnderbrush
+var _previous_backdrop: AtlasTexture
+var _wash_started := -10000.0
+var _seek_target: int = -1
+var _phrase_score: int = 0
+var _phrase_perfects: int = 0
+var _phrase_goods: int = 0
+var _splash: bool = false
+var _laps: int = 0
+var _ink_material := ShaderMaterial.new()
+var _bursts := CPUParticles2D.new()
+
+func _ready() -> void:
+	_init_sfx()
+	_connect_signals()
+	_chart_data = EndlessScore.assemble() if GameManager.endless else Campaign.chart(GameManager.current_chart_path)
+	_valley = _chart_data["song_id"] == "valley"
+	_backdrop = Ink.landscape(Campaign.PLATES[GameManager.chapter])
+	_stream = _chart_data["stream"] if GameManager.endless else (BeatGenerator.create_demo_track(120, 17) if str(_chart_data["audio_path"]).begins_with("procedural:") else load(str(_chart_data["audio_path"])))
+	_speed_segments.assign(_chart_data["speed_segments"])
+	_phrases.assign(_chart_data["phrases"])
+	_ink_material.shader = preload("res://scenes/gameplay/InkStroke.gdshader")
+	_bursts.one_shot = true
+	_bursts.emitting = false
+	_bursts.amount = 8
+	_bursts.explosiveness = 1.0
+	_bursts.lifetime = 0.24
+	_bursts.direction = Vector2.UP
+	_bursts.spread = 65
+	_bursts.initial_velocity_min = 85
+	_bursts.initial_velocity_max = 180
+	_bursts.gravity = Vector2(0,320)
+	_bursts.scale_amount_min = 2
+	_bursts.scale_amount_max = 4
+	_bursts.color = Ink.BLACK
+	_bursts.z_index = 12
+	add_child(_bursts)
+	_build_route_curve()
+	if _valley:
+		player.stage_fx = true
+		creek = CreekCrossing.new()
+		creek.z_index = 2
+		add_child(creek)
+		creek.configure(terrain)
+		_accompaniment = ValleyPercussion.new()
+		_accompaniment.grid = _chart_data["performance_grid"]
+		add_child(_accompaniment)
+		_combat_ink = CombatInk.new()
+		_combat_ink.z_index = 21
+		add_child(_combat_ink)
+		_sage = ValleyDuel.new()
+		_sage.z_index = 17
+		add_child(_sage)
+		_sage.configure(terrain, _chart_data["notes"])
+		_underbrush = ValleyUnderbrush.new()
+		_underbrush.z_index = 24
+		add_child(_underbrush)
+	var start: float = 0.0
+	if GameManager.practice_phrase >= 0:
+		_seek_target = GameManager.practice_phrase
+		start = maxf(0, float(_phrases[_seek_target]["start_ms"]) - 1400)
+	var from_ms: float = float(_phrases[_seek_target]["start_ms"]) if _seek_target >= 0 else 0.0
+	_reset_notes(from_ms)
+	var rate: float = GameManager.practice_rate if GameManager.practice_phrase >= 0 else 1.0
+	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate, GameManager.endless)
+	path_follow.progress = terrain.sample_distance(start)
+	camera.position = Vector2(path_follow.position.x + get_viewport_rect().size.x * (0.5 - _get_camera_anchor_x(start)), terrain.ground_at(start) - get_viewport_rect().size.y*0.15 + terrain.canopy_camera_offset(start))
+	camera.reset_smoothing()
+	hud.set_stage_title("无尽" if GameManager.endless else Campaign.TITLES[GameManager.chapter])
+	if str(_chart_data["song_id"]) == "demo_slice":
+		hud.set_stage_title("初版四拍鼓谱")
+	hud.set_practice_available(not GameManager.endless)
+	if GameManager.practice_phrase >= 0:
+		hud.set_stage_title("乐句练习　×%.2f" % rate)
+
+
+func _init_sfx() -> void:
+	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.name = "SfxPlayer"
+	_sfx_player.max_polyphony = 8
+	_sfx_player.volume_db = -9.0
+	add_child(_sfx_player)
+	_sfx_perfect = BeatGenerator.create_sfx_hit(true)
+	_sfx_good = BeatGenerator.create_sfx_hit(false)
+	_sfx_parry = BeatGenerator.create_sfx_parry()
+	_sfx_miss = BeatGenerator.create_sfx_miss()
+	_sfx_fever = BeatGenerator.create_sfx_fever()
+
+
+func _connect_signals() -> void:
+	Conductor.beat_changed.connect(_on_beat_changed)
+	Conductor.song_finished.connect(_on_song_finished)
+	Conductor.loop_wrapped.connect(_on_endless_loop)
+
+	judge_engine.judgement_made.connect(_on_judgement_made)
+	judge_engine.hp_changed.connect(_on_hp_changed)
+	judge_engine.score_changed.connect(_on_score_changed)
+	judge_engine.fever_changed.connect(_on_fever_changed)
+	judge_engine.fever_activated.connect(_on_fever_activated)
+	judge_engine.fever_ended.connect(_on_fever_ended)
+	judge_engine.player_defeated.connect(_on_player_defeated)
+	judge_engine.hold_state_changed.connect(_on_hold_state_changed)
+	judge_engine.parry_deflected.connect(_on_parry_deflected)
+
+	touch_input.stroke_visual.connect(_on_stroke_visual)
+
+	player.defeat_anim_finished.connect(_on_player_defeat_anim_finished)
+
+	hud.pause_toggled.connect(_on_pause_toggled)
+	hud.fever_orb_clicked.connect(_on_fever_orb_clicked)
+	hud.retry_requested.connect(_on_retry_requested)
+	hud.practice_requested.connect(_practice_menu)
+	hud.practice_selected.connect(_practice_start)
+	hud.next_requested.connect(_next_chapter)
+	hud.difficulty_cycled.connect(_on_difficulty_cycled)
+	hud.auto_fever_toggled.connect(_on_auto_fever_toggled)
+
+
+func _reset_notes(from_ms: float) -> void:
+	_strike_ms = -1000
+	camera.offset = Vector2.ZERO
+	var picked: Array[Dictionary] = []
+	for raw: Dictionary in _chart_data["notes"]:
+		if float(raw["time_ms"]) < from_ms:
+			continue
+		if GameManager.practice_phrase >= 0 and float(raw["time_ms"]) >= float(_phrases[GameManager.practice_phrase]["end_ms"]):
+			continue
+		picked.append(raw)
+	touch_input.reset()
+	player.reset()
+	judge_engine.setup(touch_input, picked)
+	_spawn_notes()
+
+func _build_route_curve() -> void:
+	var routes: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/story/routes.json"))
+	var layout: Array = _chart_data.get("route", routes[mini(GameManager.chapter, 4)])
+	var duration := float(_phrases.back()["end_ms"])
+	if GameManager.endless:
+		layout = []
+		var kinds := ["pine","bridge","scaffold","roof","quay"]
+		for phrase: Dictionary in _phrases:
+			layout.append([phrase["start_ms"],kinds[int(phrase["plate"])],-55])
+	terrain.ink_valley = _valley
+	terrain.build(layout,duration,_time_ms_to_horizontal)
+	add_child(terrain)
+	terrain.z_index = 1
+	path_2d.curve = terrain.curve
+	notes_layer.z_index = 22
+
+
+
+func _spawn_notes() -> void:
+	for child: Node in notes_layer.get_children():
+		child.queue_free()
+	_note_nodes.clear()
+
+	var curve: Curve2D = path_2d.curve
+	var max_len: float = curve.get_baked_length()
+
+	for note: Dictionary in judge_engine.notes:
+		var nid: int = int(note["id"])
+		var t_ms: float = float(note["time_ms"])
+		var dist: float = clampf(_time_ms_to_distance(t_ms), 0.0, max_len)
+		var world_pos: Vector2 = curve.sample_baked(dist)
+
+		var local_trail: PackedVector2Array = PackedVector2Array()
+		if str(note["type"]) == "hold":
+			var dur_ms: float = float(note["duration_ms"])
+			var steps: int = 12
+			for i in range(steps + 1):
+				var sample_t: float = t_ms + dur_ms * (float(i) / float(steps))
+				var sample_d: float = clampf(_time_ms_to_distance(sample_t), 0.0, max_len)
+				var sample_p: Vector2 = curve.sample_baked(sample_d)
+				local_trail.append(sample_p - world_pos)
+
+		var node: NoteObject = NOTE_SCENE.instantiate() as NoteObject
+		node.valley = _valley
+		if _valley:
+			var kind := str(note["enemy_type"])
+			if kind in ["archer_volley","archer_body"]:
+				node.planted_at = terrain.archer_perch(t_ms + (1400. if kind == "archer_volley" else 0.))
+			elif kind == "bamboo":
+				node.planted_at = Vector2(world_pos.x,terrain.soil_height(world_pos.x))
+				node.plant_height = maxf(125.0,node.planted_at.y - world_pos.y + 96.0)
+		notes_layer.add_child(node)
+		node.setup(note, world_pos, local_trail)
+		_note_nodes[nid] = node
+
+
+func _process(delta: float) -> void:
+	# 屏幕震动衰减
+	if _shake_intensity > 0.0:
+		_shake_intensity = maxf(0.0, _shake_intensity - delta * 42.0)
+
+	if _is_defeat_mask_active:
+		_defeat_mask_alpha = minf(1.0, _defeat_mask_alpha + delta * 3.5)
+		queue_redraw()
+		return
+
+	if not Conductor.is_playing or Conductor.is_paused:
+		return
+
+	var now_ms: float = Conductor.song_time_ms
+	var impact_age := clampf((now_ms-_strike_ms)/135.0,0,1)
+	camera.offset = _strike_axis*cos(impact_age*PI*1.38)*pow(1.-impact_age,2.)
+	if GameManager.practice_phrase >= 0 and now_ms >= float(_phrases[GameManager.practice_phrase]["end_ms"]):
+		_rewind(GameManager.practice_phrase, false)
+		return
+	var motion_ms := minf(now_ms,118200) if _valley else now_ms
+	var dist: float = _time_ms_to_distance(motion_ms)
+	path_follow.progress = dist
+	player.stride_phase = dist/37.0
+
+	# 根据 speed_segments 的 camera_anchor_x 定位摄像机（主角位于屏幕偏左 25%~30%）
+	var anchor_x: float = _get_camera_anchor_x(now_ms)
+	var vp_size: Vector2 = get_viewport_rect().size
+	var target_cam_x: float = path_follow.global_position.x + vp_size.x * (0.5 - anchor_x)
+	terrain.clock_ms = now_ms
+	terrain.queue_redraw()
+	player.jump_phase = terrain.jump_phase_at(motion_ms)
+	player.saluting = _valley and now_ms >= 118200
+	if _valley:
+		_sage.set_time(now_ms)
+		_underbrush.travel = path_follow.position.x
+		_underbrush.clock_ms = now_ms
+		_underbrush.clearance = terrain.soil_height(path_follow.position.x) - terrain.ground_at(motion_ms)
+		if _active_phrase >= 0:
+			var waterside := bool(_phrases[_active_phrase].get("water",false))
+			_underbrush.creek = move_toward(_underbrush.creek, 1.0 if waterside else 0.0, delta * 0.75)
+		_underbrush.queue_redraw()
+	var target_cam_y := lerpf(terrain.ground_at(motion_ms),terrain.ground_at(motion_ms+1450),0.40) - vp_size.y*0.15 + terrain.canopy_camera_offset(motion_ms)
+	var shake_offset: Vector2 = Vector2(
+		randf_range(-_shake_intensity, _shake_intensity),
+		randf_range(-_shake_intensity, _shake_intensity)
+	)
+	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x, target_cam_y), minf(1.0, delta * 9.0)) + shake_offset
+
+	if _valley:
+		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player)
+		player.position = creek.project(path_follow.position)-path_follow.position
+		player.modulate.a = 1.0-creek.coverage
+		terrain.visible = creek.coverage < .999
+		_underbrush.modulate.a = 1.0-creek.coverage
+
+	# 更新当前乐句名称
+	_update_active_phrase(now_ms)
+
+	# 同步 Fever 状态给所有 NoteObject
+	var cue_at := Vector2.ZERO
+	var cue_radius := 0.0
+	var cue_time := INF
+	for key: Variant in _note_nodes.keys():
+		var n_obj: NoteObject = _note_nodes[key] as NoteObject
+		n_obj.is_fever_active = judge_engine.is_fever_active
+		if _valley and n_obj.note_data["enemy_type"] == "stone":
+			n_obj.stone_turn = creek.coverage
+			n_obj.position = creek.project(n_obj.route_point)
+			n_obj.scale = Vector2.ONE*clampf(creek.depth_scale(n_obj.route_point.x),.76,1.2)
+			n_obj.stone_clearance = maxf(78.0,(player.global_position.x+142.0-n_obj.position.x)/n_obj.scale.x)*creek.coverage
+		if n_obj.visible and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
+			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
+			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:
+				n_obj.position = path_follow.position + Vector2(92 if _valley else 36,0)
+		var eta := float(n_obj.note_data["time_ms"])-now_ms
+		if n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
+			var badge := n_obj.cue_center()
+			cue_at = n_obj.get_global_transform_with_canvas()*badge
+			cue_radius = n_obj.scale.x*57
+			cue_time = eta
+	hud.protect_cue(cue_at,cue_radius)
+
+	queue_redraw()
+
+
+func _draw() -> void:
+	var cam_pos: Vector2 = camera.global_position
+	var vp: Vector2 = get_viewport_rect().size
+
+	var area := Rect2(cam_pos - vp * 0.5, vp)
+	if not _is_defeat_mask_active:
+		var drift := Vector2(sin(path_follow.progress * 0.00007) * 18, 0)
+		var tone := Color("#8194af") if GameManager.chapter == 5 and not GameManager.endless else Color.WHITE
+		var paper_rect := Rect2(area.position-Vector2(28,12)+drift,vp+Vector2(56,24))
+		_draw_landscape(_backdrop,paper_rect,tone)
+		if _valley and _previous_backdrop != null:
+			var previous_alpha := 1.0 - clampf((Conductor.song_time_ms - _wash_started)/850.0,0,1)
+			if previous_alpha > 0:
+				_draw_landscape(_previous_backdrop,paper_rect,Color(1,1,1,previous_alpha))
+		if _valley:
+			draw_rect(area,Color("#f7e8ce32"))
+		if GameManager.chapter == 5 and not GameManager.endless:
+			for i in range(10):
+				var ember := Vector2(fposmod(float(i) * 231 + Conductor.song_time_ms * 0.016, vp.x), vp.y * (0.38 + 0.08*sin(i*1.7 + Conductor.song_time_ms*0.0009)))
+				draw_circle(area.position + ember, 3, Color("#cf754780"))
+	if _is_defeat_mask_active:
+		# 战败演出：全屏水墨遮罩，隐藏场景与其他角色，仅留主角（z_index 更高）播放失败动画
+		draw_rect(Rect2(cam_pos - vp, vp * 2.0), Color(0.08, 0.08, 0.10, _defeat_mask_alpha))
+		return
+
+	# 1. 水墨远山剪影（视差背景）
+	if _splash:
+		for radius in [36.0, 55.0, 80.0]:
+			draw_arc(player.global_position, radius, -PI, 0, 18, Color("#588f9b"), 4, true)
+
+func _draw_landscape(plate: AtlasTexture, rect: Rect2, tint: Color) -> void:
+	if plate.atlas == ValleyArt.DAWN:
+		var lift := rect.size.y*0.37
+		var sky := Rect2(rect.position-Vector2(0,lift),rect.size)
+		draw_texture_rect(plate,sky,false,tint)
+		var mist := Color("#ebd2b0") * tint
+		var fade_y := sky.end.y-sky.size.y*0.095
+		var wash := PackedVector2Array([Vector2(sky.position.x,fade_y),Vector2(sky.end.x,fade_y),sky.end,Vector2(sky.position.x,sky.end.y)])
+		draw_primitive(wash,PackedColorArray([Color(mist,0),Color(mist,0),mist,mist]),PackedVector2Array())
+		draw_rect(Rect2(sky.position.x,sky.end.y,sky.size.x,lift),mist)
+		return
+	draw_texture_rect(plate,rect,false,tint)
+
+func _time_ms_to_distance(target_ms: float) -> float:
+	return terrain.sample_distance(target_ms)
+
+func _time_ms_to_horizontal(target_ms: float) -> float:
+	if _speed_segments.is_empty():
+		return maxf(0.0, target_ms) * 0.28
+	var dist: float = 0.0
+	for i in range(_speed_segments.size()):
+		var seg: Dictionary = _speed_segments[i]
+		var seg_start: float = float(seg.get("start_ms", 0.0))
+		var seg_speed: float = float(seg.get("move_speed", 260.0))
+		var seg_end: float = target_ms
+		if i + 1 < _speed_segments.size():
+			seg_end = minf(target_ms, float(_speed_segments[i + 1].get("start_ms", target_ms)))
+		if seg_end > seg_start:
+			dist += ((seg_end - seg_start) / 1000.0) * seg_speed
+		if target_ms <= seg_end:
+			break
+	return dist
+
+
+func _get_camera_anchor_x(now_ms: float) -> float:
+	var anchor: float = 0.25
+	for seg: Dictionary in _speed_segments:
+		if now_ms >= float(seg.get("start_ms", 0.0)):
+			anchor = float(seg.get("camera_anchor_x", 0.25))
+	return anchor
+
+
+func _update_active_phrase(now_ms: float) -> void:
+	if _seek_target >= 0 and now_ms < float(_phrases[_seek_target]["start_ms"]):
+		hud.update_phrase("准备　·　" + str(_phrases[_seek_target]["name"]))
+		return
+	_seek_target = -1
+	for i in range(_phrases.size()):
+		var p := _phrases[i]
+		if now_ms < float(p["start_ms"]) or now_ms >= float(p["end_ms"]):
+			continue
+		if i != _active_phrase:
+			_active_phrase = i
+			_phrase_score = judge_engine.score
+			_phrase_perfects = judge_engine.perfect_count
+			_phrase_goods = judge_engine.good_count
+			hud.update_phrase(str(p["name"]))
+			if _valley:
+				var plate := 4 if i <= 1 else (1 if i == 3 or i == 4 else (2 if i >= 5 else 0))
+				var next := ValleyArt.landscape(plate)
+				if next.region != _backdrop.region or next.atlas != _backdrop.atlas:
+					_previous_backdrop = _backdrop
+					_wash_started = float(p["start_ms"])
+					_backdrop = next
+				hud.set_lesson_hint(str(p["hint"]),(now_ms-float(p["start_ms"]))/1000.0)
+			if GameManager.endless:
+				_backdrop = Ink.landscape(int(p["plate"]))
+			elif GameManager.practice_phrase == -1:
+				GameManager.furthest_phrase = maxi(GameManager.furthest_phrase,i)
+				if _chart_data["song_id"] != "demo_slice":
+					SaveManager.mark_phrase(str(_chart_data["song_id"]), i)
+			if p.get("fill_fever", false):
+				if _valley:
+					judge_engine.fever_lesson_until_ms = float(p["end_ms"])
+					if judge_engine.is_fever_active:
+						judge_engine._activate_fever(now_ms)
+				judge_engine._add_fever(JudgeEngine.MAX_FEVER, now_ms)
+		return
+
+func _play_sfx(stream: AudioStreamWAV) -> void:
+	if _sfx_player != null and stream != null:
+		_sfx_player.stream = stream
+		_sfx_player.play()
+
+
+func _on_beat_changed(_beat_index: int, beat_in_measure: int) -> void:
+	hud.on_beat(beat_in_measure)
+
+
+func _on_judgement_made(note_id: int, result: String, detail: String, note_type: String, dir: String) -> void:
+	hud.show_judgement(result, detail)
+	if _valley and Conductor.song_time_ms >= 64000 and result in ["perfect","good","frenzy"] and note_type != "parry":
+		_sage.recoil_until = Conductor.song_time_ms + 190.0
+		_sage.recoil_strength = 1.0
+	if _note_nodes.has(note_id):
+		var n_obj: NoteObject = _note_nodes[note_id] as NoteObject
+		n_obj.trigger_hit_feedback(result,dir)
+		if _valley and detail == "完破弹列": return
+		if _valley and result != "miss":
+			var mark := n_obj.note_data
+			var accent := _accompaniment.accompany(mark,result,detail,note_type,Conductor.song_time_ms)
+			var grip := player.global_position+Vector2(19,-73)
+			var target := grip+Vector2(92,-7)
+			var n := 1
+			var final_hit := false
+			if mark["enemy_type"] == "hermit" and _sage.visible:
+				target = _sage.position+Vector2(0,-72)
+			elif mark["enemy_type"] == "archer_body":
+				target = n_obj.planted_at+Vector2(0,-68)
+			if note_type == "slash":
+				var hits: Array = mark["sub_hits"]
+				for k in range(hits.size()):
+					if hits[k]["state"] != "pending": n = k+1
+				final_hit = hits[-1]["state"] == "hit"
+			elif note_type == "frenzy":
+				n = int(mark["frenzy_taps"])
+				final_hit = n == int(mark["fever_max_taps"])
+			elif mark["enemy_type"] == "archer_body":
+				final_hit = true
+			if final_hit:
+				_strike_ms = Conductor.song_time_ms
+				_strike_axis = Vector2.from_angle(player._dir_to_angle(dir))*(7.+4.*accent)
+				if _sage.visible: _sage.recoil_strength = 1.55
+			if mark["enemy_type"] == "stone":
+				creek.splash(n_obj.route_point,accent)
+			elif note_type != "hold" or detail == "收刀斩":
+				_combat_ink.strike(grip,target,note_type,dir,n,final_hit,accent)
+		elif result != "miss":
+			_bursts.position = path_follow.position + Vector2(24,-65)
+			_bursts.restart()
+			_bursts.emitting = true
+		elif str(n_obj.note_data["enemy_type"]) == "stone" and not _splash:
+			_water_fall.call_deferred()
+
+	match result:
+		"perfect":
+			if not _valley: _play_sfx(_sfx_perfect)
+			if note_type != "hold" or detail == "收刀斩":
+				player.play_slash(dir)
+			_shake_intensity = maxf(_shake_intensity, 2.0)
+		"good":
+			if not _valley: _play_sfx(_sfx_good)
+			if note_type != "hold" or detail == "收刀斩":
+				player.play_slash(dir)
+			_shake_intensity = maxf(_shake_intensity, 1.5)
+		"parry":
+			if not _valley: _play_sfx(_sfx_parry)
+			player.play_parry()
+			_shake_intensity = maxf(_shake_intensity, 5.0)
+		"frenzy":
+			if not _valley: _play_sfx(_sfx_perfect)
+			player.play_frenzy()
+			_shake_intensity = maxf(_shake_intensity, 7.0)
+		"miss":
+			_play_sfx(_sfx_miss)
+			player.play_hurt()
+			_shake_intensity = maxf(_shake_intensity, 5.0)
+
+
+func _on_hp_changed(current_hp: float, max_hp: float) -> void:
+	hud.update_hp(current_hp, max_hp)
+
+
+func _on_score_changed(score: int, combo: int, _max_combo: int) -> void:
+	hud.update_score(score, combo)
+
+
+func _on_fever_changed(energy: float, max_energy: float, is_active: bool, time_left_ms: float) -> void:
+	hud.update_fever(energy, max_energy, is_active, time_left_ms)
+
+
+func _on_fever_activated() -> void:
+	player.is_fever = true
+	_play_sfx(_sfx_fever)
+	hud.show_judgement("frenzy", "气势满盈 · 斩意爆发!")
+	_shake_intensity = 4.0
+
+
+func _on_fever_ended() -> void:
+	player.is_fever = false
+
+
+func _on_hold_state_changed(is_holding: bool, dir: String) -> void:
+	player.set_hold_push(is_holding, dir)
+
+
+func _on_parry_deflected(_note_id: int, _shot_index: int) -> void:
+	player.play_parry()
+
+
+func _on_stroke_visual(start_pos: Vector2, end_pos: Vector2, _dir: String) -> void:
+	var trail := Line2D.new()
+	trail.width = 14
+	trail.texture_mode = Line2D.LINE_TEXTURE_STRETCH
+	trail.material = _ink_material
+	trail.default_color = Color("#ba8648") if judge_engine.is_fever_active else Ink.BLACK
+	trail.add_point(get_canvas_transform().affine_inverse() * start_pos)
+	trail.add_point(get_canvas_transform().affine_inverse() * end_pos)
+	trail.z_index = 15
+	add_child(trail)
+	var tween := create_tween()
+	tween.tween_property(trail,"modulate:a",0.0,0.24)
+	tween.tween_callback(trail.queue_free)
+
+func _on_player_defeated() -> void:
+	Conductor.stop_song()
+	touch_input.input_enabled = false
+	_is_defeat_mask_active = true
+	_defeat_mask_alpha = 0.0
+	notes_layer.visible = false
+	terrain.hide()
+	if _valley:
+		_combat_ink.hide()
+		_sage.hide()
+		_underbrush.hide()
+		creek.hide()
+		player.modulate.a = 1.0
+	hud.hide_performance()
+	_bursts.emitting = false
+	player.z_index = 100
+	player.play_defeat()
+	queue_redraw()
+
+
+func _on_player_defeat_anim_finished() -> void:
+	if GameManager.endless:
+		SaveManager.record_score("endless", judge_engine.score)
+	hud.show_defeat_modal()
+	if GameManager.endless:
+		hud.show_endless_result(judge_engine.score, _laps, int(SaveManager.best_scores.get("endless", 0)))
+
+
+func _on_song_finished() -> void:
+	if judge_engine.is_defeated or _stage_cleared:
+		return
+	if GameManager.practice_phrase >= 0:
+		_rewind(GameManager.practice_phrase, false)
+		return
+	_stage_cleared = true
+	touch_input.input_enabled = false
+	hud.show_clear_modal(judge_engine.score, judge_engine.max_combo, judge_engine.perfect_count, judge_engine.good_count, judge_engine.miss_count)
+	if _chart_data["song_id"] == "demo_slice":
+		SaveManager.record_score("demo_slice", judge_engine.score)
+		hud.show_demo_clear()
+	else:
+		var first := SaveManager.finish_chapter(GameManager.chapter, judge_engine.score)
+		hud.show_reward(first, GameManager.chapter)
+
+func _on_pause_toggled(is_paused: bool) -> void:
+	Conductor.set_paused(is_paused)
+	touch_input.input_enabled = not is_paused
+
+
+func _on_fever_orb_clicked() -> void:
+	judge_engine.try_manual_activate_fever()
+
+
+func _on_retry_requested() -> void:
+	GameManager.practice_phrase = -1
+	GameManager.restart_stage()
+
+func _next_chapter() -> void:
+	if GameManager.chapter < 5:
+		GameManager.next_intro = GameManager.chapter + 1
+	GameManager.return_home()
+
+func _practice_menu() -> void:
+	var last := maxi(GameManager.furthest_phrase, int(SaveManager.reached.get(_chart_data["song_id"], 0)))
+	hud.show_practice(_phrases, mini(last, _phrases.size() - 1))
+
+func _practice_start(index: int, rate: float) -> void:
+	GameManager.practice_phrase = index
+	GameManager.practice_rate = rate
+	GameManager.restart_stage()
+
+func _water_fall() -> void:
+	if judge_engine.is_defeated or _splash or _active_phrase < 0:
+		return
+	_splash = true
+	if creek: creek.splash(path_follow.position,1.0)
+	Conductor.set_paused(true)
+	queue_redraw()
+	touch_input.input_enabled = false
+	hud.show_judgement("miss", "落水　·　重回踏石处")
+	var tween := create_tween()
+	tween.tween_property(player,"position:y",38.0,0.32).as_relative()
+	if creek and creek.coverage > 0:
+		tween.parallel().tween_method(creek.sink,0.0,.92,.32)
+	tween.tween_interval(0.32)
+	tween.tween_callback(func() -> void:
+		player.position.y = 0
+		_splash = false
+		_rewind(_active_phrase, GameManager.practice_phrase < 0))
+
+func _rewind(i: int, keep_damage: bool) -> void:
+	var hp := judge_engine.hp
+	var misses := judge_engine.miss_count
+	var shield := judge_engine.shield_used
+	var peak := judge_engine.max_combo
+	var start := float(_phrases[i]["start_ms"])
+	_reset_notes(start)
+	if keep_damage:
+		judge_engine.hp = hp
+		judge_engine.shield_used = shield
+		judge_engine.score = _phrase_score
+		judge_engine.perfect_count = _phrase_perfects
+		judge_engine.good_count = _phrase_goods
+		judge_engine.miss_count = misses
+		judge_engine.max_combo = peak
+		hud.update_hp(hp, JudgeEngine.MAX_HP)
+		hud.update_score(judge_engine.score, 0)
+	_active_phrase = -1
+	_seek_target = i
+	touch_input.input_enabled = true
+	Conductor.seek_to(maxf(0,start - 1400.0))
+
+func _on_endless_loop() -> void:
+	var hp := judge_engine.hp
+	var points := judge_engine.score
+	var combo := judge_engine.combo
+	var peak := judge_engine.max_combo
+	var shield := judge_engine.shield_used
+	var energy := judge_engine.fever_energy
+	var fever := judge_engine.is_fever_active
+	var remaining := maxf(0, judge_engine.fever_end_time_ms - Conductor.song_length_ms)
+	var retained := judge_engine.retained_bonus
+	_reset_notes(0)
+	judge_engine.hp = hp
+	judge_engine.score = points
+	judge_engine.combo = combo
+	judge_engine.max_combo = peak
+	judge_engine.shield_used = shield
+	judge_engine.retained_bonus = retained
+	judge_engine.fever_energy = energy
+	judge_engine.is_fever_active = fever and remaining > 0
+	judge_engine.fever_end_time_ms = remaining
+	player.is_fever = judge_engine.is_fever_active
+	hud.update_fever(energy, 100, player.is_fever, remaining)
+	hud.update_hp(hp, 100)
+	hud.update_score(points,combo)
+	_laps += 1
+	_active_phrase = -1
+
+
+func _on_difficulty_cycled() -> void:
+	GameManager.cycle_difficulty()
+	hud.refresh_settings()
+
+
+func _on_auto_fever_toggled() -> void:
+	GameManager.set_auto_fever(not GameManager.auto_fever)
+	hud.refresh_settings()
