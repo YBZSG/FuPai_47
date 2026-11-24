@@ -24,6 +24,14 @@ var stone_turn := 0.0
 var opponent_clearance := 0.0
 var route_point := Vector2.ZERO
 var planted_at := Vector2.ZERO
+const ARROW_FLIGHT_MS := 475.
+var fan_source: ValleyDuel
+var archer: ValleyPuppet
+var launches := PackedFloat64Array()
+var arrow_origins := PackedVector2Array()
+var feedback_ms := -INF
+var straw_push_ms := -INF
+var straw_release_ms := INF
 
 
 func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array = PackedVector2Array()) -> void:
@@ -48,15 +56,33 @@ func cue_center() -> Vector2:
 	if valley and note_data["enemy_type"] == "bamboo":
 		var y := maxf(-253. if note_data["dir"]=="down" else -306.,cue_top_limit)
 		return Vector2(125.+64.*smoothstep(-256.,-170.,y),y)
+	if valley and note_data["enemy_type"]=="straw":
+		return Vector2(68,maxf(-212.,cue_top_limit))
 	if valley and note_data["enemy_type"] in ["hermit","archer_body"]:
 		return Vector2(0,-212)
 	return Vector2(cue_clearance,-72.0-141.0*stone_turn-opponent_clearance)
 
 func trigger_hit_feedback(result: String = "perfect", dir: String = "right") -> void:
+	feedback_ms = Conductor.song_time_ms
 	_hit = 1.0
 	_grade = result
 	_impact_dir = _direction(dir)
 	queue_redraw()
+
+func prepare_archer(shots: Array) -> void:
+	archer = ValleyPuppet.new(&"archer")
+	for shot: Dictionary in shots:
+		var launch := float(shot["time_ms"])-ARROW_FLIGHT_MS
+		launches.append(launch)
+		archer.archer_pose(launch,1.,0.,0.,0.,1.)
+		var hand := archer.bones[ValleyPuppet.HAND]*archer.anchor[ValleyPuppet.HAND]
+		var arrow_tip := hand+Vector2(-ValleyPuppet.ARROW_LENGTH-5.,0).rotated(archer.bow_pitch)
+		arrow_origins.append(planted_at+(arrow_tip-Vector2(181,337))*.47)
+
+
+func _archer_visible_from() -> float:
+	return launches[0]-640. if not launches.is_empty() else float(note_data["time_ms"])-1250.
+
 
 func _process(delta: float) -> void:
 	if note_data.is_empty() or Conductor.is_paused:
@@ -65,12 +91,20 @@ func _process(delta: float) -> void:
 	var remaining := float(note_data["time_ms"]) - Conductor.song_time_ms
 	var window := 900.0 * GameManager.get_approach_multiplier()
 	var resolved := str(note_data["state"]) in ["completed","missed"]
-	var presenting_archer := valley and str(note_data["enemy_type"]) in ["archer_volley","archer_body"]
-	visible = remaining <= window + (350.0 if presenting_archer else 0.0) and (not resolved or _hit > 0)
+	visible = (remaining<=window or (archer!=null and Conductor.song_time_ms>=_archer_visible_from())) and (not resolved or _hit>0)
+	if valley and note_data["enemy_type"]=="straw":
+		if note_data["state"]=="active" and not is_finite(straw_push_ms): straw_push_ms=Conductor.song_time_ms
+		if resolved and not is_finite(straw_release_ms): straw_release_ms=feedback_ms
 	if not visible:
 		return
+	if archer: update_archer_pose(Conductor.song_time_ms,resolved)
 	_ink = clampf(2.0 - 2.0*remaining/window, 0, 1)
 	_approach = clampf(remaining/window,0,1)
+	if fan_source and fan_source.visible:
+		for i in note_data["volley"].size():
+			var lead := float(note_data["volley"][i]["time_ms"])-Conductor.song_time_ms
+			if lead<=ARROW_FLIGHT_MS and lead>=0. and not arrow_origins[i].is_finite():
+				arrow_origins[i] = fan_source.fan_position()
 	if _seal:
 		_seal.position = cue_center()
 		var kind := str(note_data["type"])
@@ -98,7 +132,22 @@ func _draw() -> void:
 				_paper(center,RADIUS)
 				Brush.arc_stroke(self,center,RADIUS-4,-1.68,3.45,20,Color(OCHRE,_ink))
 				_guide(center,_approach)
-				for shot: Dictionary in note_data["volley"]:
+				for i in note_data["volley"].size():
+					var shot: Dictionary = note_data["volley"][i]
+					if valley and enemy in ["archer_volley","leaf_fan"]:
+						var u := 1.-(float(shot["time_ms"])-Conductor.song_time_ms)/ARROW_FLIGHT_MS
+						if shot["state"]=="pending" and u>=0. and u<=1. and arrow_origins[i].is_finite():
+							var start := to_local(arrow_origins[i])
+							var tip := start.lerp(center,u)-Vector2(0,24.*sin(PI*u))
+							var axis := (center-start-Vector2(0,24.*PI*cos(PI*u))).normalized()
+							if enemy=="leaf_fan":
+								var width := 3.+2.*cos(PI*u)
+								draw_colored_polygon(PackedVector2Array([tip,tip-axis*12.+axis.orthogonal()*width,
+									tip-axis*31.,tip-axis*14.-axis.orthogonal()*width]),Color("#435747"))
+								continue
+							Brush.line(self,tip-axis*36.,tip,5.,Ink.BLACK,-1.)
+							draw_colored_polygon(PackedVector2Array([tip+axis*4.,tip-axis*8.+axis.orthogonal()*4.,tip-axis*8.-axis.orthogonal()*4.]),Ink.BLACK)
+						continue
 					var lead := (float(shot["time_ms"]) - Conductor.song_time_ms)/900.0
 					if shot["state"] == "pending" and lead >= 0 and lead <= 1:
 						var tip := center+Vector2(lead*355,4*sin(lead*PI))
@@ -211,37 +260,30 @@ func _enemy(kind: String) -> void:
 	if valley and kind == "stone": return
 	var contact := Vector2.ZERO
 	if not trail_local_points.is_empty():
-		var progress := clampf((Conductor.song_time_ms - float(note_data["time_ms"])) / float(note_data["duration_ms"]), 0.0, 1.0)
+		var motion_ms := Conductor.song_time_ms
+		if valley and kind=="straw": motion_ms=minf(motion_ms,straw_release_ms) if is_finite(straw_push_ms) else float(note_data["time_ms"])
+		var progress := clampf((motion_ms - float(note_data["time_ms"])) / float(note_data["duration_ms"]), 0.0, 1.0)
 		var sample := progress * (trail_local_points.size() - 1)
 		var index := floori(sample)
 		contact = trail_local_points[index].lerp(trail_local_points[mini(index + 1, trail_local_points.size() - 1)], sample - index)
 	if valley and kind != "stone":
 		match kind:
 			"straw":
-				draw_set_transform(contact+Vector2(50,0),0.08*_hit)
-				draw_texture_rect_region(ValleyArt.PROPS,Rect2(-56.25,-120.625,112.5,125),ValleyArt.strip_region(ValleyArt.PROPS,2),Color(0.86,0.88,0.79,opacity))
+				var now := Conductor.song_time_ms
+				var engaged := is_finite(straw_push_ms)
+				var push := smoothstep(0.,140.,now-straw_push_ms) if engaged else 0.
+				var stem := ValleyArt.strip_region(ValleyArt.PROPS,2)
+				var lean := (.14+.058*sin((now-straw_push_ms)*.012))*push if engaged else .012*sin(now*.005)
+				if is_finite(straw_release_ms):
+					var age := (now-straw_release_ms)/1000.
+					var last_lean := (.14+.058*sin((straw_release_ms-straw_push_ms)*.012))*push if engaged else 0.
+					lean = last_lean*cos(age*20.)*exp(-age*7.)
+					if _grade!="miss": lean+=.29*sin(age*18.)*exp(-age*6.)
+				draw_set_transform(contact+Vector2(50,0),lean)
+				draw_texture_rect_region(ValleyArt.PROPS,Rect2(-56.25,-120.625,112.5,125),stem,Color(0.86,0.88,0.79,opacity))
 				draw_set_transform(Vector2.ZERO)
 			"archer_volley", "archer_body":
-				var lead := float(note_data["time_ms"]) - Conductor.song_time_ms
-				var pose := 0
-				if resolved: pose = 4 if _grade != "miss" else 5
-				elif lead <= 70: pose = 3
-				elif lead <= 350: pose = 2
-				elif lead <= 640: pose = 1
-				var approach := 900.0 * GameManager.get_approach_multiplier()
-				var body_ink := _hit if resolved else clampf((approach+350.0-lead)/140.0,0,1)
-				var base := planted_at-position
-				if resolved and kind == "archer_body" and _grade != "miss":
-					var travel := 1.0-_hit
-					var launch := clampf((travel-.12)/.88,0,1)
-					var facing := -1. if _impact_dir.x < 0 else 1.
-					var offset := Vector2(facing*(62+31*absf(_impact_dir.x))*launch,
-						-(28+34*maxf(0,-_impact_dir.y))*4.*launch*(1.-launch))
-					draw_set_transform(base+offset, facing*.54*launch)
-					ValleyArt.draw_opponent(self,Vector2.ZERO,false,pose,Color(1,1,1,1.-smoothstep(.47,1.,travel)))
-					draw_set_transform(Vector2.ZERO)
-				else:
-					ValleyArt.draw_opponent(self,base,false,pose,Color(1,1,1,body_ink))
+				if archer: _draw_archer(resolved)
 		return
 	match kind:
 		"stone":
@@ -282,3 +324,34 @@ func _enemy(kind: String) -> void:
 			elif kind == "pole":
 				Brush.line(self,Vector2(-28,-54),Vector2(85,-66),7,ink)
 			draw_set_transform(Vector2.ZERO)
+
+func update_archer_pose(ms: float, resolved: bool) -> void:
+	var next := launches.bsearch(ms)
+	var last := launches[next-1] if next>0 else -INF
+	var age := ms-last
+	var pull := 1.-smoothstep(0.,75.,age)
+	if next<launches.size():
+		var begin := last+62. if next>0 else launches[next]-515.
+		pull += smoothstep(begin,launches[next]-17.,ms)
+	var snap := smoothstep(0.,32.,age)*(1.-smoothstep(39.,160.,age))
+	var lead := float(note_data["time_ms"])-ms
+	var duck := (1.-smoothstep(55.,415.,lead)) if lead>0. else 1.-smoothstep(30.,235.,-lead)
+	if note_data["enemy_type"]=="archer_volley": duck=0.
+	var hit_age := ms-feedback_ms
+	var struck: bool = resolved and _grade!="miss" and note_data["enemy_type"]=="archer_body"
+	var hurt := smoothstep(0.,92.,hit_age)*(1.-smoothstep(145.,360.,hit_age)) if struck else 0.
+	var side := -1. if _impact_dir.x<0. else 1.
+	archer.archer_pose(ms,minf(pull,1.),snap,duck,hurt,side)
+	archer.arrow_ready = next<launches.size() and pull>.20 and age>=75.
+
+func _draw_archer(resolved: bool) -> void:
+	var ms := Conductor.song_time_ms
+	var hit_age := ms-feedback_ms
+	var struck: bool = resolved and _grade!="miss" and note_data["enemy_type"]=="archer_body"
+	var side := -1. if _impact_dir.x<0. else 1.
+	var lift := smoothstep(35.,320.,hit_age) if struck else 0.
+	var base := planted_at-position+Vector2(side*83.*lift,-36.*sin(PI*lift))
+	var frame := Transform2D(side*.33*lift,Vector2.ONE*.47,0.,base)
+	frame.origin-=frame.basis_xform(Vector2(181,337))
+	var alpha := smoothstep(0.,165.,ms-_archer_visible_from())*(1.-smoothstep(155.,373.,hit_age) if resolved else 1.)
+	archer.draw(self,frame,Color(1.,1.,1.,alpha))

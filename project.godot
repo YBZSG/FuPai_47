@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="符拍 (Fupai)"
-config/version="0.2.1"
+config/version="0.2.2"
 config/icon="res://assets/art/icon.png"
 config/description="明代抗倭水墨风 2D 节奏动作游戏"
 run/main_scene="res://scenes/menu/MainMenu.tscn"

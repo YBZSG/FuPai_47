@@ -165,6 +165,35 @@ func run() -> void:
 		stage.queue_free()
 	Conductor.set_process(false)
 	g.judge_engine.set_process(false)
+	var bowman: NoteObject = g._note_nodes[5]
+	var volley: NoteObject = g._note_nodes[4]
+	check(volley.archer==null and bowman.launches.size()==4 and volley.arrow_origins==bowman.arrow_origins,
+		"one perched archer owns the four releases and the melee counter")
+	var bow_frames := {}
+	for i in 60:
+		Conductor.song_time_ms = 6320.+i*1000./60.
+		bowman._process(0.)
+		bow_frames[hash(bowman.archer.bones)] = true
+	check(bow_frames.size()>=58,"archer moves its joints across %d of 60 volley samples"%bow_frames.size())
+	var fastest := 0.
+	var previous_hand := Vector2.ZERO
+	for i in 240:
+		var t := 79500.+i*1000./120.
+		g._sage.set_time(t)
+		var hand := g._sage.fan_position()-g._sage.position
+		if i>0: fastest=maxf(fastest,hand.distance_to(previous_hand))
+		previous_hand=hand
+	check(fastest<12.,"fan hand stays continuous through the linked attacks, fastest 120 Hz step %.2f px"%fastest)
+	g._sage.set_time(66720.)
+	var before_hit := g._sage.fan_position()-g._sage.position
+	g._sage.take_hit(66720.,1.)
+	g._sage.set_time(66720.)
+	check(before_hit.distance_to(g._sage.fan_position()-g._sage.position)<.01,"airborne recoil starts from the actual pre-hit hand position")
+	g._sage.set_time(66785.)
+	var flinch := g._sage.fan_position()
+	g._sage.impacts.clear()
+	g._sage.set_time(66785.)
+	check(flinch.distance_to(g._sage.fan_position())>8.,"a confirmed airborne hit carries through the fan arm")
 	var start_y := g.terrain.ground_at(0)
 	var climb_y := g.terrain.ground_at(7000)
 	check(start_y-climb_y > 200 and g.terrain.flight_at(8000)>0.9 and g.terrain.flight_at(9000)<0.01, "mountain climb, treetop apex and landing")
@@ -240,6 +269,12 @@ func run() -> void:
 		ground_error = maxf(ground_error,g.player.global_position.distance_to(g.creek.project(g.creek.landings[stone])))
 	check(boot_error<.025,"articulated boot sole meets stone height, max %.3f m" % boot_error)
 	check(ground_error<2.0,"stone tops meet hero pivot across all sixteen contacts, max %.2f px" % ground_error)
+	Conductor.song_time_ms=58285.
+	g._process(1.)
+	var first_plant := g.creek.duel.joints["AnkleL"].global_position
+	Conductor.song_time_ms=58318.
+	g._process(1.)
+	check(first_plant.distance_to(g.creek.duel.joints["AnkleL"].global_position)<.035,"fan master settles onto the intermediate stone without skating")
 	var stages := []
 	for time: float in [47000.,47400.,47900.,48600.,49400.,62800.,63600.,64300.]:
 		Conductor.song_time_ms = time
@@ -514,9 +549,13 @@ func run() -> void:
 			Conductor.song_time_ms = 80000
 			g._process(1.0)
 			check(g._sage.position.distance_to(g.path_follow.position)<145.,"duelist reaches blade distance on the written strike")
-			Conductor.song_time_ms = 118500
-			g._process(1.0)
-			check(g._sage.pose == 5 and g.player.saluting, "sage closes the fan and hero sheathes at the summit")
+			Conductor.song_time_ms = 118240.
+			g._process(1.)
+			var summit_plant := g._sage.position
+			Conductor.song_time_ms = 118800.
+			g._process(1.)
+			check(g._sage.position.distance_to(summit_plant)<.01, "summit bow holds the final landing")
+			check(g._sage.bow_progress > .99 and g.player.saluting, "sage closes the fan and hero sheathes at the summit")
 			await get_tree().create_timer(0.75).timeout
 			await shot("隐士收招")
 			Conductor.set_process(true)

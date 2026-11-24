@@ -24,6 +24,9 @@ func _ready() -> void:
 	if "--keyboard-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(300,8200)]
 	music_review = "--accompaniment-review" in OS.get_cmdline_user_args()
+	if "--enemy-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(5700,9480),Vector2(12610,14300),Vector2(55900,58840),
+			Vector2(66100,67400),Vector2(79400,82050),Vector2(117500,119580)]
 	if "--strike-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(560,3200),Vector2(8080,9660),Vector2(33100,35080),Vector2(79650,81750),Vector2(95650,97750)]
 	if "--creek-review" in OS.get_cmdline_user_args():
@@ -91,6 +94,12 @@ func _process(delta: float) -> void:
 	super(delta)
 	if not capturing or not Conductor.is_playing: return
 	var ms := Conductor.song_time_ms
+	if "--enemy-review" in OS.get_cmdline_user_args():
+		var enemy_at := _sage.get_global_transform_with_canvas().origin
+		if excerpt==0: enemy_at=get_canvas_transform()*terrain.archer_perch(9000.)
+		if excerpt==1: enemy_at=player.get_global_transform_with_canvas().origin+Vector2(50,0)
+		if excerpt==2: enemy_at=get_canvas_transform()*(creek.area.position+creek.camera.unproject_position(creek.duel.body.global_position)/Vector2(creek.view.size)*creek.area.size)
+		print("ENEMY_FRAME ",Engine.get_frames_drawn()," ",int(ms)," ",roundi(enemy_at.x)," ",roundi(enemy_at.y))
 	if "--keyboard-review" in OS.get_cmdline_user_args() and next_free<FREE_KEYS.size() and ms>=FREE_BEATS[next_free]:
 		_key(FREE_KEYS[next_free],true)
 		_key(FREE_KEYS[next_free],false)

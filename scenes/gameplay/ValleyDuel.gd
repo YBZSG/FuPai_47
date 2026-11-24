@@ -2,67 +2,98 @@ class_name ValleyDuel
 extends Node2D
 
 var terrain: RouteTerrain
-var contacts := PackedFloat32Array()
-var pose := 0
-var recoil_strength := 1.0
-var recoil_until := -1.0
-var opacity := 1.0
-var leap_pose := -1
-const LEAP := preload("res://assets/art/valley_sage_leap.png")
+var contacts := PackedFloat64Array()
+var gestures := PackedFloat64Array()
+var impacts: Array[Vector2] = []
+var opacity := 1.
+var bow_progress := 0.
+var puppet := ValleyPuppet.new(&"sage")
+var salute := ValleyPuppet.new(&"salute")
+const INK_SCALE := .53
+const PIVOT := Vector2(185,338)
 
 func configure(route: RouteTerrain, chart_notes: Array) -> void:
 	terrain = route
 	for note: Dictionary in chart_notes:
 		var at := float(note["time_ms"])
-		if at < 64000: continue
-		if str(note["type"]) == "slash":
+		if at<64000.: continue
+		if note["type"]=="slash":
 			for sub: Dictionary in note["sub_hits"]:
-				contacts.append(at + float(sub["offset_ms"]))
+				contacts.append(at+float(sub["offset_ms"]))
+				gestures.append(at+float(sub["offset_ms"]))
+		elif note["type"]=="parry":
+			contacts.append(at)
+			var duration := float(note["duration_ms"])
+			for offset: float in note.get("volley_offsets_ms",[0.,duration/3.,duration*2./3.,duration]):
+				gestures.append(at+offset-NoteObject.ARROW_FLIGHT_MS)
 		else:
 			contacts.append(at)
+			gestures.append(at)
+	gestures.sort()
+
+func take_hit(ms: float, strength: float) -> void:
+	impacts.append(Vector2(ms,strength))
 
 func set_time(ms: float) -> void:
-	visible = ms >= 62600
+	visible = ms>=62600.
 	if not visible: return
-	opacity = clampf((ms-62600)/500,0,1)
-	# 隐士沿同一条山路先行，最后在峰顶停步，躬身收扇。
+	opacity = smoothstep(62600.,63100.,ms)
 	var next := contacts.bsearch(ms)
 	var gap := INF
-	if next < contacts.size(): gap = contacts[next]-ms
-	if next > 0: gap = minf(gap,ms-contacts[next-1])
-	var lead_ms := lerpf(245,765,smoothstep(70,900,gap))
-	var at := minf(ms + lead_ms,119100)
-	var span := terrain._span_at(at)
-	leap_pose = -1
-	if float(span["lift"]) > 0:
-		var phase := terrain._ratio(span,at)
-		var flight := clampf((phase-.08)/.84,0,1)
-		if phase >= .08 and phase < .92:
-			leap_pose = 0 if flight < 0.14 else (1 if flight < 0.76 else 2)
+	if next<contacts.size(): gap=contacts[next]-ms
+	if next>0: gap=minf(gap,ms-contacts[next-1])
+	var at := minf(ms+lerpf(245.,765.,smoothstep(70.,900.,gap)),119100.)
+	if ms>=contacts[-1]:
+		# One closing step decelerates into the salute; the planted sole stays on the summit.
+		var settle := clampf((ms-contacts[-1])/730.,0.,1.)
+		at = lerpf(contacts[-1]+245.,contacts[-1]+1065.,smoothstep(0.,1.,settle))+730.*settle*pow(1.-settle,2.)
 	position = terrain.curve.sample_baked(terrain.sample_distance(at))
-	if ms >= 118020:
-		pose = 5
-	elif ms < recoil_until:
-		pose = 4
-	else:
-		var i := contacts.bsearch(ms-180)
-		var lead := contacts[i] - ms if i < contacts.size() else 2000.0
-		if lead <= 45: pose = 3
-		elif lead <= 310: pose = 2
-		elif lead <= 590: pose = 1
-		else: pose = 0
+	var phase := terrain.jump_phase_at(at)
+	var flight := clampf((phase-.08)/.84,0.,1.)
+	var prep := 0.
+	var cast := 0.
+	var upcoming := gestures.bsearch(ms)
+	if upcoming<gestures.size():
+		var lead := gestures[upcoming]-ms
+		prep = (1.-smoothstep(135.,550.,lead))*smoothstep(9.,120.,lead)
+	var low := 0.
+	var total := 0.
+	# Adjacent half-beats can overlap. Blend both fan arcs before the earlier one recovers.
+	for k in range(gestures.bsearch(ms-240.),mini(upcoming+1,gestures.size())):
+		var age := ms-gestures[k]
+		var envelope := smoothstep(-125.,0.,age)*(1.-smoothstep(35.,240.,age))
+		cast += (1.-cast)*envelope
+		total += envelope
+		if k%2==1: low+=envelope
+	var mix_low := low/total if total>0. else 0.
+	var recoil := 0.
+	for i in range(impacts.size()-1,-1,-1):
+		var age := ms-impacts[i].x
+		if age<0. or age>340.:
+			impacts.remove_at(i)
+		else: recoil+=impacts[i].y*smoothstep(0.,65.,age)*(1.-smoothstep(80.,310.,age))
+	bow_progress = smoothstep(118160.,118720.,ms)
+	puppet.sage_pose(ms,position.x/118.,flight,prep*(1.-bow_progress),cast*(1.-bow_progress),
+		minf(recoil,1.38)*(1.-bow_progress),bow_progress,mix_low)
+	if bow_progress>0.:
+		# Both paintings share the moving hands, head and planted shoes throughout the bow.
+		var support := ValleyPuppet.FOOT_L if fposmod(position.x/118.,1.)<.5 else ValleyPuppet.FOOT_R
+		var offset := puppet.bones[support]*puppet.anchor[support]-salute.anchor[support]
+		for i in puppet.anchor.size():
+			var current := puppet.bones[i]*puppet.anchor[i]
+			var goal := salute.anchor[i]+offset
+			if i in [ValleyPuppet.HEAD,ValleyPuppet.RIBBON,ValleyPuppet.CHEST]:
+				goal.y+=1.4*sin(ms*.004)
+			var point := current.lerp(goal,bow_progress)
+			puppet.joint(i,point-puppet.anchor[i],puppet.bones[i].get_rotation()*(1.-bow_progress))
+			salute.joint(i,point-salute.anchor[i])
 	queue_redraw()
 
+func fan_position() -> Vector2:
+	return to_global((puppet.bones[ValleyPuppet.GRIP]*puppet.anchor[ValleyPuppet.GRIP]-PIVOT)*INK_SCALE)
+
 func _draw() -> void:
-	var remaining := recoil_until-Conductor.song_time_ms
-	if remaining > 0 and remaining <= 190 and pose == 4:
-		var t := 1.-remaining/190.
-		var recoil := smoothstep(.13,.48,t)*(1.-smoothstep(.49,1.,t))*recoil_strength
-		draw_set_transform(Vector2(24,-5)*recoil,.12*recoil)
-	if leap_pose >= 0:
-		var src := ValleyArt.strip_region(LEAP,leap_pose)
-		var extent := Vector2(228,228)
-		var pivot: float = [0.865,0.81,0.886][leap_pose]
-		draw_texture_rect_region(LEAP,Rect2(-extent*Vector2(0.5,pivot),extent),src,Color(1,1,1,opacity))
-		return
-	ValleyArt.draw_opponent(self,Vector2.ZERO,true,pose,Color(1,1,1,opacity))
+	var frame := Transform2D(0.,Vector2.ONE*INK_SCALE,0.,-PIVOT*INK_SCALE)
+	var swap := smoothstep(.55,.77,bow_progress)
+	if swap<1.: puppet.draw(self,frame,Color(1.,1.,1.,opacity*(1.-swap)))
+	if swap>0.: salute.draw(self,frame,Color(1.,1.,1.,opacity*swap))

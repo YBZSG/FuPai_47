@@ -172,6 +172,7 @@ func _connect_signals() -> void:
 func _reset_notes(from_ms: float) -> void:
 	_strike_ms = -1000
 	if _valley:
+		_sage.impacts.clear()
 		creek.duel.hit_ms = -10000.
 		creek.duel.hit_beat = -10000.
 	camera.offset = Vector2.ZERO
@@ -214,6 +215,7 @@ func _spawn_notes() -> void:
 	var curve: Curve2D = path_2d.curve
 	var max_len: float = curve.get_baked_length()
 
+	var volley: NoteObject
 	for note: Dictionary in judge_engine.notes:
 		var nid: int = int(note["id"])
 		var t_ms: float = float(note["time_ms"])
@@ -241,6 +243,21 @@ func _spawn_notes() -> void:
 		notes_layer.add_child(node)
 		node.setup(note, world_pos, local_trail)
 		_note_nodes[nid] = node
+		if _valley and note["enemy_type"]=="leaf_fan":
+			node.fan_source = _sage
+			node.arrow_origins.resize(note["volley"].size())
+			node.arrow_origins.fill(Vector2.INF)
+		if _valley and note["enemy_type"]=="archer_volley":
+			volley = node
+			volley.prepare_archer(note["volley"])
+		elif _valley and note["enemy_type"]=="archer_body":
+			if volley:
+				# The same archer shoots the volley and stays on his branch for the counter.
+				node.prepare_archer(volley.note_data["volley"])
+				volley.archer = null
+				volley.arrow_origins = node.arrow_origins
+				volley = null
+			else: node.prepare_archer([])
 
 
 func _process(delta: float) -> void:
@@ -316,7 +333,7 @@ func _process(delta: float) -> void:
 	for key: Variant in _note_nodes.keys():
 		var n_obj: NoteObject = _note_nodes[key] as NoteObject
 		n_obj.is_fever_active = judge_engine.is_fever_active
-		if _valley and n_obj.note_data["enemy_type"] == "bamboo":
+		if _valley and n_obj.note_data["enemy_type"] in ["bamboo","straw"]:
 			n_obj.cue_top_limit = camera.get_screen_center_position().y-vp_size.y*.37-n_obj.position.y
 		if _valley and n_obj.note_data["enemy_type"] == "stone":
 			n_obj.stone_turn = creek.coverage
@@ -491,9 +508,6 @@ func _on_beat_changed(_beat_index: int, beat_in_measure: int) -> void:
 
 func _on_judgement_made(note_id: int, result: String, detail: String, note_type: String, dir: String) -> void:
 	hud.show_judgement(result, detail)
-	if _valley and Conductor.song_time_ms >= 64000 and result in ["perfect","good","frenzy"] and note_type != "parry":
-		_sage.recoil_until = Conductor.song_time_ms + 190.0
-		_sage.recoil_strength = 1.0
 	if _note_nodes.has(note_id):
 		var n_obj: NoteObject = _note_nodes[note_id] as NoteObject
 		n_obj.trigger_hit_feedback(result,dir)
@@ -527,7 +541,8 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 			if final_hit:
 				_strike_ms = Conductor.song_time_ms
 				_strike_axis = Vector2.from_angle(player._dir_to_angle(dir))*(7.+4.*accent)
-				if _sage.visible: _sage.recoil_strength = 1.55
+			if mark["enemy_type"]=="hermit":
+				_sage.take_hit(Conductor.song_time_ms,1.55 if final_hit else 1.)
 			if mark["enemy_type"] == "stone":
 				creek.splash(n_obj.route_point,accent)
 				creek.duel.register_hit(float(mark["time_ms"]),Conductor.song_time_ms)
