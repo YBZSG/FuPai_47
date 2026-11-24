@@ -7,6 +7,10 @@ var landings := PackedVector2Array()
 var stones := PackedVector3Array()
 var first_ms := 0.0
 var last_ms := 0.0
+var bank_end_ms := 0.
+var bank_wash := 0.
+var bank_foreground := 1.
+var costume := ShaderMaterial.new()
 var turn := 0.0
 var coverage := 0.0
 var eye := Vector2.ZERO
@@ -40,6 +44,11 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 			landings.append(route.footprints[i])
 			if i+1 == route.spans.size() or route.spans[i+1]["kind"] != "stone":
 				landings.append(route.footprints[i+1])
+	bank_end_ms = last_ms
+	for span: Dictionary in route.spans:
+		if float(span["a"])<last_ms: continue
+		if span["kind"]!="pine": break
+		bank_end_ms = float(span["b"])
 	view.own_world_3d = true
 	view.msaa_3d = Viewport.MSAA_2X
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -79,6 +88,7 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		ledge.material_override = wash
 	var ridge := cliff.duplicate() as ShaderMaterial
 	ridge.set_shader_parameter("distant_ridge",true)
+	ridge.set_shader_parameter("grove_floor",preload("res://assets/art/creek_root_wash.png"))
 	(world.find_child("InkMountain",true,false) as MeshInstance3D).material_override = ridge
 	falls.shader = preload("res://scenes/gameplay/CreekFall.gdshader")
 	(world.find_child("SpringCascade",true,false) as MeshInstance3D).material_override = falls
@@ -104,7 +114,6 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	liquid.cull_mode = BaseMaterial3D.CULL_DISABLED
 	trace.material_override = liquid
 	world.add_child(trace)
-	var costume := ShaderMaterial.new()
 	costume.shader = preload("res://scenes/gameplay/CreekTravelerInk.gdshader")
 	costume.set_shader_parameter("wash",preload("res://assets/art/costume_brush_wash.png"))
 	for mesh: MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
@@ -158,14 +167,25 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	area = rect
 	eye = p
 	queue_redraw()
-	var live := coverage > .001
+	# The same rendered river sits behind the 2D tree route on the far bank.
+	# Only the actors give way to their painted counterparts at the last stone.
+	var ashore := ms>=last_ms-1400.
+	bank_wash = (1.-smootherstep(bank_end_ms-1500.,bank_end_ms+1800.,ms)) if ashore else 0.
+	bank_foreground = smootherstep(last_ms-300.,last_ms+1320.,ms) if ashore else 1.
+	var scenery := maxf(coverage,bank_wash)
+	var live := scenery > .001
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
 	reflected.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
 	paper.visible = live
+	paper.z_index = -2 if ashore else 0
 	if not live:
 		traveler_2d_alpha = 1.0
 		sweep.clear()
 		return
+	var actors_visible := coverage>.001
+	figure.visible = actors_visible
+	duel.visible = actors_visible and not duel.contacts.is_empty()
+	costume.set_shader_parameter("leaving",coverage if ashore else 1.)
 	var actual := get_viewport().get_texture().get_size()
 	var pixels := Vector2i((actual*minf(1.0,1440.0/actual.x)).round())
 	if view.size != pixels:
@@ -173,7 +193,7 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 		reflected.size = Vector2i(maxi(128,pixels.x/3),maxi(80,pixels.y/3))
 	paper.position = area.position
 	paper.scale = area.size/Vector2(pixels)
-	print_material.set_shader_parameter("reveal",coverage)
+	print_material.set_shader_parameter("reveal",scenery)
 	foot = to_world(p)
 	var bar := (ms-first_ms)/2000.0
 	var angle := deg_to_rad(49.+6.*smoothstep(.8,4.1,bar)-5.*smoothstep(4.4,6.8,bar))
@@ -223,6 +243,23 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 			var shot := Basis.looking_at(center-seat)
 			camera.basis = orbit.slerp(shot,exchange)
 			camera.fov = lerpf(camera.fov,lerpf(37.,32.,close),exchange)
+	if ashore:
+		var bank_mix := smootherstep(last_ms-430.,last_ms+450.,ms)
+		var across := maxf(0.,(p.x-landings[-1].x)*.01)
+		var advance := 22.*(1.-exp(-across/22.))
+		var seat := stones[-1]+Vector3(9.5,4.40+.054*advance,-4.85-advance)
+		var local_sight := camera.basis.inverse()*(foot-camera.position).normalized()
+		camera.position = camera.position.lerp(seat,bank_mix)
+		# Aim at the same point on the film with yaw and pitch only. A free
+		# rotation between sight rays banks the entire horizon during the landing.
+		var sight := (foot-camera.position).normalized()
+		var yz := Vector2(local_sight.y,local_sight.z).length()
+		var pitch := asin(clampf(sight.y/yz,-1.,1.))-atan2(local_sight.y,-local_sight.z)
+		var tilted := Basis(Vector3.RIGHT,pitch)*local_sight
+		var pan := atan2(-sight.x,-sight.z)-atan2(-tilted.x,-tilted.z)
+		var settle := smootherstep(last_ms+720.,last_ms+1950.,ms)
+		camera.basis = Basis(Vector3.UP,lerp_angle(pan,PI*.5,settle))*Basis(Vector3.RIGHT,lerpf(pitch,-atan(.10),settle))
+		camera.fov = lerpf(camera.fov,67.,settle)
 	mirror.fov = camera.fov
 	foot_screen = camera.unproject_position(foot)/Vector2(view.size)
 	traveler_2d_alpha = paper_visibility(foot_screen-Vector2(0,68./area.size.y))
@@ -233,6 +270,11 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	water.set_shader_parameter("clock",ms*.001)
 	ink.set_shader_parameter("foot",foot)
 	for paint in shale: paint.set_shader_parameter("foot",foot)
+	if not actors_visible:
+		traveler_2d_alpha = 1.
+		sweep.clear()
+		blade.clear_surfaces()
+		return
 	figure.position = foot
 	_pose(ms,actor,target,exchange,attack_age,form)
 	duel.pose(ms,foot,to_world(sage_position),smoothstep(last_ms-1100.,last_ms-500.,ms),camera)
@@ -293,7 +335,9 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 	var flight := sin(PI*smoothstep(.10,.91,u))
 	var drive := smoothstep(.07,.23,u)*(1.-smoothstep(.23,.56,u))
 	var compress := .095*sin(PI*clampf(u/.19,0.,1.))+.07*smoothstep(.70,.96,u)
-	var hip_y := lerpf(.72-.030*cos(2.*stride),.70-compress+.14*drive+.053*flight+.07*smoothstep(.94,1.,u),hop_weight)
+	var sprint := smoothstep(.15,.72,actor.run_drive)
+	var ground_hip := lerpf(.765+.045*pow(sin(stride),2.),.72-.030*cos(2.*stride),sprint)
+	var hip_y := lerpf(ground_hip,.70-compress+.14*drive+.053*flight+.07*smoothstep(.94,1.,u),hop_weight)
 	var weight_shift := lerpf(.024*sin(stride),side*.046*cos(PI*u),hop_weight)
 	joints["Pelvis"].position = Vector3(weight_shift,hip_y,0)
 
@@ -311,7 +355,7 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 	var cut_side := -1. if actor._slash_dir=="left" else 1.
 	var recoil := actor._hurt_flash
 	var twist := lerpf(.19*sin(stride),side*(.20*cos(PI*u)+.19*drive),hop_weight)
-	var lean := lerpf(-.14-.035*sin(stride*2.),-.19-.32*drive-.25*flight+.13*smoothstep(.66,.91,u),hop_weight)
+	var lean := lerpf(-maxf(.025,InkRun.torso_lean(stride/TAU,0.,actor.run_drive)),-.19-.32*drive-.25*flight+.13*smoothstep(.66,.91,u),hop_weight)
 	twist += ready*(.78 if form!=1 else -.52)-release*.70
 	lean += .19*ready-.20*release
 	joints["Torso"].rotation = Vector3(lean+.33*recoil,twist+cut_side*(.96*follow-.32*contact),weight_shift*1.45)
@@ -322,10 +366,13 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 		var airborne_z := .035+.22*smoothstep(.08,.87,u)+.23*flight if supporting else .255*(1.-smoothstep(.04,.69,u))-.51*flight+.035*smoothstep(.74,.98,u)
 		var lift := .145*smoothstep(.10,.81,u)+.35*sin(PI*smoothstep(.12,.86,u)) if supporting else .145*(1.-smoothstep(.03,.47,u))+.46*flight
 		var run_phase := fposmod(actor.stride_phase*.25+(.5 if signum>0. else 0.),1.)
-		var run_sole := InkRun.sole(run_phase)
+		var run_sole := actor.run_feet[0 if signum<0. else 1]
+		var roll := InkRun.shoe_pitch(run_phase,actor.run_drive)
+		var pivot := .20 if roll>=0. else -.057
+		var ankle_height := .055*cos(roll)+pivot*sin(roll)
 		var ankle := Vector3(signum*(.108+.099*flight*hop_weight),
-				.055+lerpf(-run_sole.y*.0105,lift,hop_weight),
-				lerpf(-run_sole.x*.01+.05,airborne_z,hop_weight))
+				lerpf(lerpf(ankle_height,.055,sprint)-run_sole.y*.0105,.055+lift,hop_weight),
+				lerpf(-run_sole.x*.01+lerpf(.20-pivot*(1.-cos(roll)),.05,sprint),airborne_z,hop_weight))
 		ankle = ankle.rotated(Vector3.UP,path_heading-heading)
 		var lock := 0.
 		if hop>=0 and hop<=stones.size()-1:
@@ -334,12 +381,14 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 			var contact_yaw := prior_yaw if supporting else next_yaw
 			var offset := Vector3(signum*.108,.055,.035).rotated(Vector3.UP,contact_yaw)
 			ankle = ankle.lerp(figure.to_local(mark+offset),lock)
-		place_boot(joints,suffix,ankle,(.35*lift-.22*drive)*hop_weight*(1.-lock))
+		place_boot(joints,suffix,ankle,lerpf(-roll*(1.-sprint),(.35*lift-.22*drive)*(1.-lock),hop_weight))
 
-		var sweep_arm := lerpf(-1.05*cos(TAU*(run_phase-.04)),signum*side*(.84*cos(PI*u)-.95*sin(TAU*u)),hop_weight)
+		var running_arm := InkRun.arm_angles(run_phase,actor.run_drive)
+		var sweep_arm := lerpf(running_arm.x,signum*side*(.84*cos(PI*u)-.95*sin(TAU*u)),hop_weight)
 		var arm := Vector3(.19+sweep_arm,0.,signum*(.22+.21*flight*hop_weight))
 		arm.x -= (.76 if signum<0. else .14)*flight*hop_weight
 		var elbow := Vector3(.78+.40*maxf(0.,sweep_arm)-.28*flight*hop_weight,signum*.13,0.)
+		elbow.x = lerpf(running_arm.y-running_arm.x,elbow.x,hop_weight)
 		var wrist := Vector3(-.22,.08*signum,0.)
 		if signum<0.:
 			arm += Vector3(-.35,.25,-.52)*(ready+release)

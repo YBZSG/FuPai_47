@@ -12,6 +12,9 @@ func _ready() -> void:
 	if ProjectSettings.get_setting("application/config/name") == "符拍 (Fupai)":
 		get_tree().quit(2)
 		return
+	if "--half-stride-review" in OS.get_cmdline_user_args():
+		GameManager.practice_phrase = 0
+		GameManager.practice_rate = .5
 	super()
 	music_review = "--accompaniment-review" in OS.get_cmdline_user_args()
 	if "--strike-review" in OS.get_cmdline_user_args():
@@ -20,6 +23,10 @@ func _ready() -> void:
 		excerpts = [Vector2(46100,65700)]
 	if "--run-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(300,3300),Vector2(45800,65700)]
+	if "--bank-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(61800,69500),Vector2(76500,82900)]
+	if "--stride-review" in OS.get_cmdline_user_args() or "--half-stride-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(300,3680)]
 	if music_review:
 		excerpts = [Vector2(79500,83500),Vector2(79500,83500),Vector2(95500,99500)]
 		_sfx_player.volume_db = -80

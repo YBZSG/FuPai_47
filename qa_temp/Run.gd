@@ -106,6 +106,34 @@ func run() -> void:
 		if phase<=InkRun.STANCE:
 			planted_error=maxf(planted_error,(sole+Vector2.RIGHT*phase*InkRun.CYCLE).distance_to(InkRun.sole(0.)))
 	check(planted_error<.001 and cycle_samples[32].y < -20 and InkRun.sole(.99999).distance_to(InkRun.sole(0.))<.01,"running support holds its ground and the lifted heel returns through a continuous loop")
+	var takeoff := InkRun.sole(.43)
+	var incoming := InkRun.sole(.93)
+	check(incoming.x-takeoff.x>115. and maxf(incoming.y,takeoff.y)<-5.,
+		"the two shoes separate in flight before the next contact")
+	var rear_arm := InkRun.arm_angles(.875,1.)
+	var front_arm := InkRun.arm_angles(.375,1.)
+	var arm_travel := 28.*(sin(front_arm.x)-sin(rear_arm.x))+24.*(sin(front_arm.y)-sin(rear_arm.y))
+	check(arm_travel>70.,"the hands swing past opposing sides of the torso, %.1f px apart"%arm_travel)
+	g.player.set_running_motion(15960.,498.75,1.,g.terrain)
+	var mark_x := g.terrain.sample_distance(15960.)+g.player.run_feet[0].x
+	g.player.set_running_motion(16120.,498.75,1.,g.terrain)
+	check(absf(g.terrain.sample_distance(16120.)+g.player.run_feet[0].x-mark_x)<.02,"musical step locks a planted shoe across a chart speed change")
+	g.player.set_running_motion(2000.,500.,1.,g.terrain)
+	var full_drive := g.player.run_drive
+	var full_phase := g.player.stride_phase
+	g.player.set_running_motion(2000.,625.,1.,g.terrain)
+	check(g.player.run_drive<full_drive and g.player.stride_phase<full_phase,"slower BPM changes both posture and the foot contact schedule at equal route speed")
+	g.player.set_running_motion(2000.,500.,.5,g.terrain)
+	check(InkRun.torso_lean(0.,0.,full_drive)-InkRun.torso_lean(0.,0.,g.player.run_drive)>.27,"half-speed practice lifts the chest while preserving musical phase")
+	var slow_clearance := 0.
+	var double_support := false
+	for tick in 60:
+		g.player.set_running_motion(2000.+tick*500./60.,500.,.5,g.terrain)
+		slow_clearance = maxf(slow_clearance,-minf(g.player.run_feet[0].y,g.player.run_feet[1].y))
+		double_support = double_support or (g.player.run_feet[0].y==0. and g.player.run_feet[1].y==0.)
+	check(slow_clearance<=10. and double_support,"upright slow gait rolls through double support; peak sole clearance %.1f px"%slow_clearance)
+	g.player.set_running_motion(96500.,500.,1.,g.terrain)
+	check(g.player.run_drive>full_drive,"a faster route at the same BPM drives a lower torso")
 	if visual:
 		var stage := SubViewport.new()
 		stage.size = Vector2i(225,190)
@@ -118,7 +146,7 @@ func run() -> void:
 		runner.position = Vector2(98,160)
 		var silhouettes := {}
 		for tick in 60:
-			runner.stride_phase = 4.*tick/60.
+			runner.set_running_motion(2000.+tick/60.*(500.*4./3.),500.,1.,g.terrain)
 			runner.queue_redraw()
 			await RenderingServer.frame_post_draw
 			var pixels := stage.get_texture().get_image()
@@ -228,6 +256,18 @@ func run() -> void:
 	Conductor.song_time_ms = 64800
 	g._process(1.0)
 	check(g.creek.turn==0 and g.player.position.length()<.01,"side view and route pivot restored on far bank")
+	check(g.creek.bank_wash==1. and g.creek.paper.visible and g.creek.paper.z_index<0
+		and not g.creek.figure.visible and g.creek.traveler_2d_alpha==1.,"painted actors return in front of the same 3D river and pavilion")
+	Conductor.song_time_ms = 69000.
+	g._process(1.)
+	check(g.creek.bank_foreground==1. and g.creek.bank_wash==1. and g.creek.turn==0.,"the 2D canopy keeps the river scenery through the next phrase")
+	for t: float in [64000.,64500.,65400.,67500.,76000.]:
+		Conductor.song_time_ms = t
+		g._process(1.)
+		check(g.creek.camera.position.y>1.3 and absf(g.creek.camera.basis.x.y)<.002,"bank lens clears the shore and keeps the horizon level at %.0f ms"%t)
+	Conductor.song_time_ms = 82500.
+	g._process(1.)
+	check(not g.creek.paper.visible and g.creek.view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"the river stops rendering beyond the bank")
 	g._reset_notes(53000)
 	var duel := g.creek.duel
 	check(duel.contacts==PackedFloat64Array([53000.,57000.,61000.]) and duel.fan.get_blend_shape_count()==1,"three authored stone encounters use a folding 3D fan")

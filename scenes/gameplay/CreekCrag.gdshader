@@ -5,6 +5,7 @@ uniform vec4 dry : source_color=vec4(.88,.87,.76,1);
 uniform vec4 pool : source_color=vec4(.12,.16,.15,1);
 uniform vec4 fog : source_color=vec4(.92,.90,.81,1);
 uniform bool distant_ridge=false;
+uniform sampler2D grove_floor : hint_default_black,repeat_disable,filter_linear;
 uniform vec3 center;
 uniform vec3 extent;
 varying vec3 p;
@@ -33,7 +34,12 @@ void fragment(){
 	ink*=.66+.32*smoothstep(-.25,.42,light);
 	float plane=smoothstep(.65,.96,n.y);
 	ink=mix(ink,.63+.26*mark,.48*plane);
-	if(distant_ridge){ink=mix(.45+.43*smoothstep(-.33,.65,light),ink,.34);}
+	if(distant_ridge){
+		ink=mix(.39+.46*smoothstep(-.33,.65,light),ink,.46);
+		vec2 forest_uv=(vec2(p.x,-p.z)+vec2(48.,32.))/vec2(96.,168.);
+		float roots=texture(grove_floor,forest_uv).r;
+		ink*=1.-roots*(.46+.22*(1.-mark));
+	}
 	vec3 stone=mix(pool.rgb,dry.rgb,ink);
 	stone=mix(stone,stone*vec3(.80,.88,.76),.42*plane);
 	float dist=length(CAMERA_POSITION_WORLD-p);

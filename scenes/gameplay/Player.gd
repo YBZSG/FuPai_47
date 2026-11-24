@@ -55,8 +55,28 @@ var _hurt_flash: float = 0.0
 var _defeat_progress: float = 0.0
 var _defeat_emitted: bool = false
 var stride_phase := 0.0
+var run_drive := .72
+var run_feet := PackedVector2Array([InkRun.sole(0.),InkRun.sole(.5)])
 var ground_angle := 0.0
 var _frenzy_step: int = 0
+
+
+func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerrain) -> void:
+	# Slow phrases step on eighth notes. The run uses three contacts in two beats.
+	# Both subdivisions are sampled from song time so pause and seek keep the feet.
+	var tempo := 60000.*rate/beat_ms
+	var cycle_ms := beat_ms if tempo<75. else beat_ms*4./3.
+	stride_phase = ms*4./cycle_ms
+	var dist := route.sample_distance(ms)
+	var start := maxf(0.,ms-100.)
+	var route_speed := (route.sample_distance(ms+100.)-route.sample_distance(start))*1000./(ms+100.-start)
+	run_drive = .75*smoothstep(140.,455.,route_speed*rate)+.25*smoothstep(55.,155.,tempo)
+	for i in 2:
+		var phase := fposmod(stride_phase*.25+.5*i,1.)
+		var outline := InkRun.sole(phase,run_drive)
+		# In stance the time of the planted sole stays constant as the body passes.
+		var mark_ms := ms+outline.x*cycle_ms/InkRun.CYCLE
+		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y)
 
 
 func reset() -> void:
@@ -218,7 +238,7 @@ func _draw() -> void:
 	var pose := current_pose()
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
 	if state == ActionState.RUN and not leaping and not saluting:
-		InkRun.paint(self,stride_phase*.25,ground_angle,tint)
+		InkRun.paint(self,stride_phase*.25,ground_angle,tint,run_drive,run_feet)
 	elif leaping and pose in [Pose.BRANCH_COIL,Pose.AIR_RISE,Pose.AIR_TUCK,Pose.AIR_REACH,Pose.LAND]:
 		var frame := mini(7,floori(jump_phase*8))
 		var sheet := TRANSITIONS

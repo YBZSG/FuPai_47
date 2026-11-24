@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled;
 // UVs wrap the painted garment from seam to seam, and run cuff to shoulder.
 // Unwrapped elements (face, steel, fan ribs) retain their hand-set ink values.
 uniform sampler2D wash : repeat_disable, filter_linear_mipmap_anisotropic;
+uniform float leaving = 1.0;
 varying vec3 normal_world;
 
 void vertex() {
@@ -11,6 +12,13 @@ void vertex() {
 }
 
 void fragment() {
+	if (leaving<1.) {
+		float front = mix(-.21,1.21,leaving);
+		float position_on_paper = (1.-SCREEN_UV.x)*.69+SCREEN_UV.y*.31;
+		float opacity = 1.-smoothstep(front-.21,front+.21,position_on_paper);
+		float stipple = fract(52.9829189*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
+		if (stipple>=opacity) { discard; }
+	}
 	float garment = step(.001,abs(UV.y));
 	vec2 paper = vec2(1.-abs(fract(UV.x*1.5)*2.-1.),clamp(UV.y,.025,.975));
 	float value = texture(wash,paper).r;

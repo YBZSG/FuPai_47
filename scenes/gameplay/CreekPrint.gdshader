@@ -2,6 +2,9 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform float reveal : hint_range(0.0, 1.0) = 1.0;
 
+varying vec4 brush_tint;
+void vertex() { brush_tint=COLOR; }
+
 float grey(vec3 col) { return dot(col,vec3(.26,.61,.13)); }
 void fragment() {
 	vec2 step_uv = TEXTURE_PIXEL_SIZE * 1.26;
@@ -14,5 +17,12 @@ void fragment() {
 	float paper_depth = (1.0-UV.x)*0.69 + UV.y*0.31;
 	float front = mix(-0.21,1.21,reveal);
 	float opacity = 1.0-smoothstep(front-.21,front+.21,paper_depth);
-	COLOR = vec4(c*(1.-bleed*.24),opacity);
+	vec4 paint = texture(TEXTURE,UV)*brush_tint;
+	vec3 body = paint.rgb*(1.-bleed*.22);
+	float clear_paper = smoothstep(.45,.93,grey(body));
+	// Keep the jade middle wash and warm unpainted whites in both the rendered
+	// river and the hand-painted leaves that pass in front of it on the bank.
+	body *= mix(vec3(.95,1.005,.98),vec3(1.,.991,.962),clear_paper);
+	body = mix(body,vec3(.96,.934,.855),.085*clear_paper);
+	COLOR = vec4(body,paint.a*opacity);
 }

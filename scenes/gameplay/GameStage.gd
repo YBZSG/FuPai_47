@@ -87,6 +87,9 @@ func _ready() -> void:
 		creek.z_index = 2
 		add_child(creek)
 		creek.configure(terrain,_chart_data["notes"])
+		var bank_ink := ShaderMaterial.new()
+		bank_ink.shader = preload("res://scenes/gameplay/CreekPrint.gdshader")
+		terrain.material = bank_ink
 		_accompaniment = ValleyPercussion.new()
 		_accompaniment.grid = _chart_data["performance_grid"]
 		add_child(_accompaniment)
@@ -257,7 +260,7 @@ func _process(delta: float) -> void:
 	var motion_ms := minf(now_ms,118200) if _valley else now_ms
 	var dist: float = _time_ms_to_distance(motion_ms)
 	path_follow.progress = dist
-	player.stride_phase = dist*4./InkRun.CYCLE
+	player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain)
 	player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
 
 	# 根据 speed_segments 的 camera_anchor_x 定位摄像机（主角位于屏幕偏左 25%~30%）
@@ -293,7 +296,8 @@ func _process(delta: float) -> void:
 			_sage.position = creek.project(_sage.position)
 			_sage.modulate.a = creek.paper_visibility((_sage.position-Vector2(0,70)-creek.area.position)/creek.area.size)
 		terrain.visible = creek.coverage < .999
-		_underbrush.modulate.a = 1.0-creek.coverage
+		terrain.modulate.a = creek.bank_foreground
+		_underbrush.modulate.a = (1.0-creek.coverage)*creek.bank_foreground
 
 	# 更新当前乐句名称
 	_update_active_phrase(now_ms)
