@@ -4,6 +4,8 @@
 [ext_resource type="PackedScene" path="res://assets/world/creek_traveler.glb" id="2"]
 [ext_resource type="Shader" path="res://scenes/gameplay/CreekSky.gdshader" id="3"]
 [ext_resource type="Shader" path="res://scenes/gameplay/CreekWater.gdshader" id="4"]
+[ext_resource type="PackedScene" path="res://assets/world/creek_fan_master.glb" id="5"]
+[ext_resource type="Script" path="res://scenes/gameplay/CreekDuel.gd" id="6"]
 
 [sub_resource type="ShaderMaterial" id="SkyPaint"]
 shader = ExtResource("3")
@@ -30,6 +32,11 @@ environment = SubResource("Mist")
 [node name="Landscape" parent="." instance=ExtResource("1")]
 
 [node name="Swordsman" parent="." instance=ExtResource("2")]
+
+[node name="Duel" type="Node3D" parent="."]
+script = ExtResource("6")
+
+[node name="Master" parent="Duel" instance=ExtResource("5")]
 
 [node name="Stream" type="MeshInstance3D" parent="."]
 position = Vector3(0,-0.09,-65)

@@ -18,6 +18,8 @@ func _ready() -> void:
 		excerpts = [Vector2(560,3200),Vector2(8080,9660),Vector2(33100,35080),Vector2(79650,81750),Vector2(95650,97750)]
 	if "--creek-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(46100,65700)]
+	if "--run-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(300,3300),Vector2(45800,65700)]
 	if music_review:
 		excerpts = [Vector2(79500,83500),Vector2(79500,83500),Vector2(95500,99500)]
 		_sfx_player.volume_db = -80

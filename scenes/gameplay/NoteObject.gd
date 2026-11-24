@@ -20,6 +20,7 @@ var _impact_dir := Vector2.RIGHT
 var valley := false
 var cue_clearance := 0.0
 var stone_turn := 0.0
+var opponent_clearance := 0.0
 var route_point := Vector2.ZERO
 var planted_at := Vector2.ZERO
 var plant_height := 125.0
@@ -45,7 +46,7 @@ func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array
 func cue_center() -> Vector2:
 	if valley and note_data["enemy_type"] in ["hermit","archer_body"]:
 		return Vector2(0,-212)
-	return Vector2(cue_clearance,-72.0-141.0*stone_turn)
+	return Vector2(cue_clearance,-72.0-141.0*stone_turn-opponent_clearance)
 
 func trigger_hit_feedback(result: String = "perfect", dir: String = "right") -> void:
 	_hit = 1.0

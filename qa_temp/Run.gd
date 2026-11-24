@@ -97,6 +97,34 @@ func run() -> void:
 	await frames()
 	var g: GameStage = get_tree().current_scene as GameStage
 	check(g != null and absf(g._stream.get_length()-120.0)<0.02, "story entry plays 120 s music")
+	var planted_error := 0.
+	var cycle_samples := PackedVector2Array()
+	for tick in 60:
+		var phase := tick/60.
+		var sole := InkRun.sole(phase)
+		cycle_samples.append(sole)
+		if phase<=InkRun.STANCE:
+			planted_error=maxf(planted_error,(sole+Vector2.RIGHT*phase*InkRun.CYCLE).distance_to(InkRun.sole(0.)))
+	check(planted_error<.001 and cycle_samples[39].y < -20 and InkRun.sole(.99999).distance_to(InkRun.sole(0.))<.01,"running support holds its ground and the lifted heel returns through a continuous loop")
+	if visual:
+		var stage := SubViewport.new()
+		stage.size = Vector2i(225,190)
+		stage.transparent_bg = true
+		stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(stage)
+		var runner := Player.new()
+		stage.add_child(runner)
+		runner.set_process(false)
+		runner.position = Vector2(98,160)
+		var silhouettes := {}
+		for tick in 60:
+			runner.stride_phase = 4.*tick/60.
+			runner.queue_redraw()
+			await RenderingServer.frame_post_draw
+			var pixels := stage.get_texture().get_image()
+			silhouettes[hash(pixels.get_data())] = true
+		check(silhouettes.size()==60,"rendered %d distinct runner frames with a fixed camera and empty background"%silhouettes.size())
+		stage.queue_free()
 	Conductor.set_process(false)
 	g.judge_engine.set_process(false)
 	var start_y := g.terrain.ground_at(0)
@@ -201,6 +229,13 @@ func run() -> void:
 	g._process(1.0)
 	check(g.creek.turn==0 and g.player.position.length()<.01,"side view and route pivot restored on far bank")
 	g._reset_notes(53000)
+	var duel := g.creek.duel
+	check(duel.contacts==PackedFloat64Array([53000.,57000.,61000.]) and duel.fan.get_blend_shape_count()==1,"three authored stone encounters use a folding 3D fan")
+	for beat in duel.contacts:
+		Conductor.song_time_ms = beat
+		g._process(1.)
+		var planted := duel.perches[duel.slots[duel.contacts.find(beat)]]
+		check(duel.body.position.distance_to(planted)<.002 and g.creek.foot.distance_to(planted)>1.3,"fan master stands on his own stone at %.0f ms"%beat)
 	Conductor.song_time_ms = 52840
 	g._process(1.0)
 	g.camera.force_update_scroll()
@@ -208,6 +243,12 @@ func run() -> void:
 	await shot("斜向踏溪")
 	swipe(g,8,53000+GameManager.get_perfect_window_ms()+18,"right")
 	g._process(1.0)
+	check(duel.hit_beat==53000. and duel.hit_ms==Conductor.song_time_ms,"the actual Good input starts the fan master's recoil")
+	var dao := g.creek.joints["Dao"]
+	var guard := dao.to_global(Vector3(0,0,-.13))
+	var edge := dao.to_global(Vector3(.036,.184,-1.015))
+	var blade_gap := Geometry3D.get_closest_point_to_segment(duel.impact,guard,edge).distance_to(duel.impact)
+	check(blade_gap<.30,"sword edge reaches the fan, separation %.3f m"%blade_gap)
 	g.camera.force_update_scroll()
 	await get_tree().create_timer(.165).timeout
 	check(g.hud._judge_label.text=="良","late creek swipe produces Good on screen")
@@ -219,6 +260,7 @@ func run() -> void:
 	g.hud._judge_label.modulate.a = 0.0
 	g.hud._judge_detail_label.modulate.a = 0.0
 	g._reset_notes(8350)
+	check(duel.hit_ms<0,"seeking clears the fan contact")
 	Conductor.song_time_ms = 8350
 	g._process(1.0)
 	g.camera.force_update_scroll()

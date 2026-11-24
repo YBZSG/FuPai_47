@@ -21,6 +21,7 @@ var reflected := SubViewport.new()
 var mirror := Camera3D.new()
 var camera: Camera3D
 var figure: Node3D
+var duel: CreekDuel
 var joints: Dictionary[String,Node3D] = {}
 var ink := ShaderMaterial.new()
 var falls := ShaderMaterial.new()
@@ -30,7 +31,7 @@ var heading := 0.0
 var blade := ImmediateMesh.new()
 var sweep: Array[Dictionary] = []
 
-func configure(route: RouteTerrain) -> void:
+func configure(route: RouteTerrain, notes: Array) -> void:
 	terrain = route
 	for i in route.spans.size():
 		if route.spans[i]["kind"] == "stone":
@@ -108,6 +109,8 @@ func configure(route: RouteTerrain) -> void:
 	costume.set_shader_parameter("wash",preload("res://assets/art/valley_rock_wash.png"))
 	for mesh: MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
 		mesh.material_override = costume
+	duel = world.get_node("Duel")
+	duel.configure(world,stones,first_ms,last_ms,notes,costume)
 	reflected.world_3d = view.find_world_3d()
 	reflected.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(reflected)
@@ -149,7 +152,7 @@ static func smootherstep(a: float,b: float,value: float) -> float:
 func bank_pan(ms: float) -> float:
 	return smoothstep(first_ms-2050,first_ms-1050,ms)*(1.-smoothstep(first_ms-700,first_ms+750,ms)) + smoothstep(last_ms-1100,last_ms-250,ms)*(1.-smoothstep(last_ms+250,last_ms+1000,ms))
 
-func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player) -> void:
+func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: Vector2) -> void:
 	coverage = smootherstep(first_ms-1450,first_ms+100,ms)*(1.-smootherstep(last_ms-580,last_ms+760,ms))
 	turn = smootherstep(first_ms-1350,first_ms+1860,ms)*(1.-smootherstep(last_ms-1980,last_ms+700,ms))
 	area = rect
@@ -207,6 +210,13 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player) -> void:
 	for paint in shale: paint.set_shader_parameter("foot",foot)
 	figure.position = foot
 	_pose(ms,actor)
+	duel.pose(ms,foot,to_world(sage_position),smoothstep(last_ms-1100.,last_ms-500.,ms),camera)
+	var after_contact := ms-duel.hit_ms
+	if after_contact>=0. and after_contact<145. and actor.state==Player.ActionState.SLASH:
+		var dao := joints["Dao"]
+		var toward := duel.impact-dao.global_position
+		var guided := Basis.looking_at(toward.normalized(),Vector3.UP)*Basis(Vector3.RIGHT,-.18)
+		dao.global_basis = dao.global_basis.orthonormalized().slerp(guided,1.-smoothstep(34.,145.,after_contact))
 	_blade_trail(ms,actor)
 
 func paper_visibility(uv: Vector2) -> float:
@@ -260,6 +270,7 @@ func _pose(ms: float, actor: Player) -> void:
 	joints["Pelvis"].position = Vector3(weight_shift,hip_y,0)
 
 	var attacking := actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY]
+	joints["Dao"].rotation = Vector3.ZERO
 	joints["Dao"].visible = attacking or actor.state==Player.ActionState.PARRY
 	joints["SheathedGrip"].visible = not joints["Dao"].visible
 	var age := 1.-actor._slash_alpha
@@ -268,7 +279,7 @@ func _pose(ms: float, actor: Player) -> void:
 	var cut_side := -1. if actor._slash_dir=="left" else 1.
 	var recoil := actor._hurt_flash
 	var twist := lerpf(.19*sin(stride),side*(.20*cos(PI*u)+.19*drive),hop_weight)
-	var lean := lerpf(-.29-.04*sin(stride*2.),-.32-.52*drive-.46*flight+.13*smoothstep(.66,.91,u),hop_weight)
+	var lean := lerpf(-.39-.065*sin(stride*2.),-.32-.52*drive-.46*flight+.13*smoothstep(.66,.91,u),hop_weight)
 	joints["Torso"].rotation = Vector3(lean+.33*recoil,twist+cut_side*(.96*follow-.32*contact),weight_shift*1.45)
 	joints["Head"].rotation = Vector3(-.86*lean-.045*drive,-.67*twist-.27*cut_side*follow,-weight_shift)
 	for signum: float in [-1.,1.]:
@@ -276,11 +287,11 @@ func _pose(ms: float, actor: Player) -> void:
 		var supporting := (signum<0)==left_supports
 		var airborne_z := .035+.22*smoothstep(.08,.87,u)+.23*flight if supporting else .255*(1.-smoothstep(.04,.69,u))-.51*flight+.035*smoothstep(.74,.98,u)
 		var lift := .145*smoothstep(.10,.81,u)+.35*sin(PI*smoothstep(.12,.86,u)) if supporting else .145*(1.-smoothstep(.03,.47,u))+.46*flight
-		var leg_cycle := sin(stride)*signum
-		var run_lift := maxf(0.,cos(stride)*signum)
+		var run_phase := fposmod(actor.stride_phase*.25+(.5 if signum>0. else 0.),1.)
+		var run_sole := InkRun.sole(run_phase)
 		var ankle := Vector3(signum*(.108+.099*flight*hop_weight),
-				.055+lerpf(.17*run_lift*run_lift,lift,hop_weight),
-				lerpf(.295*leg_cycle,airborne_z,hop_weight))
+				.055+lerpf(-run_sole.y*.0105,lift,hop_weight),
+				lerpf(-run_sole.x*.01+.05,airborne_z,hop_weight))
 		var lock := 0.
 		if hop>=0 and hop<=stones.size()-1:
 			lock = 1.-smoothstep(.045,.15,u) if supporting else smoothstep(.86,.955,u)
@@ -290,7 +301,7 @@ func _pose(ms: float, actor: Player) -> void:
 			ankle = ankle.lerp(figure.to_local(mark+offset),lock)
 		_place_boot(suffix,ankle,(.35*lift-.22*drive)*hop_weight*(1.-lock))
 
-		var sweep_arm := lerpf(signum*.94*sin(stride),signum*side*(.84*cos(PI*u)-.95*sin(TAU*u)),hop_weight)
+		var sweep_arm := lerpf(-1.05*cos(TAU*(run_phase-.04)),signum*side*(.84*cos(PI*u)-.95*sin(TAU*u)),hop_weight)
 		var arm := Vector3(.19+sweep_arm,0.,signum*(.22+.21*flight*hop_weight))
 		arm.x -= (.76 if signum<0. else .14)*flight*hop_weight
 		var elbow := Vector3(.78+.40*maxf(0.,sweep_arm)-.28*flight*hop_weight,signum*.13,0.)
@@ -331,16 +342,19 @@ func _place_boot(suffix: String,target: Vector3, toe_pitch: float) -> void:
 	joints["Ankle"+suffix].quaternion = (thigh.quaternion*shin.quaternion).inverse()*Quaternion(Vector3.RIGHT,toe_pitch)
 
 func _blade_trail(ms: float, actor: Player) -> void:
-	while not sweep.is_empty() and (ms < float(sweep[0]["t"]) or ms-float(sweep[0]["t"]) > 128):
+	var age_from_fan := ms-duel.hit_ms
+	var span := 72. if age_from_fan>=0. and age_from_fan<250. else 128.
+	while not sweep.is_empty() and (ms < float(sweep[0]["t"]) or ms-float(sweep[0]["t"]) > span):
 		sweep.pop_front()
 	if actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY] and (sweep.is_empty() or ms > float(sweep[-1]["t"])):
 		var sword := joints["Dao"]
-		sweep.append({"t":ms,"edge":sword.to_global(Vector3(.036,.184,-1.015)), "spine":sword.to_global(Vector3(.018,.042,-.46))})
+		var inner := .72 if span<100. else .46
+		sweep.append({"t":ms,"edge":sword.to_global(Vector3(.036,.184,-1.015)), "spine":sword.to_global(Vector3(.018,.09,-inner))})
 	blade.clear_surfaces()
 	if sweep.size()<2: return
 	blade.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for sample in sweep:
-		var age := clampf((ms-float(sample["t"]))/128,0,1)
+		var age := clampf((ms-float(sample["t"]))/span,0,1)
 		blade.surface_set_color(Color("#d7e9de",(1.-age)*.83))
 		blade.surface_add_vertex(sample["edge"])
 		blade.surface_set_color(Color("#658a85",(1.-age)*.20))

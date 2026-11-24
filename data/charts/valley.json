@@ -408,7 +408,8 @@
       "type": "note",
       "time_ms": 53000,
       "dir": "right",
-      "enemy_type": "stone"
+      "enemy_type": "stone",
+      "opponent": "fan_master"
     },
     {
       "id": 43,
@@ -436,7 +437,8 @@
       "type": "note",
       "time_ms": 57000,
       "dir": "right",
-      "enemy_type": "stone"
+      "enemy_type": "stone",
+      "opponent": "fan_master"
     },
     {
       "id": 47,
@@ -464,7 +466,8 @@
       "type": "note",
       "time_ms": 61000,
       "dir": "right",
-      "enemy_type": "stone"
+      "enemy_type": "stone",
+      "opponent": "fan_master"
     },
     {
       "id": 51,

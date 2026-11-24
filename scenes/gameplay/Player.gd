@@ -55,6 +55,7 @@ var _hurt_flash: float = 0.0
 var _defeat_progress: float = 0.0
 var _defeat_emitted: bool = false
 var stride_phase := 0.0
+var ground_angle := 0.0
 var _frenzy_step: int = 0
 
 
@@ -206,7 +207,6 @@ static func draw_pose(canvas: CanvasItem, pose: int, tint: Color) -> void:
 
 
 func _draw() -> void:
-	var bob := sin(stride_phase * PI) * 0.75 if state == ActionState.RUN and jump_phase < 0.0 else 0.0
 	var tint := Color.WHITE.lerp(Color("#b8533b"), _hurt_flash)
 	draw_set_transform(Vector2(0, 1), 0, Vector2(1, 0.19))
 	if jump_phase <= 0.08 or jump_phase >= 0.92:
@@ -217,7 +217,9 @@ func _draw() -> void:
 		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
 	var pose := current_pose()
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
-	if leaping and pose in [Pose.BRANCH_COIL,Pose.AIR_RISE,Pose.AIR_TUCK,Pose.AIR_REACH,Pose.LAND]:
+	if state == ActionState.RUN and not leaping and not saluting:
+		InkRun.paint(self,stride_phase*.25,ground_angle,tint)
+	elif leaping and pose in [Pose.BRANCH_COIL,Pose.AIR_RISE,Pose.AIR_TUCK,Pose.AIR_REACH,Pose.LAND]:
 		var frame := mini(7,floori(jump_phase*8))
 		var sheet := TRANSITIONS
 		var pivot: Vector2 = SIDE_PIVOTS[frame]
@@ -230,19 +232,10 @@ func _draw() -> void:
 		var size_factor := .39
 		draw_texture_rect_region(sheet,Rect2(-pivot*size_factor,cell*size_factor),source,tint)
 	else:
-		var origin := Vector2(0,bob)
+		var origin := Vector2.ZERO
 		var lean := -.06*_hurt_flash
 		var stretch := Vector2.ONE
-		if state == ActionState.RUN and not saluting:
-			var foot := fposmod(stride_phase,2.)*.5
-			var push := sin(foot*PI)
-			lean += .048+.038*push
-			stretch = Vector2(1.+.028*push,1.-.014*push)
-			if jump_phase < 0.0 and foot < .58:
-				var age := foot/.58
-				var heel := Vector2(-23.-age*44,-3.-9.*sin(age*PI))
-				Brush.line(self,heel-Vector2(17.+age*17,-3),heel,4.6,Color(Ink.SOFT,.38*(1.-age)),1.4)
-		elif state in [ActionState.SLASH,ActionState.FRENZY]:
+		if state in [ActionState.SLASH,ActionState.FRENZY]:
 			var age := 1.0-_slash_alpha
 			var drive := (.66+.34*smoothstep(0,.18,age))*(1.-smoothstep(.30,1.,age))
 			var axis := Vector2.from_angle(_dir_to_angle(_slash_dir))
@@ -267,7 +260,7 @@ func _draw() -> void:
 	# Hold 僵持火花
 	if state == ActionState.HOLD_PUSH:
 		var spark_col: Color = Color(0.98, 0.78, 0.25, 0.95)
-		var spark_pos: Vector2 = Vector2(58.0, -57.0 + bob)
+		var spark_pos := Vector2(58,-57)
 		draw_circle(spark_pos, 10.0 + sin(stride_phase * 4.0) * 3.0, spark_col)
 
 	# 失败水墨散落效果

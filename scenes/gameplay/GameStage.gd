@@ -86,7 +86,7 @@ func _ready() -> void:
 		creek = CreekCrossing.new()
 		creek.z_index = 2
 		add_child(creek)
-		creek.configure(terrain)
+		creek.configure(terrain,_chart_data["notes"])
 		_accompaniment = ValleyPercussion.new()
 		_accompaniment.grid = _chart_data["performance_grid"]
 		add_child(_accompaniment)
@@ -163,6 +163,7 @@ func _connect_signals() -> void:
 
 func _reset_notes(from_ms: float) -> void:
 	_strike_ms = -1000
+	if _valley: creek.duel.hit_ms = -10000.
 	camera.offset = Vector2.ZERO
 	var picked: Array[Dictionary] = []
 	for raw: Dictionary in _chart_data["notes"]:
@@ -254,7 +255,8 @@ func _process(delta: float) -> void:
 	var motion_ms := minf(now_ms,118200) if _valley else now_ms
 	var dist: float = _time_ms_to_distance(motion_ms)
 	path_follow.progress = dist
-	player.stride_phase = dist/37.0
+	player.stride_phase = dist*4./InkRun.CYCLE
+	player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
 
 	# 根据 speed_segments 的 camera_anchor_x 定位摄像机（主角位于屏幕偏左 25%~30%）
 	var anchor_x: float = _get_camera_anchor_x(now_ms)
@@ -282,7 +284,7 @@ func _process(delta: float) -> void:
 	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0)) + shake_offset
 
 	if _valley:
-		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player)
+		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player,_sage.position)
 		player.position = creek.project(path_follow.position)-path_follow.position
 		player.modulate.a = creek.traveler_2d_alpha
 		if _sage.visible:
@@ -306,6 +308,12 @@ func _process(delta: float) -> void:
 			n_obj.position = creek.project(n_obj.route_point)
 			n_obj.scale = Vector2.ONE*clampf(creek.depth_scale(n_obj.route_point.x),.76,1.2)
 			n_obj.cue_clearance = maxf(78.0,(player.global_position.x+142.0-n_obj.position.x)/n_obj.scale.x)*creek.coverage
+			n_obj.opponent_clearance = 0.
+			if creek.coverage>.001 and creek.duel.contacts.has(float(n_obj.note_data["time_ms"])):
+				var crown := creek.duel.joints["HighKnot"].global_position+Vector3.UP*.12
+				var pixel := creek.camera.unproject_position(crown)/Vector2(creek.view.size)
+				var head_y := creek.area.position.y+pixel.y*creek.area.size.y
+				n_obj.opponent_clearance = maxf(0.,n_obj.cue_center().y+(n_obj.position.y-head_y)/n_obj.scale.y+64.)*creek.coverage
 		if n_obj.visible and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
 			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
 			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:
@@ -478,6 +486,7 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 				if _sage.visible: _sage.recoil_strength = 1.55
 			if mark["enemy_type"] == "stone":
 				creek.splash(n_obj.route_point,accent)
+				creek.duel.register_hit(float(mark["time_ms"]),Conductor.song_time_ms)
 			elif note_type != "hold" or detail == "收刀斩":
 				_combat_ink.strike(grip,target,note_type,dir,n,final_hit,accent)
 		elif result != "miss":
