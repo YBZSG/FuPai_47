@@ -18,12 +18,13 @@ var _seal: Sprite2D
 var _seal_ink: ShaderMaterial
 var _impact_dir := Vector2.RIGHT
 var valley := false
+var cue_top_limit := -INF
 var cue_clearance := 0.0
 var stone_turn := 0.0
 var opponent_clearance := 0.0
 var route_point := Vector2.ZERO
 var planted_at := Vector2.ZERO
-var plant_height := 125.0
+
 
 func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array = PackedVector2Array()) -> void:
 	note_data = data
@@ -44,6 +45,9 @@ func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array
 	hide()
 
 func cue_center() -> Vector2:
+	if valley and note_data["enemy_type"] == "bamboo":
+		var y := maxf(-253. if note_data["dir"]=="down" else -306.,cue_top_limit)
+		return Vector2(125.+64.*smoothstep(-256.,-170.,y),y)
 	if valley and note_data["enemy_type"] in ["hermit","archer_body"]:
 		return Vector2(0,-212)
 	return Vector2(cue_clearance,-72.0-141.0*stone_turn-opponent_clearance)
@@ -119,7 +123,7 @@ func _draw() -> void:
 						draw_circle(dot,3.0+glow*4.0,OCHRE if note_data["roll_played"].has(k) or glow>.25 else Color("#a49372"),true,-1,true)
 						if until>0 and until<240:
 							draw_arc(dot,6+until*.035,0,TAU,16,Color(OCHRE,.75),2,true)
-	if _hit > 0 and not (valley and (enemy in ["stone","archer_body","hermit"] or kind in ["slash","frenzy","parry"])):
+	if _hit > 0 and not (valley and (enemy in ["bamboo","stone","archer_body","hermit"] or kind in ["slash","frenzy","parry"])):
 		var reach := 1.0 - _hit
 		var pigment := Color("#8d4031") if _grade == "miss" else Color("#242e28")
 		var at := center + _impact_dir*reach*16
@@ -213,13 +217,9 @@ func _enemy(kind: String) -> void:
 		contact = trail_local_points[index].lerp(trail_local_points[mini(index + 1, trail_local_points.size() - 1)], sample - index)
 	if valley and kind != "stone":
 		match kind:
-			"bamboo", "straw":
-				var prop := 2 if kind == "straw" else (1 if resolved and _grade != "miss" else 0)
-				var base := planted_at - position
-				if prop == 2:
-					base = contact + Vector2(50,0)
-				draw_set_transform(base,0.08 * _hit if prop == 2 else 0.0)
-				draw_texture_rect_region(ValleyArt.PROPS,Rect2(-plant_height*0.45,-plant_height*0.965,plant_height*0.9,plant_height),ValleyArt.strip_region(ValleyArt.PROPS,prop),Color(0.86,0.88,0.79,opacity))
+			"straw":
+				draw_set_transform(contact+Vector2(50,0),0.08*_hit)
+				draw_texture_rect_region(ValleyArt.PROPS,Rect2(-56.25,-120.625,112.5,125),ValleyArt.strip_region(ValleyArt.PROPS,2),Color(0.86,0.88,0.79,opacity))
 				draw_set_transform(Vector2.ZERO)
 			"archer_volley", "archer_body":
 				var lead := float(note_data["time_ms"]) - Conductor.song_time_ms

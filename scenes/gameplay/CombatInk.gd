@@ -32,6 +32,15 @@ func _draw() -> void:
 		var tip: Vector2 = mark["contact"]
 		var axis: Vector2 = mark["axis"]
 		var mode: String = mark["kind"]
+		if mode=="bamboo":
+			# A thin, short stroke crosses the actual cut. The crown carries the follow-through.
+			var hand: Vector2 = mark["origin"]
+			var end := tip+axis*24.
+			var bend := axis.orthogonal()*(-16. if axis.y<.5 else 16.)
+			_ribbon(hand,tip+bend,end,smoothstep(.12,1.,t)*.94,1.,8.*fade,Color(RED,.84*fade))
+			_ribbon(hand,tip+bend*.7,end,smoothstep(.12,1.,t)*.94,1.,2.*fade,Color(IVORY,fade))
+			if t<.5: draw_circle(tip,3.*(1.-2.*t),Color(IVORY,fade),true,-1,true)
+			continue
 		var heavy: bool = mark["final"]
 		var color := GOLD if mode=="frenzy" else (SILVER if mode in ["slash","parry"] else RED)
 		var accent := float(mark["accent"])

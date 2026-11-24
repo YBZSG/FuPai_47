@@ -7,6 +7,10 @@ var excerpt := 0
 var last_tap := -1000.0
 var excerpts: Array = EXCERPTS
 var music_review := false
+var keyboard_review := false
+var next_free := 0
+const FREE_BEATS := [900.,1600.,2300.,3000.]
+const FREE_KEYS := [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]
 
 func _ready() -> void:
 	if ProjectSettings.get_setting("application/config/name") == "符拍 (Fupai)":
@@ -16,6 +20,9 @@ func _ready() -> void:
 		GameManager.practice_phrase = 0
 		GameManager.practice_rate = .5
 	super()
+	keyboard_review = "--keyboard-review" in OS.get_cmdline_user_args() or "--action-keys-review" in OS.get_cmdline_user_args()
+	if "--keyboard-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(300,8200)]
 	music_review = "--accompaniment-review" in OS.get_cmdline_user_args()
 	if "--strike-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(560,3200),Vector2(8080,9660),Vector2(33100,35080),Vector2(79650,81750),Vector2(95650,97750)]
@@ -23,6 +30,8 @@ func _ready() -> void:
 		excerpts = [Vector2(46100,65700)]
 	if "--run-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(300,3300),Vector2(45800,65700)]
+	if "--action-keys-review" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(300,10500)]
 	if "--bank-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(61800,69500),Vector2(76500,82900)]
 	if "--stride-review" in OS.get_cmdline_user_args() or "--half-stride-review" in OS.get_cmdline_user_args():
@@ -63,10 +72,30 @@ func _finger(pressed: bool) -> void:
 	touch_input._unhandled_input(ev)
 	finger_down = pressed
 
+func _key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = pressed
+	get_viewport().push_input(event,true)
+
+
+func _strike(dir: String, ms: float) -> void:
+	if keyboard_review:
+		var code: Key = TouchInputManager.KEY_DIRECTIONS.find_key(dir)
+		_key(code,true)
+		_key(code,false)
+	else: judge_engine._on_swipe_detected(1,dir,false,ms)
+
+
 func _process(delta: float) -> void:
 	super(delta)
 	if not capturing or not Conductor.is_playing: return
 	var ms := Conductor.song_time_ms
+	if "--keyboard-review" in OS.get_cmdline_user_args() and next_free<FREE_KEYS.size() and ms>=FREE_BEATS[next_free]:
+		_key(FREE_KEYS[next_free],true)
+		_key(FREE_KEYS[next_free],false)
+		print("CUT_KEY ",next_free," frame=",Engine.get_frames_drawn()," song=",ms)
+		next_free+=1
 	if ms >= excerpts[excerpt].y:
 		excerpt += 1
 		if excerpt == excerpts.size():
@@ -80,14 +109,16 @@ func _process(delta: float) -> void:
 		if n["state"] in ["completed","missed"]: continue
 		var t := float(n["time_ms"])
 		if n["type"] == "parry" and ms >= t-250 and ms <= t+float(n["duration_ms"]):
-			_finger(true)
+			if keyboard_review:
+				if not touch_input.is_pointer_down(-KEY_SPACE): _key(KEY_SPACE,true)
+			else: _finger(true)
 			return
 		if t>ms: continue
 		if not music_review and t==50000 and ms < t+GameManager.get_perfect_window_ms()+18: continue
 		if n["type"] == "slash":
 			for hit: Dictionary in n["sub_hits"]:
 				if hit["state"] == "pending" and ms >= float(hit["time_ms"]):
-					judge_engine._on_swipe_detected(1,hit["dir"],false,ms)
+					_strike(hit["dir"],ms)
 					break
 			return
 		if n["type"] == "frenzy":
@@ -115,5 +146,6 @@ func _process(delta: float) -> void:
 			return
 		if n["type"]=="note":
 			_finger(false)
-			judge_engine._on_swipe_detected(1,n["dir"],false,ms)
+			_strike(n["dir"],ms)
+	if keyboard_review and touch_input.is_pointer_down(-KEY_SPACE): _key(KEY_SPACE,false)
 	_finger(false)

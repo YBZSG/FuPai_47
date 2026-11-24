@@ -108,16 +108,26 @@ func run() -> void:
 	check(planted_error<.001 and cycle_samples[32].y < -20 and InkRun.sole(.99999).distance_to(InkRun.sole(0.))<.01,"running support holds its ground and the lifted heel returns through a continuous loop")
 	var takeoff := InkRun.sole(.43)
 	var incoming := InkRun.sole(.93)
-	check(incoming.x-takeoff.x>115. and maxf(incoming.y,takeoff.y)<-5.,
+	check(incoming.x-takeoff.x>110. and maxf(incoming.y,takeoff.y)<-5.,
 		"the two shoes separate in flight before the next contact")
+	var deepest_swing := Vector2.ZERO
+	var front_lift := 0.
+	for toe: Vector2 in cycle_samples:
+		if toe.y<deepest_swing.y: deepest_swing = toe
+		if toe.x>=26.: front_lift = maxf(front_lift,-toe.y)
+	var rear := InkRun.sole(.34)
+	var leading := InkRun.sole(.84)
+	check(deepest_swing.x < -32. and front_lift<14. and rear.x< -65. and rear.y< -19.
+		and leading.x<20. and leading.y< -12.,
+		"the rear shoe extends behind while the lead shin folds, then opens for contact")
 	var rear_arm := InkRun.arm_angles(.875,1.)
 	var front_arm := InkRun.arm_angles(.375,1.)
 	var arm_travel := 28.*(sin(front_arm.x)-sin(rear_arm.x))+24.*(sin(front_arm.y)-sin(rear_arm.y))
 	check(arm_travel>70.,"the hands swing past opposing sides of the torso, %.1f px apart"%arm_travel)
 	g.player.set_running_motion(15960.,498.75,1.,g.terrain)
 	var mark_x := g.terrain.sample_distance(15960.)+g.player.run_feet[0].x
-	g.player.set_running_motion(16120.,498.75,1.,g.terrain)
-	check(absf(g.terrain.sample_distance(16120.)+g.player.run_feet[0].x-mark_x)<.02,"musical step locks a planted shoe across a chart speed change")
+	g.player.set_running_motion(16080.,498.75,1.,g.terrain)
+	check(absf(g.terrain.sample_distance(16080.)+g.player.run_feet[0].x-mark_x)<.02,"musical step locks a planted shoe across a chart speed change")
 	g.player.set_running_motion(2000.,500.,1.,g.terrain)
 	var full_drive := g.player.run_drive
 	var full_phase := g.player.stride_phase
@@ -174,6 +184,13 @@ func run() -> void:
 	check(grounded and species.size()==4, "all tree roots share a soil vertex; four silhouettes and exact crown contacts")
 	var standing_height := 340.0*182.0/(Ink.TRAVELER.get_height()/2.0)*g.player.scale.y
 	check(shortest_tree/standing_height > 4.7,"smallest load-bearing crown to root is %.2f standing heroes" % (shortest_tree/standing_height))
+	Conductor.song_time_ms = 9780.
+	g._process(1.)
+	g.camera.force_update_scroll()
+	g._process(0.)
+	var canopy_cue: NoteObject = g._note_nodes[6]
+	var badge_y := (canopy_cue.get_global_transform_with_canvas()*canopy_cue.cue_center()).y
+	check(badge_y>=g.get_viewport_rect().size.y*.12 and g.terrain.bamboo[6]["mature"],"treetop bamboo has mature branches and its arrow clears the top edge")
 	var airborne: Array[int] = []
 	for stamp in [7040, 7500, 8000, 8550, 8920]:
 		g.player.jump_phase = g.terrain.jump_phase_at(stamp)
@@ -345,6 +362,39 @@ func run() -> void:
 	g.camera.force_update_scroll()
 	await frames(3)
 	await shot("竹溪演奏")
+	# Input is delivered to the same viewport as the HUD and the game.
+	g._reset_notes(0)
+	Conductor.song_time_ms = 1000.
+	var button := g.hud.find_children("*","Button",true,false)[0] as Button
+	button.grab_focus()
+	for code: Key in [KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+		key(code,true)
+		check(g.player._slash_dir==TouchInputManager.KEY_DIRECTIONS[code] and g.judge_engine.score==0,"unscored keyboard cut "+g.player._slash_dir)
+		g.player._process(.03)
+		var timer := g.player._state_timer
+		key(code,true,true)
+		check(g.player._state_timer==timer and g.touch_input.has_valid_parry_hold(1000.)==-1,"repeat cannot restart strike or guard")
+		key(code,false)
+	key(KEY_SPACE,true)
+	check(g.touch_input.has_valid_parry_hold(1000.)==-KEY_SPACE and not Conductor.is_paused,"space guards while HUD has focus")
+	Conductor.song_time_ms=2501.
+	g.touch_input._process(0.)
+	check(g.touch_input.has_valid_parry_hold(2501.)==-1 and g.touch_input.is_any_parry_expired(),"early keyboard guard expires")
+	key(KEY_SPACE,false)
+	check(not g.player._guard_held,"key release lowers guard")
+	Conductor.song_time_ms=4000.
+	key(KEY_DOWN,true)
+	key(KEY_DOWN,false)
+	check(g.judge_engine.miss_count==1 and not is_finite(g.terrain.bamboo[1]["severed"]),"wrong direction leaves bamboo standing")
+	g._reset_notes(0)
+	Conductor.song_time_ms=13000.
+	key(KEY_DOWN,true)
+	g._on_pause_toggled(true)
+	key(KEY_DOWN,false)
+	g._on_pause_toggled(false)
+	check(g.judge_engine.miss_count==1 and not g.touch_input.is_pointer_down(-KEY_DOWN),"releasing a held note during pause settles it once on resume")
+	g._reset_notes(0)
+	Conductor.song_time_ms=4000.
 	# Tap and drag through the viewport's normal touch route.
 	Conductor.song_time_ms = 4000
 	var finger := InputEventScreenTouch.new()
@@ -359,7 +409,7 @@ func run() -> void:
 	get_viewport().push_input(drag,true)
 	finger.pressed = false
 	get_viewport().push_input(finger,true)
-	check(g.judge_engine.score >= 1000, "viewport touch hits first arrow")
+	check(g.judge_engine.score >= 1000 and g.terrain.bamboo[1]["severed"]==4000., "viewport touch cuts first planted bamboo")
 	await frames(8)
 	await shot("墨笔命中")
 	g.hud._on_pause_pressed()
@@ -402,28 +452,39 @@ func run() -> void:
 			kinds[kind] = true
 			var tid := 1
 			match kind:
-				"note": swipe(g,tid,t,str(raw["dir"]))
+				"note":
+					if chapter==0: key_strike(t,raw["dir"])
+					else: swipe(g,tid,t,str(raw["dir"]))
 				"hold":
-					swipe(g,tid,t,str(raw["dir"]),true)
+					if chapter==0: key_strike(t,raw["dir"],true)
+					else: swipe(g,tid,t,str(raw["dir"]),true)
 					Conductor.song_time_ms = t + float(n["duration_ms"])-5
 					j._process(0)
 					var tail := InputEventScreenDrag.new()
 					tail.index = tid
 					tail.position = Vector2(800,700)+direction(str(raw["dir"]))*90+direction(str(raw["end_note_dir"]))*90
-					g.touch_input._unhandled_input(tail)
-					touch(g,tid,false)
+					if chapter==0:
+						if raw["dir"]==raw["end_note_dir"]: key(TouchInputManager.KEY_DIRECTIONS.find_key(raw["dir"]),false)
+						key_strike(Conductor.song_time_ms,raw["end_note_dir"])
+						key(TouchInputManager.KEY_DIRECTIONS.find_key(raw["dir"]),false)
+					else:
+						g.touch_input._unhandled_input(tail)
+						touch(g,tid,false)
 				"parry":
-					touch(g,tid,true)
+					if chapter==0: key(KEY_SPACE,true)
+					else: touch(g,tid,true)
 					for step: Dictionary in n["volley"]:
 						Conductor.song_time_ms = step["time_ms"]
 						j._process(0)
-					touch(g,tid,false)
+					if chapter==0: key(KEY_SPACE,false)
+					else: touch(g,tid,false)
 				"slash":
 					for h: Dictionary in n["sub_hits"]:
 						if chapter==0 and t==80000:
 							Conductor.song_time_ms = h["time_ms"]
 							g._process(1.0)
-						swipe(g,tid,h["time_ms"],h["dir"])
+						if chapter==0: key_strike(h["time_ms"],h["dir"])
+						else: swipe(g,tid,h["time_ms"],h["dir"])
 					if chapter==0 and t==80000:
 						check(g._combat_ink.strokes[-1]["final"],"silver last sub-hit triggers the finishing stroke")
 						Conductor.song_time_ms += 72
@@ -436,8 +497,10 @@ func run() -> void:
 						Conductor.song_time_ms = t+(k*65 if offsets.is_empty() else float(offsets[k]))
 						if chapter==0 and t==96000: g._process(1.0)
 						j._process(0)
-						touch(g,tid,true)
-						touch(g,tid,false)
+						if chapter==0: key_strike(Conductor.song_time_ms,"right")
+						else:
+							touch(g,tid,true)
+							touch(g,tid,false)
 					if chapter==0 and t==96000:
 						check(g._combat_ink.strokes[-1]["final"],"gold cap tap triggers one finishing burst")
 						check(n["roll_played"].size()==n["roll_offsets_ms"].size(),"each performed roll accent lands in its authored musical slot")
@@ -543,6 +606,21 @@ func run() -> void:
 	check(g.terrain.ground_at(8000) - g.terrain.ground_at(6500) > 150 and g.terrain.ground_at(4500) < g.terrain.ground_at(3000), "hand sketch rises to the archer and descends for the hold")
 	print("DONE failures=", faults)
 	get_tree().quit(1 if faults else 0)
+
+func key(code: Key, pressed: bool, repeat: bool = false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = pressed
+	event.echo = repeat
+	get_viewport().push_input(event,true)
+
+
+func key_strike(ms: float, dir: String, hold: bool = false) -> void:
+	Conductor.song_time_ms = ms
+	var code: Key = TouchInputManager.KEY_DIRECTIONS.find_key(dir)
+	key(code,true)
+	if not hold: key(code,false)
+
 
 func direction(dir: String) -> Vector2:
 	return {"up":Vector2.UP,"down":Vector2.DOWN,"left":Vector2.LEFT,"right":Vector2.RIGHT}[dir]

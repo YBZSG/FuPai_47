@@ -1,6 +1,10 @@
 class_name RouteTerrain
 extends Node2D
 
+const BAMBOO := preload("res://assets/art/valley_bamboo.png")
+const MATURE_BAMBOO := preload("res://assets/art/valley_bamboo_mature.png")
+var bamboo: Dictionary[int,Dictionary] = {}
+
 const TREES := preload("res://assets/art/valley_grove.png")
 const EARTH := preload("res://assets/art/mountain_earth.png")
 const ROCK_WASH := preload("res://assets/art/valley_rock_wash.png")
@@ -105,7 +109,8 @@ func ground_at(ms: float) -> float:
 func canopy_camera_offset(ms: float) -> float:
 	for section in canopy_sections:
 		if ms >= section.x-1400 and ms <= section.y+1400:
-			return 285.0*smoothstep(section.x-1400,section.x+1400,ms)*(1.0-smoothstep(section.y-1400,section.y+1400,ms))
+			var framing := 100. if section.x<32000. else 285.
+			return framing*smoothstep(section.x-1400,section.x+1400,ms)*(1.0-smoothstep(section.y-1400,section.y+1400,ms))
 	return 0.0
 
 func flight_at(ms: float) -> float:
@@ -235,6 +240,57 @@ func _add_cliff_shelves(a: Vector2, b: Vector2, index: int) -> void:
 	if not downhill: ledges.reverse()
 	soil.append_array(ledges)
 
+func plant_bamboo(id: int, foot: Vector2, dir: String) -> void:
+	var reach: Vector2 = {"left":Vector2(-78,-105),"right":Vector2(105,-109),
+		"up":Vector2(83,-132),"down":Vector2(89,-48)}[dir]
+	var cut := foot+reach
+	var crown := 112.+18.*sin(id*2.3)
+	var depth := soil_height(cut.x)+9.-cut.y
+	var mature := depth>260.
+	var width := clampf((depth+crown)*.46,175.,405.) if mature else 126.+20.*cos(id*1.9)
+	var root_row := 762. if mature else 752.
+	var ring_row := clampf(root_row*crown/(depth+crown),70.,236.) if mature else 450.
+	var ring_x := lerpf(258.,199.,smoothstep(64.,245.,ring_row)) if mature else 219.
+	var mirror := -1. if id%3==0 else 1.
+	var root_x := cut.x+((214. if mature else 219.)-ring_x)*width/512.*mirror
+	bamboo[id] = {"root":Vector2(root_x,soil_height(root_x)+9.), "cut":cut, "crown":crown,
+		"width":width, "ring":Vector2(ring_x,ring_row), "root_row":root_row, "mirror":mirror,
+		"mature":mature, "severed":-INF, "side":-1. if dir=="left" else 1.}
+
+
+func _draw_bamboo(plant: Dictionary, id: int) -> void:
+	var root: Vector2 = plant["root"]
+	var cut: Vector2 = plant["cut"]
+	var crown := float(plant["crown"])
+	var width := float(plant["width"])
+	var ring: Vector2 = plant["ring"]
+	var x := -width*ring.x/512.
+	var mature := bool(plant["mature"])
+	var texture := MATURE_BAMBOO if mature else BAMBOO
+	var tint := Color("#a9b9a8")
+	var mirror := Vector2(float(plant["mirror"]),1.)
+	# Slice one painting at blade height. Keep the lower culms planted after the hit.
+	draw_set_transform(cut,0.,mirror)
+	draw_texture_rect_region(texture,Rect2(x,0.,width,root.y-cut.y),Rect2(0,ring.y,512,float(plant["root_row"])-ring.y),tint)
+	var age := (clock_ms-float(plant["severed"]))/1000.
+	var severed := is_finite(age)
+	if severed and not mature:
+		for node_x: float in [148.,224.,295.]:
+			var lip := Vector2(x+width*node_x/512.,0.)
+			draw_line(lip-Vector2(1.5,-.6),lip+Vector2(1.5,-.6),Color("#c6bd92"),1.3,true)
+	draw_set_transform(Vector2.ZERO)
+	if severed and age>=.42: return
+	var angle := .018*sin(clock_ms*.002+id)
+	if severed:
+		angle += float(plant["side"])*age*(1.2+3.2*age)
+		cut += Vector2(float(plant["side"])*age*82.,age*(510.*age-106.))
+		tint.a = 1.-smoothstep(.18,.42,age)
+	draw_set_transform(cut,angle,mirror)
+	draw_texture_rect_region(texture,Rect2(x,-crown,width,crown),Rect2(0,0,512,ring.y),tint)
+	draw_set_transform(Vector2.ZERO)
+
+
+
 func _draw() -> void:
 	if samples.is_empty(): return
 	var cam := get_viewport().get_camera_2d()
@@ -263,6 +319,10 @@ func _draw() -> void:
 		var at := root_pos + Vector2(0,12) - Vector2(ROOTS[kind])*factor
 		var tint := Color.WHITE if tree["landing"] != Vector2.INF else Color(1,1,1,0.65)
 		draw_texture_rect_region(TREES,Rect2(at,FRAMES[kind].size*factor),FRAMES[kind],tint)
+	for id: int in bamboo:
+		var plant := bamboo[id]
+		var x := Vector2(plant["root"]).x
+		if x>=left and x<=right: _draw_bamboo(plant,id)
 	for i in range(soil.size()-1):
 		var a := soil[i]
 		var b := soil[i+1]

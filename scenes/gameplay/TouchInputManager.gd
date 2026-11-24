@@ -10,6 +10,9 @@ signal touch_released(touch_id: int, time_ms: float)
 signal frenzy_tap(touch_id: int, time_ms: float)
 signal stroke_visual(start_pos: Vector2, end_pos: Vector2, dir: String)
 
+const KEY_DIRECTIONS := {KEY_UP:"up", KEY_DOWN:"down", KEY_LEFT:"left", KEY_RIGHT:"right"}
+signal guard_changed(held: bool)
+
 const PARRY_PREHOLD_MAX_MS: float = 1500.0
 const FRENZY_DEBOUNCE_MS: float = 30.0
 const SWIPE_SHORT_EDGE_RATIO: float = 0.04
@@ -20,23 +23,28 @@ var input_enabled: bool = true
 var _pointers: Dictionary = {}
 ## key: touch_id (int) -> float (last frenzy tap time in ms)
 var _last_tap_ms: Dictionary = {}
+var _paused_releases: Array[int] = []
 
 
 func reset() -> void:
 	_pointers.clear()
 	_last_tap_ms.clear()
+	_paused_releases.clear()
+	guard_changed.emit(false)
 
 
 func _process(_delta: float) -> void:
 	if not input_enabled or not Conductor.is_playing or Conductor.is_paused:
 		return
+	flush_releases()
 	var now_ms: float = Conductor.song_time_ms
 	for key: Variant in _pointers.keys():
 		var ptr: Dictionary = _pointers[key] as Dictionary
-		if not bool(ptr["parry_engaged"]) and not bool(ptr["parry_expired"]):
+		if bool(ptr["can_parry"]) and not bool(ptr["parry_engaged"]) and not bool(ptr["parry_expired"]):
 			var held_ms: float = now_ms - float(ptr["press_time_ms"])
 			if held_ms > PARRY_PREHOLD_MAX_MS:
 				ptr["parry_expired"] = true
+				if int(key) == -KEY_SPACE: guard_changed.emit(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -51,33 +59,63 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_drag(drag_ev)
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and Conductor.is_paused and not event.pressed and _pointers.has(event.index):
+		_release(event.index)
+	if not event is InputEventKey: return
+	var key := event as InputEventKey
+	var code := key.keycode
+	if code != KEY_SPACE and not KEY_DIRECTIONS.has(code): return
+	var id := -int(code)
+	if not input_enabled or not Conductor.is_playing or Conductor.is_paused:
+		if not key.pressed and _pointers.has(id): _release(id)
+		return
+	get_viewport().set_input_as_handled()
+	if key.echo: return
+	if key.pressed and not _pointers.has(id):
+		_press(id, Vector2.ZERO, code == KEY_SPACE, code != KEY_SPACE)
+		if code == KEY_SPACE: guard_changed.emit(true)
+		else: swipe_detected.emit(id,KEY_DIRECTIONS[code],false,Conductor.song_time_ms)
+	elif not key.pressed and _pointers.has(id):
+		_release(id)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		for id: int in _pointers.keys(): _release(id)
+
+
+func flush_releases() -> void:
+	for id in _paused_releases:
+		touch_released.emit(id,Conductor.song_time_ms)
+	_paused_releases.clear()
+
+
 func _handle_touch(ev: InputEventScreenTouch) -> void:
-	var tid: int = ev.index
-	var now_ms: float = Conductor.song_time_ms
-
 	if ev.pressed:
-		_pointers[tid] = {
-			"start_pos": ev.position,
-			"last_anchor_pos": ev.position,
-			"current_pos": ev.position,
-			"press_time_ms": now_ms,
-			"swipe_locked": false,
-			"parry_engaged": false,
-			"parry_expired": false,
-			"hold_owner_id": -1,
-			"hold_continue_ready": false,
-		}
-		touch_pressed.emit(tid, ev.position, now_ms)
+		_press(ev.index,ev.position,true,true)
+	elif _pointers.has(ev.index):
+		_release(ev.index)
 
-		# 狂斩连点（单指 30ms 防抖冷却，支持双指交替）
-		var prev_tap: float = float(_last_tap_ms.get(tid, -9999.0))
-		if now_ms - prev_tap >= FRENZY_DEBOUNCE_MS:
-			_last_tap_ms[tid] = now_ms
-			frenzy_tap.emit(tid, now_ms)
-	else:
-		if _pointers.has(tid):
-			_pointers.erase(tid)
-		touch_released.emit(tid, now_ms)
+
+func _press(id: int,pos: Vector2,can_parry: bool,can_tap: bool) -> void:
+	var now := Conductor.song_time_ms
+	_pointers[id] = {
+		"start_pos":pos, "last_anchor_pos":pos, "current_pos":pos, "press_time_ms":now,
+		"swipe_locked":false, "can_parry":can_parry, "parry_engaged":false,
+		"parry_expired":false, "hold_owner_id":-1, "hold_continue_ready":false,
+	}
+	touch_pressed.emit(id,pos,now)
+	if can_tap and now-float(_last_tap_ms.get(id,-9999.)) >= FRENZY_DEBOUNCE_MS:
+		_last_tap_ms[id] = now
+		frenzy_tap.emit(id,now)
+
+
+func _release(id: int) -> void:
+	_pointers.erase(id)
+	if id == -KEY_SPACE: guard_changed.emit(false)
+	if Conductor.is_paused: _paused_releases.append(id)
+	else: touch_released.emit(id,Conductor.song_time_ms)
 
 
 func _handle_drag(ev: InputEventScreenDrag) -> void:
@@ -129,7 +167,7 @@ func has_valid_parry_hold(now_ms: float) -> int:
 	for key: Variant in _pointers.keys():
 		var tid: int = int(key)
 		var ptr: Dictionary = _pointers[tid] as Dictionary
-		if int(ptr["hold_owner_id"]) != -1:
+		if not bool(ptr["can_parry"]) or int(ptr["hold_owner_id"]) != -1:
 			continue
 		if bool(ptr["parry_engaged"]):
 			return tid

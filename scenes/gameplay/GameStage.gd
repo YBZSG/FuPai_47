@@ -150,6 +150,11 @@ func _connect_signals() -> void:
 	judge_engine.hold_state_changed.connect(_on_hold_state_changed)
 	judge_engine.parry_deflected.connect(_on_parry_deflected)
 
+	touch_input.guard_changed.connect(player.set_guard)
+	touch_input.swipe_detected.connect(func(_id: int,dir: String,_tail: bool,_ms: float) -> void:
+		if player.state in [Player.ActionState.RUN,Player.ActionState.SLASH,Player.ActionState.RECOVER]:
+			player.play_slash(dir,true)
+	)
 	touch_input.stroke_visual.connect(_on_stroke_visual)
 
 	player.defeat_anim_finished.connect(_on_player_defeat_anim_finished)
@@ -204,6 +209,7 @@ func _spawn_notes() -> void:
 	for child: Node in notes_layer.get_children():
 		child.queue_free()
 	_note_nodes.clear()
+	terrain.bamboo.clear()
 
 	var curve: Curve2D = path_2d.curve
 	var max_len: float = curve.get_baked_length()
@@ -231,8 +237,7 @@ func _spawn_notes() -> void:
 			if kind in ["archer_volley","archer_body"]:
 				node.planted_at = terrain.archer_perch(t_ms + (1400. if kind == "archer_volley" else 0.))
 			elif kind == "bamboo":
-				node.planted_at = Vector2(world_pos.x,terrain.soil_height(world_pos.x))
-				node.plant_height = maxf(125.0,node.planted_at.y - world_pos.y + 96.0)
+				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
 		notes_layer.add_child(node)
 		node.setup(note, world_pos, local_trail)
 		_note_nodes[nid] = node
@@ -306,9 +311,13 @@ func _process(delta: float) -> void:
 	var cue_at := Vector2.ZERO
 	var cue_radius := 0.0
 	var cue_time := INF
+	var next_cut := INF
+	var next_dir := ""
 	for key: Variant in _note_nodes.keys():
 		var n_obj: NoteObject = _note_nodes[key] as NoteObject
 		n_obj.is_fever_active = judge_engine.is_fever_active
+		if _valley and n_obj.note_data["enemy_type"] == "bamboo":
+			n_obj.cue_top_limit = camera.get_screen_center_position().y-vp_size.y*.37-n_obj.position.y
 		if _valley and n_obj.note_data["enemy_type"] == "stone":
 			n_obj.stone_turn = creek.coverage
 			n_obj.position = creek.project(n_obj.route_point)
@@ -330,11 +339,24 @@ func _process(delta: float) -> void:
 		if _valley and n_obj.note_data["enemy_type"] == "leaf_fan":
 			n_obj.cue_clearance = maxf(0.0,player.global_position.x+146.-n_obj.position.x)*smoothstep(0.,.30,creek.coverage)
 		var eta := float(n_obj.note_data["time_ms"])-now_ms
+		if n_obj.note_data["state"] not in ["completed","missed"]:
+			var lead := eta
+			var direction := str(n_obj.note_data["dir"])
+			if n_obj.note_data["type"] == "slash":
+				for sub: Dictionary in n_obj.note_data["sub_hits"]:
+					if sub["state"] == "pending":
+						lead = float(sub["time_ms"])-now_ms
+						direction = sub["dir"]
+						break
+			if n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
+				next_cut = lead
+				next_dir = direction
 		if n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
 			var badge := n_obj.cue_center()
 			cue_at = n_obj.get_global_transform_with_canvas()*badge
 			cue_radius = n_obj.scale.x*57
 			cue_time = eta
+	player.prepare_cut(next_dir,next_cut)
 	hud.protect_cue(cue_at,cue_radius)
 
 	queue_redraw()
@@ -434,7 +456,15 @@ func _update_active_phrase(now_ms: float) -> void:
 					_previous_backdrop = _backdrop
 					_wash_started = float(p["start_ms"])
 					_backdrop = next
-				hud.set_lesson_hint(str(p["hint"]),(now_ms-float(p["start_ms"]))/1000.0)
+				var hint := str(p["hint"])
+				if OS.has_feature("pc"):
+					match i:
+						0: hint = "方向键出刀　按住空格格挡"
+						1: hint = "顺箭按方向键，接住半拍短音"
+						2: hint = "按住方向键推敌，线尾按箭头收刀"
+						4: hint = "按住空格接竹叶，收扇后出刀"
+						6: hint = "跟金点连按方向键"
+				hud.set_lesson_hint(hint,(now_ms-float(p["start_ms"]))/1000.0)
 			if GameManager.endless:
 				_backdrop = Ink.landscape(int(p["plate"]))
 			elif GameManager.practice_phrase == -1:
@@ -475,7 +505,12 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 			var target := grip+Vector2(92,-7)
 			var n := 1
 			var final_hit := false
-			if mark["enemy_type"] == "hermit" and _sage.visible:
+			if mark["enemy_type"] == "bamboo":
+				target = terrain.bamboo[note_id]["cut"]
+				grip = player.global_position+Vector2({"right":Vector2(66,-103),"left":Vector2(-45,-105),
+					"up":Vector2(55,-107),"down":Vector2(65,-76)}[dir])
+				terrain.bamboo[note_id]["severed"] = Conductor.song_time_ms
+			elif mark["enemy_type"] == "hermit" and _sage.visible:
 				target = _sage.position+Vector2(0,-72)
 			elif mark["enemy_type"] == "archer_body":
 				target = n_obj.planted_at+Vector2(0,-68)
@@ -497,7 +532,7 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 				creek.splash(n_obj.route_point,accent)
 				creek.duel.register_hit(float(mark["time_ms"]),Conductor.song_time_ms)
 			elif note_type != "hold" or detail == "收刀斩":
-				_combat_ink.strike(grip,target,note_type,dir,n,final_hit,accent)
+				_combat_ink.strike(grip,target,"bamboo" if mark["enemy_type"]=="bamboo" else note_type,dir,n,final_hit,accent)
 		elif result != "miss":
 			_bursts.position = path_follow.position + Vector2(24,-65)
 			_bursts.restart()
@@ -622,6 +657,7 @@ func _on_song_finished() -> void:
 func _on_pause_toggled(is_paused: bool) -> void:
 	Conductor.set_paused(is_paused)
 	touch_input.input_enabled = not is_paused
+	if not is_paused: touch_input.flush_releases()
 
 
 func _on_fever_orb_clicked() -> void:

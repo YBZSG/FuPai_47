@@ -24,8 +24,10 @@ enum Pose {
 	AIR_GUARD, AIR_PUSH, AIR_RECOIL, LAND,
 }
 
-const TRANSITIONS := preload("res://assets/art/traveler_transitions.png")
-const SIDE_PIVOTS := [Vector2(243,389),Vector2(262,383),Vector2(256,367),Vector2(242,347),Vector2(244,343),Vector2(246,349),Vector2(249,392),Vector2(253,409)]
+const DAO_KEYS := preload("res://assets/art/traveler_dao_keys.png")
+const KEY_CELL := Vector2(384,320)
+const KEY_PIVOT := Vector2(160,298)
+
 const AIR := preload("res://assets/art/traveler_air.png")
 const AIR_CUTS := {"right": Pose.AIR_FORWARD,"up": Pose.AIR_UP,"down": Pose.AIR_DOWN,"left": Pose.AIR_BACK}
 # 手绘各格的握刀与脚尖稍有越界。以腰部横坐标及脚底基线逐格取景。
@@ -50,6 +52,13 @@ var stage_fx := false
 var _state_timer: float = 0.0
 var _slash_dir: String = "right"
 var _slash_alpha: float = 0.0
+var _guard_held := false
+var _ready_dir := ""
+var _ready_ms := INF
+var _cut_pose := Vector4.ZERO
+var _cut_weight := 0.
+var _cut_turn := 1.
+var _free_swing := false
 var _parry_flash: float = 0.0
 var _hurt_flash: float = 0.0
 var _defeat_progress: float = 0.0
@@ -84,6 +93,10 @@ func reset() -> void:
 	is_fever = false
 	jump_phase = -1.0
 	saluting = false
+	_guard_held = false
+	_ready_dir = ""
+	_cut_weight = 0.
+	_free_swing = false
 	_frenzy_step = 0
 	_state_timer = 0.0
 	_slash_alpha = 0.0
@@ -94,9 +107,24 @@ func reset() -> void:
 	queue_redraw()
 
 
-func play_slash(dir: String) -> void:
-	if state == ActionState.DEFEAT:
+func prepare_cut(dir: String, lead_ms: float) -> void:
+	_ready_dir = dir
+	_ready_ms = lead_ms
+
+
+func set_guard(held: bool) -> void:
+	_guard_held = held
+	if held and state == ActionState.RUN:
+		state = ActionState.PARRY
+	elif not held and state == ActionState.PARRY and (_parry_flash<=.01 or _state_timer<=0.):
+		state = ActionState.RUN
+	queue_redraw()
+
+
+func play_slash(dir: String, free_swing: bool = false) -> void:
+	if state == ActionState.DEFEAT or not CUT_POSES.has(dir):
 		return
+	_free_swing = free_swing or _ready_dir != dir or _cut_weight<.15
 	state = ActionState.SLASH
 	_slash_dir = dir
 	_state_timer = 0.24
@@ -130,6 +158,7 @@ func play_frenzy() -> void:
 	if state == ActionState.DEFEAT:
 		return
 	state = ActionState.FRENZY
+	_free_swing = false
 	_state_timer = 0.20
 	_slash_alpha = 1.0
 	_slash_dir = FRENZY_SEQUENCE[_frenzy_step]
@@ -172,9 +201,40 @@ func _process(delta: float) -> void:
 	if _state_timer > 0.0:
 		_state_timer -= delta
 		if _state_timer <= 0.0 and state != ActionState.HOLD_PUSH:
-			state = ActionState.RUN
-
+			state = ActionState.PARRY if _guard_held else ActionState.RUN
+	_animate_cut(delta)
 	queue_redraw()
+
+
+func _animate_cut(delta: float) -> void:
+	var dir := _ready_dir
+	var weight := 0.
+	var swing := 0.
+	if state in [ActionState.SLASH,ActionState.FRENZY]:
+		dir = _slash_dir
+		var age := 1.-_slash_alpha
+		swing = lerpf(0.,2.,smoothstep(0.,.25,age)) if _free_swing else 2.
+		swing += smoothstep(.10,.55,age)
+		weight = 1.-smoothstep(.45,1.,age)
+	elif state == ActionState.PARRY:
+		var guard := Vector4(55,143,-75,11)
+		_cut_pose = _cut_pose.lerp(guard,1.-exp(-delta*28.))
+		_cut_weight = lerpf(_cut_weight,1.,1.-exp(-delta*30.))
+		return
+	elif state == ActionState.RUN and not dir.is_empty():
+		weight = 1.-smoothstep(75.,165.,_ready_ms)
+		swing = 1.65*(1.-smoothstep(-12.,77.,_ready_ms))
+	if weight>0. and not dir.is_empty():
+		var target := InkRun.cut_angles(dir,swing)
+		var follow := 1.-exp(-delta*63.)
+		if _cut_weight<.012: _cut_pose = target
+		else:
+			_cut_pose.x = lerpf(_cut_pose.x,target.x,follow)
+			_cut_pose.y = lerpf(_cut_pose.y,target.y,follow)
+			_cut_pose.z += rad_to_deg(angle_difference(deg_to_rad(_cut_pose.z),deg_to_rad(target.z)))*follow
+			_cut_pose.w = lerpf(_cut_pose.w,target.w,follow)
+		_cut_turn = lerpf(_cut_turn,-1. if dir=="left" else 1.,follow)
+	_cut_weight = lerpf(_cut_weight,weight,1.-exp(-delta*40.))
 
 
 func current_pose() -> int:
@@ -226,6 +286,11 @@ static func draw_pose(canvas: CanvasItem, pose: int, tint: Color) -> void:
 	canvas.draw_texture_rect_region(texture, Rect2(Vector2(-cell.x * 0.5, -baseline) * scale_factor, cell * scale_factor), source, tint)
 
 
+func _draw_action_key(sheet: Texture2D, frame: int, tint: Color) -> void:
+	var source := Rect2(Vector2(frame%4,floori(frame*.25))*KEY_CELL,KEY_CELL)
+	draw_texture_rect_region(sheet,Rect2(-KEY_PIVOT*.58,KEY_CELL*.58),source,tint)
+
+
 func _draw() -> void:
 	var tint := Color.WHITE.lerp(Color("#b8533b"), _hurt_flash)
 	draw_set_transform(Vector2(0, 1), 0, Vector2(1, 0.19))
@@ -237,32 +302,13 @@ func _draw() -> void:
 		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
 	var pose := current_pose()
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
-	if state == ActionState.RUN and not leaping and not saluting:
-		InkRun.paint(self,stride_phase*.25,ground_angle,tint,run_drive,run_feet)
-	elif leaping and pose in [Pose.BRANCH_COIL,Pose.AIR_RISE,Pose.AIR_TUCK,Pose.AIR_REACH,Pose.LAND]:
-		var frame := mini(7,floori(jump_phase*8))
-		var sheet := TRANSITIONS
-		var pivot: Vector2 = SIDE_PIVOTS[frame]
-		var cell := sheet.get_size()/Vector2(4,2)
-		var source := Rect2(Vector2(frame%4,floori(frame/4.0))*cell,cell)
-		var compression := .055*(1-smoothstep(.0,.15,jump_phase))+.045*smoothstep(.89,1,jump_phase)
-		var lean := .045*sin(TAU*jump_phase) + (.08*_hurt_flash if state==ActionState.HURT else 0.0)
-		var width := 1.0+compression
-		draw_set_transform(Vector2.ZERO,lean,Vector2(width,1.0-compression))
-		var size_factor := .39
-		draw_texture_rect_region(sheet,Rect2(-pivot*size_factor,cell*size_factor),source,tint)
+	if not saluting and state in [ActionState.RUN,ActionState.SLASH,ActionState.FRENZY,ActionState.PARRY,ActionState.RECOVER]:
+		InkRun.paint(self,stride_phase*.25,ground_angle if not leaping else 0.,tint,run_drive,run_feet,
+			_cut_pose,_cut_weight,_cut_turn,jump_phase)
+	elif saluting and state==ActionState.RUN:
+		_draw_action_key(DAO_KEYS,7,tint)
 	else:
-		var origin := Vector2.ZERO
-		var lean := -.06*_hurt_flash
-		var stretch := Vector2.ONE
-		if state in [ActionState.SLASH,ActionState.FRENZY]:
-			var age := 1.0-_slash_alpha
-			var drive := (.66+.34*smoothstep(0,.18,age))*(1.-smoothstep(.30,1.,age))
-			var axis := Vector2.from_angle(_dir_to_angle(_slash_dir))
-			origin += Vector2(15+9*axis.x,clampf(4*axis.y,-4,2))*drive
-			lean += (.086+.060*axis.x)*drive
-			stretch = Vector2(1.+.052*drive,1.-.022*drive)
-		draw_set_transform(origin,lean,stretch)
+		draw_set_transform(Vector2.ZERO,-.06*_hurt_flash)
 		draw_pose(self,pose,tint)
 	draw_set_transform(Vector2.ZERO)
 	# 挥击刀光
