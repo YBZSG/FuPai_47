@@ -163,7 +163,9 @@ func _connect_signals() -> void:
 
 func _reset_notes(from_ms: float) -> void:
 	_strike_ms = -1000
-	if _valley: creek.duel.hit_ms = -10000.
+	if _valley:
+		creek.duel.hit_ms = -10000.
+		creek.duel.hit_beat = -10000.
 	camera.offset = Vector2.ZERO
 	var picked: Array[Dictionary] = []
 	for raw: Dictionary in _chart_data["notes"]:
@@ -310,10 +312,13 @@ func _process(delta: float) -> void:
 			n_obj.cue_clearance = maxf(78.0,(player.global_position.x+142.0-n_obj.position.x)/n_obj.scale.x)*creek.coverage
 			n_obj.opponent_clearance = 0.
 			if creek.coverage>.001 and creek.duel.contacts.has(float(n_obj.note_data["time_ms"])):
-				var crown := creek.duel.joints["HighKnot"].global_position+Vector3.UP*.12
-				var pixel := creek.camera.unproject_position(crown)/Vector2(creek.view.size)
-				var head_y := creek.area.position.y+pixel.y*creek.area.size.y
-				n_obj.opponent_clearance = maxf(0.,n_obj.cue_center().y+(n_obj.position.y-head_y)/n_obj.scale.y+64.)*creek.coverage
+				# Either fighter can be higher on the approach. Leave a full brush circle
+				# above the nearest hat, then keep it inside the playable screen.
+				var crown := creek.duel.joints["HighKnot"].global_position+Vector3.UP*.15
+				var hat := creek.joints["Head"].global_position+Vector3.UP*.60
+				var head_y := minf(creek.camera.unproject_position(crown).y,creek.camera.unproject_position(hat).y)
+				var cap := creek.area.position.y+maxf(creek.area.size.y*.165,head_y/creek.view.size.y*creek.area.size.y-73.)
+				n_obj.opponent_clearance = maxf(0.,n_obj.cue_center().y+(n_obj.position.y-cap)/n_obj.scale.y)*creek.coverage
 		if n_obj.visible and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
 			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
 			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:

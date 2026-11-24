@@ -1,19 +1,28 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
-uniform sampler2D wash : source_color, repeat_enable, filter_linear_mipmap;
-varying vec3 local_pos;
+
+// UVs wrap the painted garment from seam to seam, and run cuff to shoulder.
+// Unwrapped elements (face, steel, fan ribs) retain their hand-set ink values.
+uniform sampler2D wash : repeat_disable, filter_linear_mipmap_anisotropic;
 varying vec3 normal_world;
 
 void vertex() {
-	local_pos = VERTEX;
 	normal_world = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 
 void fragment() {
-	vec3 n = normalize(normal_world);
-	float key = dot(n, normalize(vec3(0.38, 0.84, -0.36)));
-	float stroke = texture(wash, local_pos.xy * vec2(1.7, 0.72) + local_pos.z * vec2(0.8, -0.46)).g;
-	float light = smoothstep(-0.34, 0.60, key + (stroke - 0.5)*0.22);
-	vec3 ink = COLOR.rgb * mix(vec3(0.61, 0.62, 0.60), vec3(1.12, 1.12, 1.08), light);
-	ALBEDO = ink * (0.80 + 0.42*stroke);
+	float garment = step(.001,abs(UV.y));
+	vec2 paper = vec2(1.-abs(fract(UV.x*1.5)*2.-1.),clamp(UV.y,.025,.975));
+	float value = texture(wash,paper).r;
+	float pooled_ink = 1.-smoothstep(.18,.39,value);
+	float loaded = smoothstep(.39,.58,value);
+	vec3 base = COLOR.rgb;
+	float light = dot(normalize(normal_world),normalize(vec3(.48,.84,-.28)));
+	// Ink stays matte across a turning sleeve. The broad mark has priority
+	// over the small changes of surface normal around a fold.
+	float shadow = 1.-smoothstep(-.32,-.06,light+.16*(value-.38));
+	float dye = mix(1.,.99-.48*pooled_ink+.065*loaded,garment);
+	vec3 color = base*dye*mix(vec3(1.01,1.01,.98),vec3(.81,.85,.82),shadow);
+	float edge = 1.-smoothstep(.035,.13+.055*pooled_ink,abs(dot(normalize(NORMAL),VIEW)));
+	ALBEDO = mix(color,color*vec3(.39,.45,.43),edge*garment);
 }

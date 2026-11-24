@@ -14,7 +14,17 @@ var fan: MeshInstance3D
 var body: Node3D
 var impact := Vector3.ZERO
 var struck_at := Vector3.ZERO
-const GUARD_HEIGHT := [0.,-.26,.20]
+const SIDE_STONE := Vector3(1.49,.05,-.67)
+const GUARD_HEIGHT := [.02,-.26,.28]
+const READY_ARM := [Vector3(1.15,-.85,-.94),Vector3(.08,.44,-1.0),Vector3(2.65,-.30,-.62)]
+const STRIKE_ARM := [Vector3(1.55,.43,-.39),Vector3(.98,-.65,-.98),Vector3(1.68,.77,-.33)]
+const READY_TURN := [.63,-.90,.32]
+const STRIKE_TURN := [-.76,.64,-.87]
+const DEPART_MS := 460.
+
+func exchange_at(ms: float) -> int:
+	return clampi(contacts.bsearch(ms-DEPART_MS),0,contacts.size()-1)
+
 
 func configure(world: Node3D, stones: PackedVector3Array, first: float, last: float, notes: Array, pigment: ShaderMaterial) -> void:
 	body = $Master
@@ -39,7 +49,7 @@ func configure(world: Node3D, stones: PackedVector3Array, first: float, last: fl
 		rest.material_override = rock.material_override
 		world.add_child(rest)
 		rest.global_transform = rock.global_transform.scaled_local(Vector3(.59,.93,.79))
-		perches[i] += Vector3(1.49,.05,-.67) if slots.has(i) else Vector3(2.52,.16,-1.0)
+		perches[i] += SIDE_STONE if slots.has(i) else Vector3(2.52,.16,-1.0)
 		rest.global_position = perches[i]
 	var flash := MeshInstance3D.new()
 	flash.mesh = flash_mesh
@@ -60,7 +70,7 @@ func register_hit(beat: float, ms: float) -> void:
 
 func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, camera: Camera3D) -> void:
 	if contacts.is_empty(): return
-	var idx := clampi(contacts.bsearch(ms-250.),0,contacts.size()-1)
+	var idx := exchange_at(ms)
 	var beat := contacts[idx]
 	var guard_height: float = GUARD_HEIGHT[idx % GUARD_HEIGHT.size()]
 	var age := ms-beat
@@ -70,12 +80,12 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 	var yaw_to := hero
 	var launch := 0.
 	var moving_from := idx-1
-	if ms > contacts[-1]+250.: moving_from = contacts.size()-1
+	if ms > contacts[-1]+DEPART_MS: moving_from = contacts.size()-1
 	if moving_from >= 0:
 		var a := slots[moving_from]
 		var b := slots[moving_from+1] if moving_from+1<slots.size() else perches.size()-1
 		var count := ceili((b-a)*.5)
-		var hops := clampf((ms-contacts[moving_from]-250.)/870.,0.,count)
+		var hops := clampf((ms-contacts[moving_from]-DEPART_MS)/870.,0.,count)
 		var k := mini(floori(hops),count-1)
 		var s := a+2*k
 		var next := mini(s+2,b)
@@ -88,39 +98,54 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 	var delta := yaw_to-body.position
 	if delta.length_squared()>.001:
 		body.rotation.y = atan2(-delta.x,-delta.z)
-	var windup := smoothstep(-640.,-180.,age)*(1.-smoothstep(-130.,0.,age))
-	var cast := smoothstep(-145.,-8.,age)*(1.-smoothstep(55.,235.,age))
+	var form := idx % GUARD_HEIGHT.size()
+	var wait := sin(ms*.0035)
+	var windup := smoothstep(-820.,-245.,age)*(1.-smoothstep(-170.,-10.,age))
+	var cast := smoothstep(-205.,-5.,age)*(1.-smoothstep(85.,400.,age))
 	var hurt_age := ms-hit_ms
 	var recoil := 0.
-	if hurt_age>=0. and hurt_age<280. and hit_beat==beat:
-		recoil = smoothstep(0.,74.,hurt_age)*(1.-smoothstep(80.,280.,hurt_age))
-	var knee := .40+.30*windup+.76*travel+.26*recoil
-	var pelvis_y := .055+.83*cos(knee)*cos(.18)
-	joints["Pelvis"].position.y = pelvis_y
-	joints["Torso"].rotation = Vector3(-.13-.18*windup-.31*cast+.44*recoil-.25*travel,.33*windup-.63*cast+.35*recoil,.08*launch)
-	joints["Head"].rotation = Vector3(.10+.16*travel,-.20*windup+.37*cast,0)
+	if hit_beat==beat:
+		recoil = smoothstep(0.,105.,hurt_age)*(1.-smoothstep(140.,450.,hurt_age))
+	var knee := .26+.05*wait+.29*windup+.66*travel+.26*recoil+(.26*cast if form==1 else .0)
+	var load := .08+.24*windup-.33*cast+.36*recoil
+	var pelvis := joints["Pelvis"]
+	pelvis.position = Vector3(.067*load,.055+.82*cos(knee)*cos(load),.20*load)
+	var torso := joints["Torso"]
+	torso.rotation = Vector3(-.10-.19*windup-.31*cast+.49*recoil-.25*travel,
+		float(READY_TURN[form])*windup+float(STRIKE_TURN[form])*cast+.56*recoil,
+		.12*launch+.08*wait-.25*cast*(1. if form==1 else -.5))
+	joints["Head"].rotation = Vector3(.09+.16*travel-.24*recoil,-.45*torso.rotation.y,-torso.rotation.z*.65)
 	for side: float in [-1.,1.]:
 		var tail := "L" if side<0. else "R"
-		var thigh := knee+side*(.18+.46*travel)
+		var thigh := knee+load+side*(.21+.47*travel)
 		var shin := -2.*knee+side*.23*travel
 		joints["Thigh"+tail].rotation.x = thigh
 		joints["Shin"+tail].rotation.x = shin
 		joints["Ankle"+tail].rotation.x = -thigh-shin
-		joints["Shoulder"+tail].rotation = Vector3(.28+.73*travel*side,-.05,side*(.43+.42*travel))
-		joints["Elbow"+tail].rotation = Vector3(.84-.36*travel,.06*side,0)
-		joints["Coat"+tail].rotation = Vector3(-.18-.61*travel,0.,side*(.16+.14*travel))
-		joints["Ribbon"+tail].rotation = Vector3(.19+.10*sin(ms*.012+side),side*.18,.13*launch)
-		joints["RibbonEnd"+tail].rotation.x = .27*sin(ms*.012+side-.73)
-	joints["ShoulderL"].rotation = Vector3(.70+.83*windup+1.16*cast+.29*recoil+guard_height*(windup+cast),-.42+.67*cast,-.76-.36*windup)
-	joints["ElbowL"].rotation = Vector3(.67+.67*windup-.54*cast,0.,.22)
-	var fan_target := hero+Vector3.UP*(.85+guard_height)
+		joints["Shoulder"+tail].rotation = Vector3(.22+.93*travel*side+.31*windup-.55*cast,-.23*windup,side*(.39+.51*travel+.44*cast))
+		joints["Elbow"+tail].rotation = Vector3(.63-.36*travel+.32*windup,.06*side,0)
+		joints["Coat"+tail].rotation = Vector3(-.18-.61*travel-.24*recoil,torso.rotation.y*.33,side*(.14+.19*travel+.13*cast))
+		joints["Ribbon"+tail].rotation = Vector3(.19+.10*sin(ms*.012+side)-.40*recoil,side*.18,.13*launch-.24*cast)
+		joints["RibbonEnd"+tail].rotation.x = .27*sin(ms*.012+side-.73)+.38*recoil
+	var plant := smoothstep(-800.,-520.,age)*(1.-smoothstep(330.,DEPART_MS,age))
+	if plant>0.:
+		var planted_yaw := atan2(SIDE_STONE.x,SIDE_STONE.z)
+		for side: float in [-1.,1.]:
+			var tail := "L" if side<0. else "R"
+			var sole := Vector3(side*.135,.055,side*.125).rotated(Vector3.UP,planted_yaw)
+			var ankle := joints["Ankle"+tail].global_position.lerp(perches[stone]+sole,plant)
+			CreekCrossing.place_boot(joints,tail,body.to_local(ankle),0.)
+	var guard := Vector3(.53+.10*wait+.60*travel,-.40,-.63)
+	joints["ShoulderL"].rotation = guard.lerp(READY_ARM[form],windup).lerp(STRIKE_ARM[form],cast).lerp(Vector3(1.85,-.82,-1.17),recoil)
+	joints["ElbowL"].rotation = Vector3(.92+.48*windup-.72*cast+.46*recoil,0.,.14-.22*cast)
+	var fan_target := hero+Vector3.UP*(.96+guard_height)
 	var forward := (fan_target-fan.global_position).normalized()
-	forward = forward.rotated(Vector3.UP,-.68*windup+.30*(1.-cast)+.42*recoil)
-	forward.y += .05+(.51+guard_height*1.8)*windup-.08*cast
+	forward = forward.rotated(Vector3.UP,float(READY_TURN[form])*windup+.24*(1.-cast)+.85*recoil)
+	forward.y += .18*(1.-cast)+(.30+guard_height*2.6)*windup+.52*recoil
 	var z := -forward.normalized()
-	var normal := (camera.global_position-fan.global_position).slide(z).normalized()
-	fan.global_basis = Basis(normal,z.cross(normal),z).rotated(-z,guard_height*1.8).scaled_local(Vector3.ONE*1.03)
-	fan.set_blend_shape_value(0,clampf(.40+.52*travel-.36*windup-.40*cast,.02,.98))
+	var normal := Vector3(.34,.28,1.).slide(z).normalized()
+	fan.global_basis = Basis(normal,z.cross(normal),z).rotated(-z,guard_height*1.8+.23*windup-.31*recoil).scaled_local(Vector3.ONE*1.06)
+	fan.set_blend_shape_value(0,clampf(.70+.26*travel-.70*windup-.69*cast+.33*recoil,.015,.99))
 	impact = fan.to_global(Vector3(0,0,-.49))
 	_flash(hurt_age,camera)
 

@@ -23,6 +23,16 @@ func _ready() -> void:
 	if music_review:
 		excerpts = [Vector2(79500,83500),Vector2(79500,83500),Vector2(95500,99500)]
 		_sfx_player.volume_db = -80
+	if "--choreo-review" in OS.get_cmdline_user_args():
+		hud.hide()
+		$NotesLayer.hide()
+		_combat_ink.hide()
+		creek.self_modulate.a = 0.
+		RenderingServer.frame_pre_draw.connect(func() -> void:
+			creek.water.set_shader_parameter("hit",Vector4(0.,0.,-5.,0.))
+		)
+		for mesh: MeshInstance3D in creek.view.find_children("*","MeshInstance3D",true,false):
+			if mesh.mesh==creek.blade or mesh.mesh==creek.duel.flash_mesh: mesh.hide()
 	_start_excerpt()
 	capturing = true
 

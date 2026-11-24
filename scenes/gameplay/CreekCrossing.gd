@@ -106,7 +106,7 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	world.add_child(trace)
 	var costume := ShaderMaterial.new()
 	costume.shader = preload("res://scenes/gameplay/CreekTravelerInk.gdshader")
-	costume.set_shader_parameter("wash",preload("res://assets/art/valley_rock_wash.png"))
+	costume.set_shader_parameter("wash",preload("res://assets/art/costume_brush_wash.png"))
 	for mesh: MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
 		mesh.material_override = costume
 	duel = world.get_node("Duel")
@@ -190,7 +190,6 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	var flat_half_height := area.size.y*1.82/(2.*137.)
 	var half_angle := lerpf(atan(flat_half_height/flat_depth),deg_to_rad(41.*.5),turn)
 	camera.fov = rad_to_deg(2.*half_angle)
-	mirror.fov = camera.fov
 	var plane_scale := Vector2(aspect,-1.)*tan(half_angle)
 	var flat_uv := (p-area.position)/area.size
 	var chase_uv := Vector2(.5,.5)+Vector2(chase_local.x,chase_local.y)/(-2.*chase_local.z*chase_plane)
@@ -200,8 +199,34 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	var depth := lerpf(flat_depth,-chase_local.z,turn)
 	var film := (foot_screen-Vector2(.5,.5))*2.*plane_scale*depth
 	camera.transform = Transform3D(orbit,foot-orbit*Vector3(film.x,film.y,-depth))
+	var exchange := 0.
+	var attack_age := 0.
+	var form := 0
+	var target := foot
+	if not duel.contacts.is_empty():
+		form = duel.exchange_at(ms)
+		attack_age = ms-duel.contacts[form]
+		exchange = smootherstep(-940.,-350.,attack_age)*(1.-smootherstep(190.,790.,attack_age))
+		target = duel.perches[duel.slots[form]]
+		if exchange>0.:
+			var center := foot.lerp(target,.47)+Vector3.UP*1.08
+			var distance: float = [6.7,6.0,5.85][form]
+			var height: float = [1.20,.78,1.02][form]
+			var close := 0.
+			if form==2 and duel.hit_beat==duel.contacts[form]:
+				var since_hit := ms-duel.hit_ms
+				close = smootherstep(0.,112.,since_hit)*(1.-smootherstep(225.,555.,since_hit))
+			distance = lerpf(distance,3.70,close)
+			center.y += .20*close
+			var seat := center+Vector3(1.12-.78*close,height-.45*close,distance)
+			camera.position = camera.position.lerp(seat,exchange)
+			var shot := Basis.looking_at(center-seat)
+			camera.basis = orbit.slerp(shot,exchange)
+			camera.fov = lerpf(camera.fov,lerpf(37.,32.,close),exchange)
+	mirror.fov = camera.fov
+	foot_screen = camera.unproject_position(foot)/Vector2(view.size)
 	traveler_2d_alpha = paper_visibility(foot_screen-Vector2(0,68./area.size.y))
-	var sight := -orbit.z
+	var sight := -camera.basis.z
 	mirror.position = Vector3(camera.position.x,-.18-camera.position.y,camera.position.z)
 	mirror.look_at(mirror.position+Vector3(sight.x,-sight.y,sight.z))
 	falls.set_shader_parameter("clock",ms*.001)
@@ -209,7 +234,7 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	ink.set_shader_parameter("foot",foot)
 	for paint in shale: paint.set_shader_parameter("foot",foot)
 	figure.position = foot
-	_pose(ms,actor)
+	_pose(ms,actor,target,exchange,attack_age,form)
 	duel.pose(ms,foot,to_world(sage_position),smoothstep(last_ms-1100.,last_ms-500.,ms),camera)
 	var after_contact := ms-duel.hit_ms
 	if after_contact>=0. and after_contact<145. and actor.state==Player.ActionState.SLASH:
@@ -243,7 +268,7 @@ func sink(amount: float) -> void:
 	figure.position = foot-Vector3.UP*amount
 	figure.rotation.z = amount*.32
 
-func _pose(ms: float, actor: Player) -> void:
+func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_age: float, form: int) -> void:
 	var hop := (ms-first_ms)*(stones.size()-1)/(last_ms-first_ms)
 	var i := clampi(floori(hop),0,stones.size()-2)
 	var u := clampf(hop-i,0,1)
@@ -259,6 +284,9 @@ func _pose(ms: float, actor: Player) -> void:
 	var prior_yaw := -atan2(stones[i].x-stones[previous].x,3.90)
 	var next_yaw := -atan2(stones[next].x-stones[i].x,3.90)
 	heading = lerp_angle(prior_yaw,next_yaw,smootherstep(.01,.37,u))*hop_weight
+	var path_heading := heading
+	var facing := opponent-foot
+	heading = lerp_angle(heading,atan2(-facing.x,-facing.z),exchange*.94)
 	figure.rotation = Vector3(0,heading,0)
 
 	var stride := actor.stride_phase*PI*.5
@@ -271,7 +299,11 @@ func _pose(ms: float, actor: Player) -> void:
 
 	var attacking := actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY]
 	joints["Dao"].rotation = Vector3.ZERO
-	joints["Dao"].visible = attacking or actor.state==Player.ActionState.PARRY
+	var ready := smoothstep(-860.,-360.,attack_age)*(1.-smoothstep(-100.,150.,attack_age))*exchange
+	var release := 0.
+	if exchange>0. and duel.hit_beat==duel.contacts[form]:
+		release = (1.-smoothstep(65.,385.,ms-duel.hit_ms))*exchange
+	joints["Dao"].visible = attacking or actor.state==Player.ActionState.PARRY or ready>.08 or release>.02
 	joints["SheathedGrip"].visible = not joints["Dao"].visible
 	var age := 1.-actor._slash_alpha
 	var contact := (1.-smoothstep(.47,1.,age)) if attacking else 0.
@@ -279,7 +311,9 @@ func _pose(ms: float, actor: Player) -> void:
 	var cut_side := -1. if actor._slash_dir=="left" else 1.
 	var recoil := actor._hurt_flash
 	var twist := lerpf(.19*sin(stride),side*(.20*cos(PI*u)+.19*drive),hop_weight)
-	var lean := lerpf(-.39-.065*sin(stride*2.),-.32-.52*drive-.46*flight+.13*smoothstep(.66,.91,u),hop_weight)
+	var lean := lerpf(-.14-.035*sin(stride*2.),-.19-.32*drive-.25*flight+.13*smoothstep(.66,.91,u),hop_weight)
+	twist += ready*(.78 if form!=1 else -.52)-release*.70
+	lean += .19*ready-.20*release
 	joints["Torso"].rotation = Vector3(lean+.33*recoil,twist+cut_side*(.96*follow-.32*contact),weight_shift*1.45)
 	joints["Head"].rotation = Vector3(-.86*lean-.045*drive,-.67*twist-.27*cut_side*follow,-weight_shift)
 	for signum: float in [-1.,1.]:
@@ -292,6 +326,7 @@ func _pose(ms: float, actor: Player) -> void:
 		var ankle := Vector3(signum*(.108+.099*flight*hop_weight),
 				.055+lerpf(-run_sole.y*.0105,lift,hop_weight),
 				lerpf(-run_sole.x*.01+.05,airborne_z,hop_weight))
+		ankle = ankle.rotated(Vector3.UP,path_heading-heading)
 		var lock := 0.
 		if hop>=0 and hop<=stones.size()-1:
 			lock = 1.-smoothstep(.045,.15,u) if supporting else smoothstep(.86,.955,u)
@@ -299,14 +334,20 @@ func _pose(ms: float, actor: Player) -> void:
 			var contact_yaw := prior_yaw if supporting else next_yaw
 			var offset := Vector3(signum*.108,.055,.035).rotated(Vector3.UP,contact_yaw)
 			ankle = ankle.lerp(figure.to_local(mark+offset),lock)
-		_place_boot(suffix,ankle,(.35*lift-.22*drive)*hop_weight*(1.-lock))
+		place_boot(joints,suffix,ankle,(.35*lift-.22*drive)*hop_weight*(1.-lock))
 
 		var sweep_arm := lerpf(-1.05*cos(TAU*(run_phase-.04)),signum*side*(.84*cos(PI*u)-.95*sin(TAU*u)),hop_weight)
 		var arm := Vector3(.19+sweep_arm,0.,signum*(.22+.21*flight*hop_weight))
 		arm.x -= (.76 if signum<0. else .14)*flight*hop_weight
 		var elbow := Vector3(.78+.40*maxf(0.,sweep_arm)-.28*flight*hop_weight,signum*.13,0.)
 		var wrist := Vector3(-.22,.08*signum,0.)
-		if signum>0:
+		if signum<0.:
+			arm += Vector3(-.35,.25,-.52)*(ready+release)
+		else:
+			var chamber := Vector3(2.22,-.57,.87) if form!=1 else Vector3(.54,.72,1.09)
+			arm = arm.lerp(chamber,ready)
+			elbow = elbow.lerp(Vector3(1.12,-.31,.18),ready)
+			wrist = wrist.lerp(Vector3(-.61,.78,.39),ready)
 			if attacking:
 				var rising := actor._slash_dir=="up"
 				var overhead := actor._slash_dir=="down"
@@ -318,6 +359,9 @@ func _pose(ms: float, actor: Player) -> void:
 			elif actor.state == Player.ActionState.PARRY:
 				arm = Vector3(1.02,-.53,.32)
 				elbow = Vector3(1.33,-.56,.35)
+		if signum>0. and release>0.:
+			arm = arm.lerp(Vector3(1.46,-.28,.22),release)
+			elbow = elbow.lerp(Vector3(.37,-.22,.09),release)
 		joints["Shoulder"+suffix].rotation = arm
 		joints["Elbow"+suffix].rotation = elbow
 		joints["Wrist"+suffix].rotation = wrist
@@ -327,19 +371,19 @@ func _pose(ms: float, actor: Player) -> void:
 		joints["Ribbon"+suffix].rotation = Vector3(-lean+.10+.10*wind,-.62+signum*.14-.36*twist,.11*wind)
 		joints["RibbonEnd"+suffix].rotation = Vector3(.15+.19*sin(ms*.013-.93+signum*.57),-.18+.13*wind,.13*sin(ms*.012-.72))
 
-func _place_boot(suffix: String,target: Vector3, toe_pitch: float) -> void:
+static func place_boot(rig: Dictionary[String,Node3D],suffix: String,target: Vector3, toe_pitch: float) -> void:
 	# Place the ankle in 3D first; solve the knee in the resulting leg plane.
-	var thigh := joints["Thigh"+suffix]
-	var delta := target-(joints["Pelvis"].position+thigh.position)
+	var thigh := rig["Thigh"+suffix]
+	var delta := target-(rig["Pelvis"].position+thigh.position)
 	var down := Vector2(delta.x,delta.y).length()
 	var forward := -delta.z
 	var reach := clampf(Vector2(down,forward).length(),.09,.829)
 	var hip := atan2(forward,down)+acos(clampf((.43*.43+reach*reach-.40*.40)/(.86*reach),-1,1))
 	var knee := -acos(clampf((reach*reach-.43*.43-.40*.40)/(.344),-1,1))
 	thigh.quaternion = Quaternion(Vector3.BACK,atan2(delta.x,-delta.y))*Quaternion(Vector3.RIGHT,hip)
-	var shin := joints["Shin"+suffix]
+	var shin := rig["Shin"+suffix]
 	shin.rotation = Vector3(knee,0,0)
-	joints["Ankle"+suffix].quaternion = (thigh.quaternion*shin.quaternion).inverse()*Quaternion(Vector3.RIGHT,toe_pitch)
+	rig["Ankle"+suffix].quaternion = (thigh.quaternion*shin.quaternion).inverse()*Quaternion(Vector3.RIGHT,toe_pitch)
 
 func _blade_trail(ms: float, actor: Player) -> void:
 	var age_from_fan := ms-duel.hit_ms
@@ -348,14 +392,14 @@ func _blade_trail(ms: float, actor: Player) -> void:
 		sweep.pop_front()
 	if actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY] and (sweep.is_empty() or ms > float(sweep[-1]["t"])):
 		var sword := joints["Dao"]
-		var inner := .72 if span<100. else .46
+		var inner := .84 if span<100. else .46
 		sweep.append({"t":ms,"edge":sword.to_global(Vector3(.036,.184,-1.015)), "spine":sword.to_global(Vector3(.018,.09,-inner))})
 	blade.clear_surfaces()
 	if sweep.size()<2: return
 	blade.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for sample in sweep:
 		var age := clampf((ms-float(sample["t"]))/span,0,1)
-		blade.surface_set_color(Color("#d7e9de",(1.-age)*.83))
+		blade.surface_set_color(Color("#d7e9de",(1.-age)*(.66 if span<100. else .83)))
 		blade.surface_add_vertex(sample["edge"])
 		blade.surface_set_color(Color("#658a85",(1.-age)*.20))
 		blade.surface_add_vertex(sample["spine"])

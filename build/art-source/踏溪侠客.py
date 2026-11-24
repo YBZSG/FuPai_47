@@ -46,21 +46,65 @@ def mesh(name,parent,verts,faces,hues,smooth=False):
 
 def shell(name,parent,sections,palette,count=18,shape=None):
     """Rings follow the garment axis; the optional cut shapes the hem in each direction."""
+    cloth = name.startswith(("CrossedTunic","GatheredTrouser","LooseSleeve","RobePanel","Bootleg"))
+    brim = name == "StrawHat"
+    if cloth or brim:
+        count = 64 if cloth else 96
+    steps = 5 if cloth or brim else 1
     verts,faces,colors=[],[],[]
-    for k,(x,y,z,rx,ry) in enumerate(sections):
+    for row in range((len(sections)-1)*steps+1):
+        k=min(row//steps,len(sections)-2)
+        f=(row-k*steps)/steps
+        t=(k+f)/(len(sections)-1)
+        x,y,z,rx,ry=(a+(b-a)*f for a,b in zip(sections[k],sections[k+1]))
         for j in range(count):
-            a = 2*pi*j/count
-            px,py,pz = x+rx*cos(a),y+ry*sin(a),z
-            if shape: px,py,pz = shape(k,a,px,py,pz)
+            a=2*pi*j/count
+            u=a+.34*t+.18*sin(2*a-3*t)
+            folds=.52*cos(5*u)+.33*cos(3*u-.77)+.15*sin(8*u+1.2)
+            swell=1.+(.078*folds*(1.-.42*t) if cloth else 0.)
+            px,py,pz=x+rx*cos(a)*swell,y+ry*sin(a)*swell,z
+            if shape:
+                first=shape(k,a,px,py,pz);last=shape(k+1,a,px,py,pz)
+                px,py,pz=(left+(right-left)*f for left,right in zip(first,last))
+            if brim: pz+=.008*(1.-t)**2*(sin(11*a)+.58*sin(17*a+.6))
             verts.append((px,py,pz))
-        if k == 0: continue
+        if row==0: continue
         for j in range(count):
             l=(j+1)%count
-            faces.append(((k-1)*count+j,(k-1)*count+l,k*count+l,k*count+j))
-            colors.append(palette[k-1] if isinstance(palette,list) else palette)
+            faces.append(((row-1)*count+j,(row-1)*count+l,row*count+l,row*count+j))
+            colors.append(palette[k] if isinstance(palette,list) else palette)
     faces.extend([tuple(reversed(range(count))),tuple(range(len(verts)-count,len(verts)))])
     colors.extend([colors[0],colors[-1]])
-    return mesh(name,parent,verts,faces,colors,True)
+    ob=mesh(name,parent,verts,faces,colors,True)
+    if cloth or brim:
+        # The pigment follows the turning fold. Interpolate vertex washes across
+        # the curved surface so they remain attached as the sleeve swings.
+        data=ob.data; ink=data.color_attributes.active_color
+        uv=data.uv_layers.new(name="BrushDirection")
+        for face in data.polygons:
+            corner_ids=[data.loops[li].vertex_index%count for li in face.loop_indices]
+            seam=max(corner_ids)-min(corner_ids)>count//2
+            for li in face.loop_indices:
+                idx=data.loops[li].vertex_index
+                around=(idx%count)/count
+                if seam and around<.5: around+=1.
+                uv.data[li].uv=(around, .02+.96*(idx//count)/((len(sections)-1)*steps))
+        for loop in data.loops:
+            idx=loop.vertex_index
+            a=(idx%count)*2*pi/count
+            t=(idx//count)/((len(sections)-1)*steps)
+            u=a+.34*t+.18*sin(2*a-3*t)
+            if cloth:
+                ridge=.52*cos(5*u)+.33*cos(3*u-.77)+.15*sin(8*u+1.2)
+                pool=max(0.,min(1.,(-ridge-.08)*2.40))
+                dry=max(0.,min(1.,(ridge-.45)*2.8))
+                tone=1.-.19*pool+.045*dry
+            else:
+                stroke=cos(17*a+.9*sin(3*a)+1.3*t)
+                tone=.91+.065*max(0.,stroke)**4+.055*cos(4*a-.5*t)
+            r,g,b,_=ink.data[loop.index].color_srgb
+            ink.data[loop.index].color_srgb=tuple(min(1.,z*tone) for z in (r,g,b))+(1.,)
+    return ob
 
 root=joint("Traveler")
 hips=joint("Pelvis",root,(0,0,.80))
@@ -85,10 +129,22 @@ shell("HairTie",head,[(0,-.195,.038,.061,.085),(0,-.156,.112,.091,.131),(0,-.134
 def hat_edge(k,a,x,y,z):
     rim = [1,1,.92,.44,.08,0][k]
     return (x,y,z+rim*(.024*sin(3*a+.8)+.015*cos(5*a)-.019*sin(a)))
-shell("StrawHat",head,[(0,-.044,.245,.638,.603),(0,-.045,.263,.664,.623),
-      (-.006,-.057,.298,.591,.548),(-.032,-.081,.396,.346,.335),
-      (-.047,-.089,.541,.095,.09),(-.05,-.082,.558,.027,.025)],
-      ["262625","44443f","383a36","313230","292b28"],44,hat_edge)
+shell("StrawHat",head,[(0,-.044,.245,.638,.603),(0,-.045,.251,.664,.623),
+      (-.006,-.057,.298,.591,.548),(-.032,-.081,.405,.346,.335),
+      (-.047,-.089,.545,.074,.067),(-.05,-.082,.584,.012,.014)],
+      ["222320","2d2f2b","30312d","30312e","292b28"],44,hat_edge)
+# A broken eave reads as a brush ending in profile; each bundle joins the brim.
+straw=[];straw_faces=[]
+for group in range(7):
+    for j in range(4):
+        a=group*2*pi/7+.043*j+.11*sin(group*3)
+        brim_z=.251+.024*sin(3*a+.8)+.015*cos(5*a)-.019*sin(a)
+        i=len(straw);length=.041+.044*(.5+.5*sin(7*a+j))
+        for r,az,z in [(.91,a-.025,brim_z+.021),(1.,a-.018,brim_z),
+                       (1.+length,a-.035,brim_z-.035),(.965,a+.020,brim_z+.008)]:
+            straw.append((.66*r*cos(az),-.044+.62*r*sin(az),z))
+        straw_faces.append((i,i+1,i+2,i+3))
+mesh("DryBrim",head,straw,straw_faces,"242621")
 shell("ScarfKnot",body,[(0,.016,.367,.145,.148),(0,.027,.423,.171,.161),
       (0,.044,.458,.125,.141)],["9a423c","ac4b3e"],19)
 # Scabbard behind the hip, attached to the belt even when the sword arm recoils.
@@ -113,7 +169,10 @@ for side in (-1,1):
     elbow=joint("Elbow"+suffix,shoulder,(side*.037,.005,-.248))
     wrist=joint("Wrist"+suffix,elbow,(0,.008,-.207))
     def sleeve_cut(k,a,x,y,z):
-        return (x,y,z+([.039,.022,0,0,0][k])*sin(a-.65*side))
+        flare=[1.,.68,.25,0.,0.][k]
+        trailing=max(0.,-sin(a+.2*side))
+        return (x+side*.028*flare,y-.070*flare*trailing,
+                z+flare*(.040*sin(a-.65*side)-.115*trailing**2))
     shell("LooseSleeve"+suffix,shoulder,[(side*.043,-.021,-.279,.128,.148),
           (side*.038,-.024,-.23,.152,.159),(side*.027,-.011,-.12,.139,.151),
           (0,.008,-.012,.124,.133),(0,.008,.04,.089,.091)],
@@ -122,16 +181,27 @@ for side in (-1,1):
           (0,0,0,.077,.082)],["333036","484147"])
     shell("Fist"+suffix,wrist,[(0,.006,-.097,.043,.052),(0,.017,-.052,.062,.073),
           (0,.002,.012,.049,.052)],"29262c",14)
+    # The bent thumb breaks the clenched silhouette; the free hand is open.
+    shell("Thumb"+suffix,wrist,[(side*.027,.046,-.089,.017,.020),
+        (side*.042,.044,-.055,.026,.023),(side*.042,.023,-.017,.024,.029)],"252424",10)
+    if side<0:
+        for digit in range(3):
+            offset=(digit-1)*.019
+            shell("Finger%d"%digit,wrist,[(offset,.007,-.184+.012*abs(digit-1),.006,.009),
+                (offset,.015,-.149,.012,.014),(offset,.019,-.082,.016,.021)],"252524",9)
     if side>0:
         sword=joint("SwordGrip",wrist,(0,0,-.048))
         mesh("Dao",sword,[(-.019,-.122,.01),(.019,-.122,.01),(.018,.14,.008),(-.018,.14,.008),
              (-.097,.105,0),(.097,.105,0),(.077,.137,-.019),(-.077,.137,-.019),
-             (-.026,.129,-.020),(.023,.129,.015),(.031,.76,.081),(.036,1.015,.184),(-.018,.80,.040)],
-             [(0,1,2,3),(4,5,6,7),(8,9,10,12),(12,10,11)],["4c3931","98836b","a5afad","e8e2ca"])
+             (-.024,.129,-.023),(.017,.129,.026),(.023,.75,.102),(.036,1.015,.184),(-.018,.80,.016),
+             (.006,.131,.008),(.016,.77,.075)],
+             [(0,1,2,3),(4,5,6,7),(8,13,14,12),(13,9,10,14),(12,14,11),(14,10,11)],["4c3931","b79868","626f71","e4e5d7","849794","faf1d2"])
     flap=joint("Coat"+suffix,hips,(side*.077,-.005,.11))
     def hem(k,a,x,y,z):
         factor=[1,.78,.23,0][k]
-        return (x,y,z+factor*(.12*sin(a)+.043*cos(a*3+side)))
+        tail=max(0.,-sin(a+.4*side))
+        return (x+side*.045*factor,y-.135*factor*tail,
+                z+factor*(.14*sin(a)+.056*cos(a*3+side)-(.17 if side<0 else .075)*tail*tail))
     shell("RobePanel"+suffix,flap,[(side*.093,-.139,-.352,.096,.157),(side*.077,-.084,-.256,.133,.151),
           (side*.038,-.024,-.147,.125,.144),(side*.035,0,-.008,.108,.131)],
           ["565758","6b6d6d","606263"],23,hem)
@@ -143,12 +213,26 @@ for side in (-1,1):
          (side*.141,-.102,-.174),(side*.139,-.118,-.231),(side*.131,-.115,-.203)],
          [(0,1,2,4),(4,2,3)],"989894")
     ribbon=joint("Ribbon"+suffix,body,(side*.075,-.113,.396))
-    length=.39 if side<0 else .255
-    mesh("ScarfFold"+suffix,ribbon,[(0,0,-.027),(side*.030,0,.062),
-         (side*.153,-length,.084),(side*.017,-length,-.016)],[(0,1,2,3)],"ac493b" if side<0 else "963e35")
-    tip=joint("RibbonEnd"+suffix,ribbon,(side*.087,-length,.048))
-    mesh("ScarfFly"+suffix,tip,[(-side*.070,0,-.064),(side*.066,0,.036),(side*.127,-.182,.022),
-          (side*.146,-.393,-.076),(side*.047,-.205,-.074)],[(0,1,2,4),(4,2,3)],"b95342" if side<0 else "9a4037")
+    length=.45 if side<0 else .32
+    # Two lengths meet at a shared centreline and taper to a broken-brush tip.
+    # The same continuous ribbon can flutter at the trailing joint.
+    def ribbon_at(t):
+        return (side*(.082*t+.062*t*t),-length*t,.068*sin(pi*t)+.042*t-.072*t*t)
+    split=.90
+    at=ribbon_at(split)
+    tip=joint("RibbonEnd"+suffix,ribbon,at)
+    for name,owner,start,end,origin in [("ScarfFold",ribbon,0.,split,(0,0,0)),
+                                        ("ScarfFly",tip,split,1.83,at)]:
+        verts=[];faces=[]
+        for j in range(10):
+            t=start+(end-start)*j/9.
+            x,y,z=ribbon_at(t)
+            width=.047*(1.-(t/1.83)**2)*(1.+.18*sin(5*t))
+            for edge in [-1.,1.]:
+                verts.append((x-origin[0]+side*width*.47*edge,y-origin[1],
+                              z-origin[2]+width*edge))
+            if j: faces.append((2*j-2,2*j-1,2*j+1,2*j))
+        mesh(name+suffix,owner,verts,faces,"aa463a" if side<0 else "843a32")
 
 for area in bpy.context.screen.areas:
     if area.type=='VIEW_3D':

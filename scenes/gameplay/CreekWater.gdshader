@@ -21,7 +21,7 @@ void fragment() {
 	float dist=length(CAMERA_POSITION_WORLD-place);
 	float w=noise2(vec2(p.x*.27,p.y*2.3+clock*.31));
 	float streak=noise2(vec2(p.x*.36+w*.56,p.y*3.8-clock*.42));
-	vec2 offset=vec2(.002*(w-.5),.010*(streak-.5))/(1.+dist*.007);
+	vec2 offset=vec2(.002*(w-.5),.006*(streak-.5))/(1.+dist*.007);
 	vec3 reflected=texture(reflection,clamp(vec2(SCREEN_UV.x,1.-SCREEN_UV.y)+offset,vec2(.002),vec2(.998))).rgb;
 	float sky=1.-abs(normalize(CAMERA_POSITION_WORLD-place).y);
 	vec2 wash_uv=vec2(p.x*.038+p.y*.002,p.y*.048+clock*.0023)+vec2(.31,.19);
@@ -30,7 +30,7 @@ void fragment() {
 	vec3 water=mix(dye*vec3(.87,.99,.94),pale.rgb,.08+.21*smoothstep(23.,90.,dist));
 	water=mix(water,reflected,.17+.32*sky*sky);
 	float brush=smoothstep(.74,.92,streak)*(1.-smoothstep(25.,67.,dist));
-	water=mix(water,silk.rgb,brush*.33);
+	water=mix(water,silk.rgb,brush*.16);
 	int idx=clamp(int(round(-p.y/3.90)),0,16);
 	vec2 delta=p-stones[idx].xz;
 	float wake=length(delta*vec2(.91,1.30))+.11*(w-.5);

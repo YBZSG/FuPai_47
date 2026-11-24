@@ -105,7 +105,7 @@ func run() -> void:
 		cycle_samples.append(sole)
 		if phase<=InkRun.STANCE:
 			planted_error=maxf(planted_error,(sole+Vector2.RIGHT*phase*InkRun.CYCLE).distance_to(InkRun.sole(0.)))
-	check(planted_error<.001 and cycle_samples[39].y < -20 and InkRun.sole(.99999).distance_to(InkRun.sole(0.))<.01,"running support holds its ground and the lifted heel returns through a continuous loop")
+	check(planted_error<.001 and cycle_samples[32].y < -20 and InkRun.sole(.99999).distance_to(InkRun.sole(0.))<.01,"running support holds its ground and the lifted heel returns through a continuous loop")
 	if visual:
 		var stage := SubViewport.new()
 		stage.size = Vector2i(225,190)
@@ -210,12 +210,12 @@ func run() -> void:
 	for cue: NoteObject in g._note_nodes.values():
 		if cue.note_data["time_ms"] == 64000:
 			check(cue.to_global(cue.cue_center()).x-g.player.global_position.x>=145.9,"far-bank parry preview clears the traveler's hat")
-	Conductor.song_time_ms = 53000
+	Conductor.song_time_ms = 54000
 	g._process(1.0)
-	check(g.creek.turn>.99 and g.creek.depth_scale(g.creek.landings[8].x)<.56,"oblique chase foreshortens three landings ahead")
+	check(g.creek.turn>.99 and g.creek.depth_scale(g.creek.landings[9].x)<.59,"oblique chase foreshortens three landings ahead")
 	var chase := (g.creek.camera.position-g.creek.foot)
 	var azimuth := rad_to_deg(atan2(absf(chase.x),chase.z))
-	var ahead := g.creek.project(g.creek.landings[8])-g.creek.project(g.creek.landings[5])
+	var ahead := g.creek.project(g.creek.landings[9])-g.creek.project(g.creek.landings[6])
 	check(azimuth>29 and azimuth<48 and ahead.x>150 and ahead.y < -115,"diagonal chase %.1f deg, future stones travel up-right" % azimuth)
 	g.player.play_slash("left")
 	check(g.player.current_pose()==Player.Pose.AIR_BACK,"landing input retains its blade pose")
@@ -236,6 +236,10 @@ func run() -> void:
 		g._process(1.)
 		var planted := duel.perches[duel.slots[duel.contacts.find(beat)]]
 		check(duel.body.position.distance_to(planted)<.002 and g.creek.foot.distance_to(planted)>1.3,"fan master stands on his own stone at %.0f ms"%beat)
+		var planted_foot := duel.joints["AnkleL"].global_position
+		Conductor.song_time_ms = beat+150.
+		g._process(1./60.)
+		check(planted_foot.distance_to(duel.joints["AnkleL"].global_position)<.025,"fan master transfers weight without sliding his planted foot")
 	Conductor.song_time_ms = 52840
 	g._process(1.0)
 	g.camera.force_update_scroll()
@@ -259,6 +263,34 @@ func run() -> void:
 	g.hud._judge_timer = 0.0
 	g.hud._judge_label.modulate.a = 0.0
 	g.hud._judge_detail_label.modulate.a = 0.0
+	# Review the final exchange both without input and through the touch path.
+	g._reset_notes(60800)
+	for t: float in [60700.,61000.,61160.]:
+		Conductor.song_time_ms = t
+		g._process(1./60.)
+	check(g.creek.camera.fov>36.5 and duel.hit_beat<0,"third exchange holds the two-shot until the player connects")
+	g._reset_notes(60800)
+	Conductor.song_time_ms = 60980.
+	g._process(1./60.)
+	swipe(g,10,61000.,"right")
+	for elapsed: float in [0.,66.,133.,200.,350.,550.,800.]:
+		Conductor.song_time_ms = 61000.+elapsed
+		g._process(1./60.)
+		var lens := g.creek.camera
+		var size_px := Vector2(g.creek.view.size)
+		var left := lens.unproject_position(g.creek.joints["Head"].global_position)/size_px
+		var right := lens.unproject_position(duel.joints["Head"].global_position)/size_px
+		if elapsed<=200.:
+			check(left.x>.07 and left.x<right.x-.12 and right.x<.93 and minf(left.y,right.y)>.08 and maxf(left.y,right.y)<.9,"close camera keeps both faces separated at +%.0f ms"%elapsed)
+		if elapsed==133.:
+			check(lens.fov<32.5 and is_equal_approx(lens.fov,g.creek.mirror.fov),"landed third strike takes the close-up and river reflection together")
+		if elapsed==800.:
+			check(lens.fov>40.9,"close-up returns to the chase before the next landing")
+		for cue: NoteObject in g._note_nodes.values():
+			var eta := float(cue.note_data["time_ms"])-Conductor.song_time_ms
+			if cue.note_data["enemy_type"]=="stone" and eta>0. and eta<=650.:
+				var badge := (cue.to_global(cue.cue_center())-g.creek.area.position)/g.creek.area.size
+				check(Rect2(.045,.075,.91,.85).has_point(badge),"next stone stays inside the frame at +%.0f ms"%elapsed)
 	g._reset_notes(8350)
 	check(duel.hit_ms<0,"seeking clears the fan contact")
 	Conductor.song_time_ms = 8350
