@@ -155,11 +155,33 @@ func run() -> void:
 		var stamp := 48000.0+1000.0*stone
 		Conductor.song_time_ms = stamp
 		g._process(1.0)
-		var sole := g.creek.joints["AnkleL"].to_global(Vector3(0,-.055,0))
+		var stance := g.creek.joints["AnkleL" if stone%2==0 else "AnkleR"]
+		var sole := stance.to_global(Vector3(0,-.055,0))
 		boot_error = maxf(boot_error,absf(sole.y-g.creek.stones[stone].y))
+		if stone>0:
+			Conductor.song_time_ms = stamp+37
+			g._process(1.)
+			check(sole.distance_to(stance.to_global(Vector3(0,-.055,0)))<.018,"supporting foot holds the stone during weight transfer %d" % stone)
+			Conductor.song_time_ms = stamp
+			g._process(1.)
 		ground_error = maxf(ground_error,g.player.global_position.distance_to(g.creek.project(g.creek.landings[stone])))
 	check(boot_error<.025,"articulated boot sole meets stone height, max %.3f m" % boot_error)
 	check(ground_error<2.0,"stone tops meet hero pivot across all sixteen contacts, max %.2f px" % ground_error)
+	var stages := []
+	for time: float in [47000.,47400.,47900.,48600.,49400.,62800.,63600.,64300.]:
+		Conductor.song_time_ms = time
+		g._process(1.)
+		var lens := g.creek.camera
+		var on_film := lens.unproject_position(g.creek.foot)/Vector2(g.creek.view.size)
+		var on_paper := (g.player.global_position-g.creek.area.position)/g.creek.area.size
+		check(on_film.distance_to(on_paper)<.001,"camera and drawn traveler share the crossing foot at %.0f ms"%time)
+		stages.append(g.creek.turn)
+	check(stages[0]<stages[1] and stages[1]<stages[2] and stages[2]<stages[3] and stages[4]>.96 and stages[5]>stages[6] and stages[6]>stages[7],"lens turns while both banks are visible and unwinds on exit")
+	Conductor.song_time_ms = 63700.
+	g._process(1.)
+	for cue: NoteObject in g._note_nodes.values():
+		if cue.note_data["time_ms"] == 64000:
+			check(cue.to_global(cue.cue_center()).x-g.player.global_position.x>=145.9,"far-bank parry preview clears the traveler's hat")
 	Conductor.song_time_ms = 53000
 	g._process(1.0)
 	check(g.creek.turn>.99 and g.creek.depth_scale(g.creek.landings[8].x)<.56,"oblique chase foreshortens three landings ahead")

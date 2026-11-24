@@ -13,6 +13,9 @@ var eye := Vector2.ZERO
 var area := Rect2()
 var view := SubViewport.new()
 var paper := Sprite2D.new()
+var print_material := ShaderMaterial.new()
+var traveler_2d_alpha := 1.0
+var foot_screen := Vector2.ZERO
 var shale: Array[ShaderMaterial] = []
 var reflected := SubViewport.new()
 var mirror := Camera3D.new()
@@ -46,7 +49,6 @@ func configure(route: RouteTerrain) -> void:
 	figure = world.get_node("Swordsman")
 	for node in figure.find_children("*","Node3D",true,false):
 		joints[str(node.name)] = node as Node3D
-	joints["StrawHat"].scale = Vector3(1.22,1.,1.22)
 	for i in landings.size():
 		var rock := world.find_child("Stone%02d"%i,true,false) as Node3D
 		stones.append(rock.global_position)
@@ -101,8 +103,9 @@ func configure(route: RouteTerrain) -> void:
 	liquid.cull_mode = BaseMaterial3D.CULL_DISABLED
 	trace.material_override = liquid
 	world.add_child(trace)
-	var costume := ink.duplicate() as ShaderMaterial
-	costume.set_shader_parameter("figure",true)
+	var costume := ShaderMaterial.new()
+	costume.shader = preload("res://scenes/gameplay/CreekTravelerInk.gdshader")
+	costume.set_shader_parameter("wash",preload("res://assets/art/valley_rock_wash.png"))
 	for mesh: MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
 		mesh.material_override = costume
 	reflected.world_3d = view.find_world_3d()
@@ -116,7 +119,6 @@ func configure(route: RouteTerrain) -> void:
 	water.set_shader_parameter("pigment",preload("res://assets/art/creek_water_pigment.png"))
 	water.set_shader_parameter("stones",stones)
 	water.set_shader_parameter("reflection",reflected.get_texture())
-	var print_material := ShaderMaterial.new()
 	print_material.shader = preload("res://scenes/gameplay/CreekPrint.gdshader")
 	paper.material = print_material
 	paper.texture = view.get_texture()
@@ -140,9 +142,16 @@ func to_world(p: Vector2) -> Vector3:
 	at.y += (lerpf(landings[i].y,landings[j].y,u)-p.y)*.016
 	return at
 
+static func smootherstep(a: float,b: float,value: float) -> float:
+	var t := clampf((value-a)/(b-a),0,1)
+	return t*t*t*(t*(t*6.-15.)+10.)
+
+func bank_pan(ms: float) -> float:
+	return smoothstep(first_ms-2050,first_ms-1050,ms)*(1.-smoothstep(first_ms-700,first_ms+750,ms)) + smoothstep(last_ms-1100,last_ms-250,ms)*(1.-smoothstep(last_ms+250,last_ms+1000,ms))
+
 func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player) -> void:
-	coverage = smoothstep(first_ms-1150, first_ms-200, ms)*(1.0-smoothstep(last_ms-280,last_ms+670,ms))
-	turn = smoothstep(first_ms-280, first_ms+2120, ms)*(1.0-smoothstep(last_ms-2480,last_ms-160,ms))
+	coverage = smootherstep(first_ms-1450,first_ms+100,ms)*(1.-smootherstep(last_ms-580,last_ms+760,ms))
+	turn = smootherstep(first_ms-1350,first_ms+1860,ms)*(1.-smootherstep(last_ms-1980,last_ms+700,ms))
 	area = rect
 	eye = p
 	queue_redraw()
@@ -150,7 +159,10 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player) -> void:
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
 	reflected.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
 	paper.visible = live
-	if not live: return
+	if not live:
+		traveler_2d_alpha = 1.0
+		sweep.clear()
+		return
 	var actual := get_viewport().get_texture().get_size()
 	var pixels := Vector2i((actual*minf(1.0,1440.0/actual.x)).round())
 	if view.size != pixels:
@@ -158,21 +170,37 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player) -> void:
 		reflected.size = Vector2i(maxi(128,pixels.x/3),maxi(80,pixels.y/3))
 	paper.position = area.position
 	paper.scale = area.size/Vector2(pixels)
-	paper.modulate.a = coverage
+	print_material.set_shader_parameter("reveal",coverage)
 	foot = to_world(p)
 	var bar := (ms-first_ms)/2000.0
-	var angle := turn*deg_to_rad(49.0+6.0*smoothstep(.8,4.1,bar)-5.0*smoothstep(4.4,6.8,bar))
-	var approach := smoothstep(0.,1.4,bar)*(1.0-smoothstep(5.8,7.9,bar))
-	var radius := 10.3-.65*approach
-	var aim_z := foot.z-lerpf(3.25,4.10,turn)
-	var focus := Vector3(foot.x*.28,lerpf(1.59,1.51,turn),aim_z)
-	var eye3 := Vector3(foot.x*.37+radius*cos(angle),lerpf(2.55,3.34,turn),foot.z+radius*sin(angle))
-	camera.position = eye3
-	camera.look_at(focus)
-	var plane := -.09
-	var mirror_eye := Vector3(eye3.x,2.*plane-eye3.y,eye3.z)
-	mirror.position = mirror_eye
-	mirror.look_at(Vector3(focus.x,2.*plane-focus.y,focus.z))
+	var angle := deg_to_rad(49.+6.*smoothstep(.8,4.1,bar)-5.*smoothstep(4.4,6.8,bar))
+	var radius := 9.65
+	var focus := Vector3(foot.x*.28,1.51,foot.z-4.10)
+	var chase_eye := Vector3(foot.x*.37+radius*cos(angle),3.34,foot.z+radius*sin(angle))
+	var chase := Basis.looking_at(focus-chase_eye)
+	var side_view := Basis.looking_at(Vector3(-1,-.045,0))
+	var orbit := side_view.slerp(chase,turn)
+	var chase_local := chase.inverse()*(foot-chase_eye)
+	var aspect := area.size.x/area.size.y
+	var chase_plane := Vector2(aspect,-1.)*tan(deg_to_rad(41.*.5))
+	var flat_depth := 8.8
+	var flat_half_height := area.size.y*1.82/(2.*137.)
+	var half_angle := lerpf(atan(flat_half_height/flat_depth),deg_to_rad(41.*.5),turn)
+	camera.fov = rad_to_deg(2.*half_angle)
+	mirror.fov = camera.fov
+	var plane_scale := Vector2(aspect,-1.)*tan(half_angle)
+	var flat_uv := (p-area.position)/area.size
+	var chase_uv := Vector2(.5,.5)+Vector2(chase_local.x,chase_local.y)/(-2.*chase_local.z*chase_plane)
+	foot_screen = flat_uv.lerp(chase_uv,turn)
+	# Match the 2D painted figure's height in logical pixels before the lens comes closer.
+
+	var depth := lerpf(flat_depth,-chase_local.z,turn)
+	var film := (foot_screen-Vector2(.5,.5))*2.*plane_scale*depth
+	camera.transform = Transform3D(orbit,foot-orbit*Vector3(film.x,film.y,-depth))
+	traveler_2d_alpha = paper_visibility(foot_screen-Vector2(0,68./area.size.y))
+	var sight := -orbit.z
+	mirror.position = Vector3(camera.position.x,-.18-camera.position.y,camera.position.z)
+	mirror.look_at(mirror.position+Vector3(sight.x,-sight.y,sight.z))
 	falls.set_shader_parameter("clock",ms*.001)
 	water.set_shader_parameter("clock",ms*.001)
 	ink.set_shader_parameter("foot",foot)
@@ -181,11 +209,15 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player) -> void:
 	_pose(ms,actor)
 	_blade_trail(ms,actor)
 
+func paper_visibility(uv: Vector2) -> float:
+	var front := lerpf(-.21,1.21,coverage)
+	return smoothstep(front-.21,front+.21,(1.-uv.x)*.69+uv.y*.31)
+
 func project(p: Vector2) -> Vector2:
 	if coverage <= .001: return p
 	var wp := to_world(p)
 	var pixel := camera.unproject_position(wp)/Vector2(view.size)
-	return p.lerp(area.position+pixel*area.size,coverage)
+	return p.lerp(area.position+pixel*area.size,coverage) + (area.position+foot_screen*area.size-eye)*(1.-coverage)
 
 func depth_scale(x: float) -> float:
 	if coverage <= .001: return 1.0
@@ -202,60 +234,108 @@ func sink(amount: float) -> void:
 	figure.rotation.z = amount*.32
 
 func _pose(ms: float, actor: Player) -> void:
-	var phase := clampf(actor.jump_phase,0,1)
-	var air_phase := clampf((phase-.08)/.84,0,1)
-	var flight := sin(PI*air_phase)
-	var slot := _slot(eye.x)
-	var i := mini(floori(slot),stones.size()-2)
-	var side := 1.0 if i%2==0 else -1.0
+	var hop := (ms-first_ms)*(stones.size()-1)/(last_ms-first_ms)
+	var i := clampi(floori(hop),0,stones.size()-2)
+	var u := clampf(hop-i,0,1)
+	var hop_weight := smoothstep(first_ms-270,first_ms-25,ms)
+	if ms > last_ms:
+		i = stones.size()-1
+		u = maxf(0,actor.jump_phase)
+		hop_weight = 1.0 if actor.jump_phase>=0 else 1.0-smoothstep(last_ms,last_ms+270,ms)
+	var left_supports := i%2==0
+	var side := -1.0 if left_supports else 1.0
 	var previous := maxi(0,i-1)
-	var next_yaw := -atan2(stones[i+1].x-stones[i].x,3.90)
+	var next := mini(i+1,stones.size()-1)
 	var prior_yaw := -atan2(stones[i].x-stones[previous].x,3.90)
-	heading = lerp_angle(prior_yaw,next_yaw,smoothstep(0,.32,phase))
+	var next_yaw := -atan2(stones[next].x-stones[i].x,3.90)
+	heading = lerp_angle(prior_yaw,next_yaw,smootherstep(.01,.37,u))*hop_weight
 	figure.rotation = Vector3(0,heading,0)
-	var push := sin(air_phase*TAU)
-	var crouch := .065*(1.-smoothstep(.01,.18,phase))+.11*smoothstep(.78,.98,phase)
-	var hip_y := .77-crouch-.13*flight
-	joints["Pelvis"].position.y = hip_y
-	var strike := actor._slash_alpha if actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY] else 0.0
-	var direction := -1.0 if actor._slash_dir=="left" else 1.0
-	var cut := (1.0-smoothstep(.22,.89,1.-strike))*smoothstep(0,.19,1.-strike) if strike > 0 else 0.0
-	joints["Torso"].rotation = Vector3(-.23-.24*flight+.15*actor._hurt_flash, direction*(.19*push+.87*cut),side*.075*push)
+
+	var stride := actor.stride_phase*PI*.5
+	var flight := sin(PI*smoothstep(.10,.91,u))
+	var drive := smoothstep(.07,.23,u)*(1.-smoothstep(.23,.56,u))
+	var compress := .095*sin(PI*clampf(u/.19,0.,1.))+.07*smoothstep(.70,.96,u)
+	var hip_y := lerpf(.72-.030*cos(2.*stride),.70-compress+.14*drive+.053*flight+.07*smoothstep(.94,1.,u),hop_weight)
+	var weight_shift := lerpf(.024*sin(stride),side*.046*cos(PI*u),hop_weight)
+	joints["Pelvis"].position = Vector3(weight_shift,hip_y,0)
+
+	var attacking := actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY]
+	joints["Dao"].visible = attacking or actor.state==Player.ActionState.PARRY
+	joints["SheathedGrip"].visible = not joints["Dao"].visible
+	var age := 1.-actor._slash_alpha
+	var contact := (1.-smoothstep(.47,1.,age)) if attacking else 0.
+	var follow := smoothstep(0,.28,age)*contact
+	var cut_side := -1. if actor._slash_dir=="left" else 1.
+	var recoil := actor._hurt_flash
+	var twist := lerpf(.19*sin(stride),side*(.20*cos(PI*u)+.19*drive),hop_weight)
+	var lean := lerpf(-.29-.04*sin(stride*2.),-.32-.52*drive-.46*flight+.13*smoothstep(.66,.91,u),hop_weight)
+	joints["Torso"].rotation = Vector3(lean+.33*recoil,twist+cut_side*(.96*follow-.32*contact),weight_shift*1.45)
+	joints["Head"].rotation = Vector3(-.86*lean-.045*drive,-.67*twist-.27*cut_side*follow,-weight_shift)
 	for signum: float in [-1.,1.]:
 		var suffix := "L" if signum<0 else "R"
-		var leading := signum*side
-		var forward := leading*(.053-.34*push)+.085*flight
-		var raised := flight*(.22+.21*(.5+.5*leading*push))
-		var down := hip_y-.055-raised
-		var reach := clampf(sqrt(down*down+forward*forward),.10,.827)
-		var hip_angle := atan2(forward,down)+acos(clampf((.43*.43+reach*reach-.40*.40)/(.86*reach),-1,1))
-		var knee := -acos(clampf((reach*reach-.43*.43-.4*.4)/(.344),-1,1))
-		joints["Thigh"+suffix].rotation.x = hip_angle
-		joints["Thigh"+suffix].rotation.z = signum*flight*(.30+.18*(1.+leading*push))
-		joints["Shin"+suffix].rotation.x = knee
-		joints["Ankle"+suffix].rotation.x = -hip_angle-knee-.20*raised
-		var arm := joints["Shoulder"+suffix]
-		arm.rotation = Vector3(.32-leading*.94*push+.26*flight,0,signum*(.33+.36*flight))
-		joints["Elbow"+suffix].rotation.x = .48+.53*flight
-		joints["Elbow"+suffix].rotation.y = -.84+direction*cut*1.75 if signum>0 else .14
-		if signum>0 and strike>0:
-			var lift := 1.8 if actor._slash_dir=="up" else (.63 if actor._slash_dir=="down" else 1.16)
-			arm.rotation.x += lift*strike
-			arm.rotation.z += direction*cut*1.68
-			joints["Elbow"+suffix].rotation.x -= cut*.68
-		joints["Coat"+suffix].scale.y = .74
-		joints["Coat"+suffix].rotation.x = -.34-.78*flight-.13*leading*push
-		joints["Coat"+suffix].rotation.z = signum*(.13+.28*flight)
-		joints["Ribbon"+suffix].rotation = Vector3(-.10+.20*flight+.13*sin(ms*.012+signum),.80+signum*.25+.20*push,.18*sin(ms*.011))
-	if actor.jump_phase < 0:
-		joints["Torso"].rotation.x = -.12
+		var supporting := (signum<0)==left_supports
+		var airborne_z := .035+.22*smoothstep(.08,.87,u)+.23*flight if supporting else .255*(1.-smoothstep(.04,.69,u))-.51*flight+.035*smoothstep(.74,.98,u)
+		var lift := .145*smoothstep(.10,.81,u)+.35*sin(PI*smoothstep(.12,.86,u)) if supporting else .145*(1.-smoothstep(.03,.47,u))+.46*flight
+		var leg_cycle := sin(stride)*signum
+		var run_lift := maxf(0.,cos(stride)*signum)
+		var ankle := Vector3(signum*(.108+.099*flight*hop_weight),
+				.055+lerpf(.17*run_lift*run_lift,lift,hop_weight),
+				lerpf(.295*leg_cycle,airborne_z,hop_weight))
+		var lock := 0.
+		if hop>=0 and hop<=stones.size()-1:
+			lock = 1.-smoothstep(.045,.15,u) if supporting else smoothstep(.86,.955,u)
+			var mark := stones[i if supporting else next]
+			var contact_yaw := prior_yaw if supporting else next_yaw
+			var offset := Vector3(signum*.108,.055,.035).rotated(Vector3.UP,contact_yaw)
+			ankle = ankle.lerp(figure.to_local(mark+offset),lock)
+		_place_boot(suffix,ankle,(.35*lift-.22*drive)*hop_weight*(1.-lock))
+
+		var sweep_arm := lerpf(signum*.94*sin(stride),signum*side*(.84*cos(PI*u)-.95*sin(TAU*u)),hop_weight)
+		var arm := Vector3(.19+sweep_arm,0.,signum*(.22+.21*flight*hop_weight))
+		arm.x -= (.76 if signum<0. else .14)*flight*hop_weight
+		var elbow := Vector3(.78+.40*maxf(0.,sweep_arm)-.28*flight*hop_weight,signum*.13,0.)
+		var wrist := Vector3(-.22,.08*signum,0.)
+		if signum>0:
+			if attacking:
+				var rising := actor._slash_dir=="up"
+				var overhead := actor._slash_dir=="down"
+				var start_pitch := 2.52 if overhead else (.20 if rising else 1.05)
+				var end_pitch := 2.24 if rising else (.16 if overhead else 1.02)
+				arm = arm.lerp(Vector3(lerpf(start_pitch,end_pitch,smoothstep(0.,.34,age)),cut_side*(.67-1.5*follow),cut_side*(.26+1.17*follow)),contact)
+				elbow = elbow.lerp(Vector3(.95-.87*follow,-.51+cut_side*1.26*follow,.12),contact)
+				wrist += Vector3(-.72+.96*follow,cut_side*.64*follow,cut_side*.36)*contact
+			elif actor.state == Player.ActionState.PARRY:
+				arm = Vector3(1.02,-.53,.32)
+				elbow = Vector3(1.33,-.56,.35)
+		joints["Shoulder"+suffix].rotation = arm
+		joints["Elbow"+suffix].rotation = elbow
+		joints["Wrist"+suffix].rotation = wrist
+		var wind := sin(ms*.013+signum*.57)
+		joints["Coat"+suffix].rotation = Vector3(-.38-.62*drive-.44*flight+.15*sweep_arm,signum*.10,signum*(.10+.16*flight))
+		# Wind carries both tails behind the shoulders as the body dives under the hat.
+		joints["Ribbon"+suffix].rotation = Vector3(-lean+.10+.10*wind,-.62+signum*.14-.36*twist,.11*wind)
+		joints["RibbonEnd"+suffix].rotation = Vector3(.15+.19*sin(ms*.013-.93+signum*.57),-.18+.13*wind,.13*sin(ms*.012-.72))
+
+func _place_boot(suffix: String,target: Vector3, toe_pitch: float) -> void:
+	# Place the ankle in 3D first; solve the knee in the resulting leg plane.
+	var thigh := joints["Thigh"+suffix]
+	var delta := target-(joints["Pelvis"].position+thigh.position)
+	var down := Vector2(delta.x,delta.y).length()
+	var forward := -delta.z
+	var reach := clampf(Vector2(down,forward).length(),.09,.829)
+	var hip := atan2(forward,down)+acos(clampf((.43*.43+reach*reach-.40*.40)/(.86*reach),-1,1))
+	var knee := -acos(clampf((reach*reach-.43*.43-.40*.40)/(.344),-1,1))
+	thigh.quaternion = Quaternion(Vector3.BACK,atan2(delta.x,-delta.y))*Quaternion(Vector3.RIGHT,hip)
+	var shin := joints["Shin"+suffix]
+	shin.rotation = Vector3(knee,0,0)
+	joints["Ankle"+suffix].quaternion = (thigh.quaternion*shin.quaternion).inverse()*Quaternion(Vector3.RIGHT,toe_pitch)
 
 func _blade_trail(ms: float, actor: Player) -> void:
 	while not sweep.is_empty() and (ms < float(sweep[0]["t"]) or ms-float(sweep[0]["t"]) > 128):
 		sweep.pop_front()
-	if actor.state == Player.ActionState.SLASH and (sweep.is_empty() or ms > float(sweep[-1]["t"])):
+	if actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY] and (sweep.is_empty() or ms > float(sweep[-1]["t"])):
 		var sword := joints["Dao"]
-		sweep.append({"t":ms,"edge":sword.to_global(Vector3(.055,-.10,-1.054)), "spine":sword.to_global(Vector3(.018,-.19,-.46))})
+		sweep.append({"t":ms,"edge":sword.to_global(Vector3(.036,.184,-1.015)), "spine":sword.to_global(Vector3(.018,.042,-.46))})
 	blade.clear_surfaces()
 	if sweep.size()<2: return
 	blade.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)

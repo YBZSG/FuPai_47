@@ -278,12 +278,16 @@ func _process(delta: float) -> void:
 		randf_range(-_shake_intensity, _shake_intensity),
 		randf_range(-_shake_intensity, _shake_intensity)
 	)
-	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x, target_cam_y), minf(1.0, delta * 9.0)) + shake_offset
+	var bank_pan := creek.bank_pan(now_ms) if _valley else 0.0
+	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0)) + shake_offset
 
 	if _valley:
 		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player)
 		player.position = creek.project(path_follow.position)-path_follow.position
-		player.modulate.a = 1.0-creek.coverage
+		player.modulate.a = creek.traveler_2d_alpha
+		if _sage.visible:
+			_sage.position = creek.project(_sage.position)
+			_sage.modulate.a = creek.paper_visibility((_sage.position-Vector2(0,70)-creek.area.position)/creek.area.size)
 		terrain.visible = creek.coverage < .999
 		_underbrush.modulate.a = 1.0-creek.coverage
 
@@ -301,11 +305,13 @@ func _process(delta: float) -> void:
 			n_obj.stone_turn = creek.coverage
 			n_obj.position = creek.project(n_obj.route_point)
 			n_obj.scale = Vector2.ONE*clampf(creek.depth_scale(n_obj.route_point.x),.76,1.2)
-			n_obj.stone_clearance = maxf(78.0,(player.global_position.x+142.0-n_obj.position.x)/n_obj.scale.x)*creek.coverage
+			n_obj.cue_clearance = maxf(78.0,(player.global_position.x+142.0-n_obj.position.x)/n_obj.scale.x)*creek.coverage
 		if n_obj.visible and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
 			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
 			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:
 				n_obj.position = path_follow.position + Vector2(92 if _valley else 36,0)
+		if _valley and n_obj.note_data["enemy_type"] == "leaf_fan":
+			n_obj.cue_clearance = maxf(0.0,player.global_position.x+146.-n_obj.position.x)*smoothstep(0.,.30,creek.coverage)
 		var eta := float(n_obj.note_data["time_ms"])-now_ms
 		if n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
 			var badge := n_obj.cue_center()
