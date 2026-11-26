@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+#include "CreekSideInk.gdshaderinc"
 uniform sampler2D fissures : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform vec4 dry : source_color=vec4(.88,.87,.76,1);
 uniform vec4 pool : source_color=vec4(.12,.16,.15,1);
@@ -45,5 +46,5 @@ void fragment(){
 	float dist=length(CAMERA_POSITION_WORLD-p);
 	float air=1.-exp(-pow(dist*(distant_ridge ? .014 : .010),1.48));
 	float mist=.11*exp(-pow((p.y-2.2)/3.8,2.0))*smoothstep(19.,57.,dist);
-	ALBEDO=mix(stone,fog.rgb,clamp(air*.91+mist,0.,.96));
+	ALBEDO=bank_pigment(p,mix(stone,fog.rgb,clamp(air*.85+mist,0.,.94)),distant_ridge ? .72 : .45,CAMERA_POSITION_WORLD.z);
 }

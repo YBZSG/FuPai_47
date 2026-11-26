@@ -35,9 +35,9 @@ handles=[
 [(197,210),(195,153),(197,90),(285,92),(136,171),(69,172),(243,146),(290,134),(266,245),(123,274),(99,328),(236,280),(277,328)],
 [(195,223),(186,163),(183,94),(277,120),(119,177),(102,124),(237,202),(295,203),(268,279),(138,277),(112,331),(222,287),(260,331)],
 [(201,216),(171,160),(126,111),(218,109),(162,209),(142,217),(168,191),(150,211),(256,268),(167,281),(169,317),(212,283),(233,317)]]
-rigs={}
-for row,(name,image) in enumerate([('archer',archer),('sage',sage),('salute',salute)]):
-    bones=np.array(handles[row]); alpha=np.asarray(image)[:,:,3]
+def bind(image, markers):
+    bones=np.array(markers); alpha=np.asarray(image)[:,:,3]
+    height,width=alpha.shape
     solid=nd.binary_dilation(alpha>35,iterations=2)[::3,::3]
     h,w=solid.shape
     iy,ix=np.nonzero(solid); nearest=nd.distance_transform_edt(~solid,return_distances=False,return_indices=True)
@@ -63,11 +63,30 @@ for row,(name,image) in enumerate([('archer',archer),('sage',sage),('salute',sal
             indices_at[x,y]=len(verts)
             verts.append([x,y,*map(int,ids),round(float(weights[0]),4),round(float(weights[1]),4)])
         return indices_at[x,y]
-    for y in range(0,362,12):
-        for x in range(0,362,12):
-            y2=min(362,y+12);x2=min(362,x+12)
+    for y in range(0,height,12):
+        for x in range(0,width,12):
+            y2=min(height,y+12);x2=min(width,x+12)
             if not alpha[y:y2,x:x2].max():continue
             a,b,c,e=vertex(x,y),vertex(x2,y),vertex(x2,y2),vertex(x,y2)
             tris.extend([a,b,c,a,c,e])
-    rigs[name]={'joints':dict(zip(names,bones.tolist())),'vertices':verts,'triangles':tris}
+    return {'joints':dict(zip(names,bones.tolist())),'vertices':verts,'triangles':tris}
+
+rigs={name:bind(image,markers) for (name,image),markers in zip([('archer',archer),('sage',sage),('salute',salute)],handles)}
 (OUT/'valley_enemy_rigs.json').write_text(json.dumps(rigs,separators=(',',':'))+'\n',encoding='utf8')
+
+
+# New campaign opponents share the same thirteen anatomical markers. For the
+# horse the arm chain starts at the withers and ends at the muzzle.
+chapter_atlas=Image.open(OUT/'chapter_fighters.png').convert('RGBA')
+chapter_handles={
+    'thrower': [(257,307),(238,216),(230,155),(317,157),(152,246),(64,218),(345,253),(380,193),(383,375),(156,400),(124,478),(371,408),(396,478)],
+    'keeper': [(276,293),(267,209),(268,139),(357,149),(175,239),(130,199),(406,227),(389,279),(385,373),(163,405),(106,477),(407,405),(443,477)],
+    'captain': [(256,292),(245,217),(229,146),(330,141),(144,222),(101,154),(358,239),(421,295),(416,372),(139,409),(98,475),(383,412),(426,476)],
+    'knife': [(254,297),(235,225),(234,161),(360,156),(155,239),(98,218),(335,258),(380,293),(366,339),(145,395),(104,467),(358,392),(399,466)],
+    'horse': [(251,250),(149,215),(99,130),(155,125),(71,155),(42,200),(132,271),(118,344),(427,302),(202,365),(183,465),(392,369),(423,462)],
+    'general': [(257,273),(257,208),(253,136),(319,94),(177,239),(134,193),(355,248),(405,283),(387,231),(167,384),(126,465),(356,382),(389,465)]}
+campaign={}
+for index,(name,markers) in enumerate(chapter_handles.items()):
+    x,y=index%3*512,index//3*512
+    campaign[name]=bind(chapter_atlas.crop((x,y,x+512,y+512)),markers)
+(OUT/'chapter_fighter_rigs.json').write_text(json.dumps(campaign,separators=(',',':'))+'\n',encoding='utf8')

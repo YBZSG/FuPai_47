@@ -11,6 +11,8 @@ const ROCK_WASH := preload("res://assets/art/valley_rock_wash.png")
 const STONES := preload("res://assets/art/valley_stones.png")
 const UNDERSTORY := preload("res://assets/art/valley_understory.png")
 const MOSS_LEDGE := preload("res://assets/art/valley_moss_ledge.png")
+const STRUCTURES := preload("res://assets/art/campaign_structures.png")
+var chapter_style := -1
 # 取图集实测的冠顶和根颈，单位为对应区域内的像素。
 const FRAMES := [Rect2(12,103,615,461),Rect2(645,30,664,539),Rect2(26,612,534,566),Rect2(577,646,732,529)]
 const CROWNS := [Vector2(265,16),Vector2(287,17),Vector2(397,18),Vector2(343,16)]
@@ -21,6 +23,9 @@ var soil := PackedVector2Array()
 var grove: Array[Dictionary] = []
 var understory: Array[Dictionary] = []
 var creek_floor: Dictionary[int, bool] = {}
+var bridge_water: Dictionary[float,float] = {}
+var quay_end := Vector2.INF
+const QUAY_LENGTH := 2300.
 var moss_ledges: Array[ArrayMesh] = []
 var canopy_sections: Array[Vector2] = []
 
@@ -41,6 +46,7 @@ func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 		if start >= duration_ms: break
 		var end := minf(duration_ms,float(plan[index+1][0])) if index+1 < plan.size() else duration_ms
 		var kind := str(item[1])
+		if chapter_style>=4 and kind=="roof": kind="quay"
 		if kind == "pine" and ink_valley:
 			if not canopy_sections.is_empty() and canopy_sections[-1].y == start:
 				canopy_sections[-1].y = end
@@ -64,10 +70,14 @@ func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 				leap = minf(210, (stop-next)*0.076) * (1.0 if kind=="pine" else 0.68)
 			spans.append({"a":next,"b":stop,"y0":origin,"y1":dest,"lift":leap,"kind":kind,"n":n})
 			footprints.append(Vector2(float(x_at.call(next)),origin))
+			if kind=="bridge" and chapter_style in [1,4,5]:
+				bridge_water[footprints[-1].x]=maxf(y,y+rise)+180.
 			next = stop
 			n += 1
 		y += rise
 	footprints.append(Vector2(float(x_at.call(duration_ms)),y))
+	if chapter_style>=4 and spans[-1]["kind"]=="bridge":
+		quay_end=footprints[-1]
 	_plant_landscape()
 	var which := 0
 	var length := 0.0
@@ -109,7 +119,7 @@ func ground_at(ms: float) -> float:
 func canopy_camera_offset(ms: float) -> float:
 	for section in canopy_sections:
 		if ms >= section.x-1400 and ms <= section.y+1400:
-			var framing := 100. if section.x<32000. else 285.
+			var framing := 100. if section.x<32000. else 154.
 			return framing*smoothstep(section.x-1400,section.x+1400,ms)*(1.0-smoothstep(section.y-1400,section.y+1400,ms))
 	return 0.0
 
@@ -149,12 +159,14 @@ func archer_perch(ms: float) -> Vector2:
 func _plant_landscape() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR
 	var pins := PackedVector2Array()
+	var far_bank := false
 	for i in range(footprints.size()):
 		var p := footprints[i]
 		var before := str(spans[maxi(0,i-1)]["kind"])
 		var after := str(spans[mini(i,spans.size()-1)]["kind"])
 		var ground := p
-		if before == "pine" and after == "pine" and i%8 != 2:
+		far_bank = ink_valley and after=="pine" and (before=="stone" or far_bank)
+		if far_bank or (before == "pine" and after == "pine" and i%8 != 2):
 			var variant: int = [0,1,3,0,2,3,1][i%7]
 			var tree_height: float = [290,244,345,266,318][i%5]
 			if ink_valley: tree_height = [725,665,780,705,760][i%5]
@@ -298,6 +310,10 @@ func _draw() -> void:
 	var left := cam.get_screen_center_position().x - viewport_size.x*0.5 - 420
 	var right := left + viewport_size.x + 840
 	var bottom := cam.get_screen_center_position().y + viewport_size.y*0.5 + 260
+	if chapter_style>0:
+		left -= viewport_size.x*.36
+		right += viewport_size.x*.36
+		bottom += viewport_size.y*.55
 	for patch: Dictionary in understory:
 		var root_pos: Vector2 = patch["root"]
 		if root_pos.x < left or root_pos.x > right: continue
@@ -327,6 +343,17 @@ func _draw() -> void:
 		var a := soil[i]
 		var b := soil[i+1]
 		if b.x<left or a.x>right: continue
+		if a.x>=quay_end.x: continue
+		if bridge_water.has(a.x):
+			# Leave the painted river visible through the arches. The bank falls away at either abutment.
+			var first := i==0 or not bridge_water.has(soil[i-1].x)
+			var last := not bridge_water.has(b.x) and b.x!=quay_end.x
+			if first:
+				b = Vector2(lerpf(a.x,b.x,.28),bottom)
+			elif last:
+				a = Vector2(lerpf(a.x,b.x,.72),bottom)
+			else:
+				continue
 		var floor_y := maxf(bottom,maxf(a.y,b.y)+5)
 		var poly := PackedVector2Array([a,b,Vector2(b.x,floor_y),Vector2(a.x,floor_y)])
 		var uv := PackedVector2Array([Vector2(a.x/1100,0),Vector2(b.x/1100,0),Vector2(b.x/1100,(floor_y-b.y)/550),Vector2(a.x/1100,(floor_y-a.y)/550)])
@@ -336,6 +363,11 @@ func _draw() -> void:
 			draw_polygon(poly,PackedColorArray([Color("#adb6aa"),Color("#adb6aa"),Color("#e7dfcb"),Color("#e7dfcb")]),uv,ROCK_WASH)
 			if moss_ledges[i]:
 				draw_mesh(moss_ledges[i],MOSS_LEDGE)
+		elif chapter_style>0:
+			var shade: Color = [Color.WHITE, Color("#a39c82"),Color("#948971"),Color("#616371"),Color("#87978a"),Color("#535e68")][chapter_style]
+			var clay := shade.lightened(.27)
+			draw_polygon(poly,PackedColorArray([shade,shade,clay,clay]),uv,ROCK_WASH)
+			draw_line(a,b,shade.darkened(.23),3.,true)
 		else:
 			draw_polygon(poly,PackedColorArray([Color("#dde2d6")]),uv,EARTH)
 			draw_line(a,b,Color("#6e806d7f"),2.6,true)
@@ -344,6 +376,9 @@ func _draw() -> void:
 		var b := footprints[i+1]
 		if b.x < left or a.x > right: continue
 		var kind := str(spans[i]["kind"])
+		if chapter_style>0 and kind in ["bridge","roof","scaffold"]:
+			_draw_structure(a,b,kind)
+			continue
 		if kind == "stone" and ink_valley:
 			var start_bank: bool = i == 0 or spans[i-1]["kind"] != "stone"
 			var end_bank: bool = i == spans.size()-1 or spans[i+1]["kind"] != "stone"
@@ -385,8 +420,58 @@ func _draw() -> void:
 			for k in range(5):
 				var rail := a.lerp(b,k/5.0)
 				draw_line(rail,rail+Vector2(0,-52),Color("#758174"),6,true)
+	if quay_end.is_finite() and right>quay_end.x:
+		var level := bridge_water[footprints[-2].x]
+		var sy := (level-quay_end.y)/(332.-105.)
+		var height := 252.*sy
+		var tint := Color("#bdc1d2") if chapter_style==5 else Color("#e2dfce")
+		var width := QUAY_LENGTH/9.
+		for i in 9:
+			var source := Rect2(1086.+(31. if i%2==0 else 848.),362.+80.,185.,252.)
+			var pos := quay_end+Vector2(i*width,-25.*sy)
+			draw_texture_rect_region(STRUCTURES,Rect2(pos,Vector2(width+1.,height)),source,tint)
 	if not ink_valley:
 		draw_guide(self)
+
+func _draw_structure(a: Vector2,b: Vector2,kind: String) -> void:
+	var index := 2 if kind=="roof" else (1 if kind=="scaffold" else (3 if chapter_style>=4 else 0))
+	var span := kind=="bridge"
+	var width := b.x-a.x+3. if span else (390. if kind=="roof" else 343.)
+	var origin := a-Vector2(1.,0.) if span else a-Vector2(width*.5,0.)
+	var slope := (b.y-a.y)/(b.x-a.x) if span else 0.
+	var walk: float = [159.,68.,45.,105.][index]
+	var cell := Vector2(1086*(index%2),362*floori(index/2.))
+	var source := Rect2(cell+Vector2(25.,0.),Vector2(1037,341))
+	var tint := Color("#bdc1d2") if chapter_style in [3,5] else Color("#e2dfce")
+	if span and bridge_water.has(a.x):
+		source.size.y=332.
+		var level := bridge_water[a.x]
+		var rail_ratio := walk/(source.size.y-walk)
+		var top_l := Vector2(a.x-1.,a.y-(level-a.y)*rail_ratio)
+		var top_r := Vector2(b.x+1.,b.y-(level-b.y)*rail_ratio)
+		var foot_l := Vector2(top_l.x,level)
+		var foot_r := Vector2(top_r.x,level)
+		var uv := Rect2(source.position/STRUCTURES.get_size(),source.size/STRUCTURES.get_size())
+		var corners := PackedVector2Array([uv.position,Vector2(uv.end.x,uv.position.y),uv.end,Vector2(uv.position.x,uv.end.y)])
+		# Broken horizontal reflections keep the river visible between bands of wet ink.
+		for ripple in 6:
+			var near := .014*ripple*ripple
+			var far := near+.022+.003*ripple
+			var drift := Vector2(4.*sin(.002*clock_ms+ripple*1.7),0.)
+			var l := Vector2(0.,(level-top_l.y)*.44)
+			var r := Vector2(0.,(level-top_r.y)*.44)
+			var water := PackedVector2Array([foot_l+drift+l*far,foot_r+drift+r*far,foot_r+drift+r*near,foot_l+drift+l*near])
+			var reflected_uv := PackedVector2Array([corners[3].lerp(corners[0],far),corners[2].lerp(corners[1],far),
+				corners[2].lerp(corners[1],near),corners[3].lerp(corners[0],near)])
+			var wet := Color("#6d7972",.30*(1.-near*1.8))
+			draw_polygon(water,PackedColorArray([wet]),reflected_uv,STRUCTURES)
+		draw_polygon(PackedVector2Array([top_l,top_r,foot_r,foot_l]),PackedColorArray([tint]),corners,STRUCTURES)
+		return
+	var depth := maxf(100.,maxf(soil_height(origin.x)-a.y,soil_height(origin.x+width)-a.y)+38.)
+	var sy := depth/(source.size.y-walk)
+	draw_set_transform_matrix(Transform2D(Vector2(1.,slope),Vector2.DOWN,origin))
+	draw_texture_rect_region(STRUCTURES,Rect2(0.,-walk*sy,width,source.size.y*sy),source,tint)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func draw_guide(canvas: CanvasItem, creek: CreekCrossing = null) -> void:
 	var first := maxi(0,floori((clock_ms-360)/STEP))

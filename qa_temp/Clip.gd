@@ -19,11 +19,24 @@ func _ready() -> void:
 	if "--half-stride-review" in OS.get_cmdline_user_args():
 		GameManager.practice_phrase = 0
 		GameManager.practice_rate = .5
+	var chapter_slot := OS.get_cmdline_user_args().find("--chapter-film")
+	if chapter_slot>=0:
+		GameManager.chapter = int(OS.get_cmdline_user_args()[chapter_slot+1])
+		GameManager.current_chart_path = Campaign.path_for(GameManager.chapter)
 	super()
 	keyboard_review = "--keyboard-review" in OS.get_cmdline_user_args() or "--action-keys-review" in OS.get_cmdline_user_args()
 	if "--keyboard-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(300,8200)]
 	music_review = "--accompaniment-review" in OS.get_cmdline_user_args()
+	if "--painted-creek" in OS.get_cmdline_user_args():
+		excerpts = [Vector2(46800,71800)]
+	if chapter_slot>=0:
+		var opening: float = [0.,31100.,91500.,31000.,90700.,114850.][GameManager.chapter]
+		excerpts = [Vector2(opening,opening+4200.)]
+		if "--passage-film" in OS.get_cmdline_user_args():
+			excerpts=[Vector2(_passage.entrance-450.,_passage.exit_ms+520.)]
+	if "--gold-review" in OS.get_cmdline_user_args():
+		excerpts=[Vector2(94500.,98600.)]
 	if "--enemy-review" in OS.get_cmdline_user_args():
 		excerpts = [Vector2(5700,9480),Vector2(12610,14300),Vector2(55900,58840),
 			Vector2(66100,67400),Vector2(79400,82050),Vector2(117500,119580)]

@@ -27,6 +27,7 @@ var planted_at := Vector2.ZERO
 const ARROW_FLIGHT_MS := 475.
 var fan_source: ValleyDuel
 var archer: ValleyPuppet
+var fighter: ChapterFighter
 var launches := PackedFloat64Array()
 var arrow_origins := PackedVector2Array()
 var feedback_ms := -INF
@@ -35,6 +36,7 @@ var straw_release_ms := INF
 
 
 func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array = PackedVector2Array()) -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	note_data = data
 	route_point = world_pos
 	position = world_pos
@@ -53,6 +55,8 @@ func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array
 	hide()
 
 func cue_center() -> Vector2:
+	if fighter:
+		return Vector2(49,maxf(-239. if fighter.horse else -201.,cue_top_limit))
 	if valley and note_data["enemy_type"] == "bamboo":
 		var y := maxf(-253. if note_data["dir"]=="down" else -306.,cue_top_limit)
 		return Vector2(125.+64.*smoothstep(-256.,-170.,y),y)
@@ -97,6 +101,8 @@ func _process(delta: float) -> void:
 		if resolved and not is_finite(straw_release_ms): straw_release_ms=feedback_ms
 	if not visible:
 		return
+	if fighter:
+		cue_top_limit = get_viewport().get_camera_2d().get_screen_center_position().y-get_viewport_rect().size.y*.35-position.y
 	if archer: update_archer_pose(Conductor.song_time_ms,resolved)
 	_ink = clampf(2.0 - 2.0*remaining/window, 0, 1)
 	_approach = clampf(remaining/window,0,1)
@@ -134,6 +140,13 @@ func _draw() -> void:
 				_guide(center,_approach)
 				for i in note_data["volley"].size():
 					var shot: Dictionary = note_data["volley"][i]
+					if fighter:
+						var flight := 1.-(float(shot["time_ms"])-Conductor.song_time_ms)/ARROW_FLIGHT_MS
+						if shot["state"]=="pending" and flight>=0. and flight<=1.:
+							if not arrow_origins[i].is_finite(): arrow_origins[i]=fighter.hand
+							var pebble := arrow_origins[i].lerp(center,flight)-Vector2(0,43.*sin(PI*flight))
+							Brush.line(self,pebble+Vector2(9.,4.),pebble,8.,Color(Ink.BLACK,_ink),-.8)
+						continue
 					if valley and enemy in ["archer_volley","leaf_fan"]:
 						var u := 1.-(float(shot["time_ms"])-Conductor.song_time_ms)/ARROW_FLIGHT_MS
 						if shot["state"]=="pending" and u>=0. and u<=1. and arrow_origins[i].is_finite():
@@ -159,7 +172,7 @@ func _draw() -> void:
 			"frenzy":
 				_paper(center,RADIUS)
 				var n := int(note_data["frenzy_taps"])
-				_glyph(center,"斩",41,Color(OCHRE,_ink))
+				draw_texture_rect(Ink.ZHAN, Rect2(center-Vector2(34,34),Vector2(68,68)), false, Color("#764619",_ink))
 				for k in range(int(note_data["fever_max_taps"])):
 					var a := -PI/2 + TAU*k/int(note_data["fever_max_taps"])
 					var dot := center+Vector2.from_angle(a)*(RADIUS+10)
@@ -250,9 +263,6 @@ func _slash(c: Vector2) -> void:
 	for k in range(left):
 		draw_circle(c+Vector2((k-(left-1)*0.5)*13,52),3,Color(SILVER,_ink))
 
-func _glyph(c: Vector2, value: String, size_px: int, color: Color) -> void:
-	draw_string(ThemeDB.get_project_theme().default_font,c+Vector2(-32,size_px*0.34),value,HORIZONTAL_ALIGNMENT_CENTER,64,size_px,color)
-
 func _enemy(kind: String) -> void:
 	var resolved := str(note_data["state"]) in ["completed", "missed"]
 	var opacity := _ink * (_hit if resolved else 1.0)
@@ -266,6 +276,9 @@ func _enemy(kind: String) -> void:
 		var sample := progress * (trail_local_points.size() - 1)
 		var index := floori(sample)
 		contact = trail_local_points[index].lerp(trail_local_points[mini(index + 1, trail_local_points.size() - 1)], sample - index)
+	if fighter:
+		if not fighter.horse: fighter.paint(self,self,contact,opacity)
+		return
 	if valley and kind != "stone":
 		match kind:
 			"straw":

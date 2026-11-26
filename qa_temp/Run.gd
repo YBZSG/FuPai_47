@@ -312,7 +312,10 @@ func run() -> void:
 		and not g.creek.figure.visible and g.creek.traveler_2d_alpha==1.,"painted actors return in front of the same 3D river and pavilion")
 	Conductor.song_time_ms = 69000.
 	g._process(1.)
-	check(g.creek.bank_foreground==1. and g.creek.bank_wash==1. and g.creek.turn==0.,"the 2D canopy keeps the river scenery through the next phrase")
+	check(g.creek.bank_foreground==1. and g.creek.bank_wash==1. and g.creek.turn==0. and g.creek.painted_bank.visible and not g.creek.paper.visible and g.creek.view.render_target_update_mode==SubViewport.UPDATE_DISABLED and g.creek.reflected.render_target_update_mode==SubViewport.UPDATE_DISABLED,"the painted river takes over both live render targets on the far bank")
+	var pin := g.creek.painted_bank.position+Vector2(g.creek.painted_bank.texture.get_size())*g.creek.painted_bank.scale*CreekCrossing.PAINTED_PIN
+	var projected := g.creek.area.position+g.creek.camera.unproject_position(CreekCrossing.ROOF_PIN)/Vector2(g.creek.view.size)*g.creek.area.size
+	check(pin.distance_to(projected)<32., "painted pavilion and 3D roof share the frame (%.1f px)"%pin.distance_to(projected))
 	for t: float in [64000.,64500.,65400.,67500.,76000.]:
 		Conductor.song_time_ms = t
 		g._process(1.)
@@ -475,6 +478,20 @@ func run() -> void:
 		g = get_tree().current_scene as GameStage
 		var j := g.judge_engine
 		var chart := g._chart_data
+		if chapter>0 and visual:
+			var passage := g._passage
+			var area := Rect2(g.camera.get_screen_center_position()-g.get_viewport_rect().size*.5,g.get_viewport_rect().size)
+			var feet := g.path_follow.position
+			var expected := feet-area.position
+			var mask := g.get_viewport().canvas_cull_mask
+			passage.set_time(passage.entrance,area,feet)
+			check(passage.project_actor(feet).distance_to(expected)<3., "chapter %d side projection meets its 2D entrance" % (chapter+1))
+			passage.set_time(passage.entrance+2300.,area,feet)
+			check(passage.amount>.99 and passage.turning, "chapter %d reaches its oblique camera" % (chapter+1))
+			passage.set_time(passage.exit_ms,area,feet)
+			check(passage.project_actor(feet).distance_to(expected)<3., "chapter %d side projection meets its 2D exit" % (chapter+1))
+			passage.set_time(passage.exit_ms+400.,area,feet)
+			check(not passage.turning and g.get_viewport().canvas_cull_mask==mask, "chapter %d releases the capture layers" % (chapter+1))
 		for raw: Dictionary in chart["notes"]:
 			var t := float(raw["time_ms"])
 			var n: Dictionary = j.notes[int(raw["id"])-1]
@@ -597,7 +614,7 @@ func run() -> void:
 			g._update_active_phrase(96000)
 			g.judge_engine._process(0)
 			check(g.judge_engine.notes[0]["type"]=="slash" and g.hud._fever_orb.mouse_filter==Control.MOUSE_FILTER_STOP,"manual replay waits for the full ink orb")
-			g.hud.fever_orb_clicked.emit()
+			click_control(g.hud._fever_orb)
 			g.judge_engine._process(0)
 			check(g.judge_engine.notes[0]["type"]=="frenzy","manual ink orb converts the replay to gold")
 			var roll: Dictionary = g.judge_engine.notes[0]

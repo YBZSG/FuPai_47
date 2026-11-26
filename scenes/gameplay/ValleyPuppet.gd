@@ -17,16 +17,19 @@ var triangles: PackedInt32Array
 var influences: Array[Vector3i] = []
 var weights: Array[Vector3] = []
 var form_name: StringName
+var atlas: Texture2D
 var fan_open := .7
 var fan_turn := 0.
 var bow_draw := 0.
 var arrow_ready := false
 var bow_pitch := 0.
 
-func _init(form: StringName) -> void:
+func _init(form: StringName, painted: Texture2D = ART, rigs: JSON = RIGS, cell_origin: Vector2 = Vector2.ZERO) -> void:
 	form_name = form
-	var column: int = {"archer":0,"sage":1,"salute":3}[form]
-	var rig: Dictionary = RIGS.data[form]
+	atlas = painted
+	if painted==ART:
+		cell_origin.x = 362.*float({"archer":0,"sage":1,"salute":3}[form])
+	var rig: Dictionary = rigs.data[form]
 	for key: String in NAMES:
 		var p: Array = rig["joints"][key]
 		anchor.append(Vector2(p[0],p[1]))
@@ -34,7 +37,7 @@ func _init(form: StringName) -> void:
 	for v: Array in rig["vertices"]:
 		var p := Vector2(v[0],v[1])
 		rest.append(p)
-		uv.append((p+Vector2(362*column,0))/ART.get_size())
+		uv.append((p+cell_origin)/atlas.get_size())
 		influences.append(Vector3i(int(v[2]),int(v[3]),int(v[4])))
 		weights.append(Vector3(float(v[5]),float(v[6]),1.-float(v[5])-float(v[6])))
 	vertices.resize(rest.size())
@@ -53,7 +56,7 @@ func draw(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
 		vertices[i] = (bones[ids.x]*p)*w.x+(bones[ids.y]*p)*w.y+(bones[ids.z]*p)*w.z
 	canvas.draw_set_transform_matrix(frame)
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),triangles,vertices,PackedColorArray([tint]),uv,
-		PackedInt32Array(),PackedFloat32Array(),ART.get_rid())
+		PackedInt32Array(),PackedFloat32Array(),atlas.get_rid())
 	if form_name==&"sage": _draw_fan(canvas,frame,tint)
 	elif form_name==&"archer": _draw_bow(canvas,frame,tint)
 	canvas.draw_set_transform(Vector2.ZERO)

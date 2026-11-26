@@ -5,10 +5,13 @@ render_mode unshaded, cull_disabled;
 // Unwrapped elements (face, steel, fan ribs) retain their hand-set ink values.
 uniform sampler2D wash : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform float leaving = 1.0;
+instance uniform bool folding_fan = false;
 varying vec3 normal_world;
+varying vec3 sheet;
 
 void vertex() {
 	normal_world = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	sheet = VERTEX;
 }
 
 void fragment() {
@@ -28,9 +31,18 @@ void fragment() {
 	float light = dot(normalize(normal_world),normalize(vec3(.48,.84,-.28)));
 	// Ink stays matte across a turning sleeve. The broad mark has priority
 	// over the small changes of surface normal around a fold.
-	float shadow = 1.-smoothstep(-.32,-.06,light+.16*(value-.38));
-	float dye = mix(1.,.99-.48*pooled_ink+.065*loaded,garment);
+	float shadow = 1.-smoothstep(-.28,.08,light+.24*(value-.38));
+	float seam = (1.-smoothstep(.035,.10,min(fract(UV.x),1.-fract(UV.x))))*smoothstep(.08,.35,UV.y);
+	float dye = mix(1.,1.04-.55*pooled_ink+.07*loaded-.12*seam,garment);
 	vec3 color = base*dye*mix(vec3(1.01,1.01,.98),vec3(.81,.85,.82),shadow);
 	float edge = 1.-smoothstep(.035,.13+.055*pooled_ink,abs(dot(normalize(NORMAL),VIEW)));
-	ALBEDO = mix(color,color*vec3(.39,.45,.43),edge*garment);
+	float charcoal=1.-smoothstep(.018,.075,max(base.r,max(base.g,base.b)));
+	ALBEDO = mix(color,color*vec3(.32,.39,.37),max(edge*garment,.62*charcoal));
+	if (folding_fan) {
+		float original = dot(base,vec3(.28,.59,.13));
+		float leaf = smoothstep(.14,.36,original);
+		float wash_line = texture(wash,clamp(vec2(.52+sheet.y,1.+sheet.z*1.6),.01,.99)).r;
+		vec3 silk = mix(vec3(.32,.335,.277),vec3(.58,.60,.51),smoothstep(.23,.72,wash_line));
+		ALBEDO = mix(vec3(.034,.038,.032),silk,leaf)*mix(.89,1.,1.-shadow);
+	}
 }

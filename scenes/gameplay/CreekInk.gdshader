@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+#include "CreekSideInk.gdshaderinc"
 uniform bool figure = false;
 uniform bool old_wood = false;
 uniform vec4 mist : source_color = vec4(.88,.85,.74,1.);
@@ -41,5 +42,5 @@ void fragment() {
 		float edge=abs(dot(normalize(CAMERA_POSITION_WORLD-place),n));
 		ink*=mix(.74,1.,smoothstep(.025,.21,edge));
 	}
-	ALBEDO=ink;
+	ALBEDO=bank_pigment(place,ink,old_wood ? .28 : .48,CAMERA_POSITION_WORLD.z);
 }

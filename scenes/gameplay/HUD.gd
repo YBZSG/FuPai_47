@@ -211,6 +211,7 @@ func _build_ui() -> void:
 
 	# 中央判定飘字
 	_judge_label = InkVerdict.new()
+	_judge_label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.add_child(_judge_label)
 	_judge_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_judge_label.anchor_top = .24
@@ -265,6 +266,7 @@ func _build_ui() -> void:
 	# 右下角「斩」能量瓶（严格遵守 MOUSE_FILTER_IGNORE / STOP 规则）
 	_fever_orb = Control.new()
 	_fever_orb.name = "FeverOrb"
+	_fever_orb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_fever_orb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_fever_orb.offset_left = -200.0
 	_fever_orb.offset_top = -200.0
@@ -560,25 +562,33 @@ func _draw_fever_orb() -> void:
 	radius *= .90
 	# 液面填充（水平裁剪近似圆内液面）
 	if fill_ratio >= 0.999:
-		_fever_orb.draw_circle(center, radius, Color("#668fa7"))
+		_fever_orb.draw_circle(center, radius, Color("#9a682d") if _fever_active else Color("#668fa7"))
 	elif fill_ratio > 0.005:
 		var start := asin(1.0 - fill_ratio * 2.0)
 		var surface := PackedVector2Array()
 		for i in range(41):
 			var angle := lerpf(start, PI - start, i / 40.0)
 			surface.append(center + Vector2(cos(angle),sin(angle)) * radius)
-		_fever_orb.draw_colored_polygon(surface, Color("#c7964d") if _fever_active else Color("#789bab"))
+		_fever_orb.draw_colored_polygon(surface, Color("#9a682d") if _fever_active else Color("#678898"))
 	var ink_ring := preload("res://assets/art/ink_circle.png")
 	_fever_orb.draw_texture_rect(ink_ring,Rect2(Vector2.ZERO,size),false,Color(1,1,1,.90))
 	if _fever_active or _fever_orb.mouse_filter == Control.MOUSE_FILTER_STOP:
 		Brush.arc_stroke(_fever_orb,center,radius+9,-1.46,1.1+.46*_beat_pulse,6+2*_beat_pulse,Color("#af8139"))
-	var font: Font = preload("res://assets/fonts/brush.ttf")
-	if font != null:
-		var text_col: Color = Color(1.0, 0.98, 0.90, 1.0) if fill_ratio > 0.45 else Color(0.14, 0.14, 0.16, 1.0)
-		_fever_orb.draw_string(font, center + Vector2(-44.0, 22.0), "斩", HORIZONTAL_ALIGNMENT_CENTER, 88.0, 65, text_col)
-		if _fever_active:
-			var sec_left: float = _fever_time_left_ms / 1000.0
-			_fever_orb.draw_string(font, center + Vector2(-36.0, -radius - 12.0), "%.1fs" % sec_left, HORIZONTAL_ALIGNMENT_CENTER, 72.0, 18, Color(0.88, 0.56, 0.10, 1.0))
+	var mark_size := Vector2.ONE*radius*1.36
+	var mark := Rect2(center-mark_size*.5,mark_size)
+	var waterline := center.y+radius*(1.-2.*fill_ratio)
+	var split := clampf((waterline-mark.position.y)/mark_size.y,0.,1.)
+	for section: Vector2 in [Vector2(0.,split),Vector2(split,1.-split)]:
+		if section.y<=0.: continue
+		var uv := Rect2(0.,section.x,1.,section.y)
+		_fever_orb.draw_texture_rect_region(Ink.ZHAN,Rect2(mark.position+uv.position*mark_size,uv.size*mark_size),
+			Rect2(uv.position*Ink.ZHAN.get_size(),uv.size*Ink.ZHAN.get_size()),Ink.BLACK if section.x==0. and split>0. else Color("#fff6dc"))
+	if _fever_active:
+		var sec_left := _fever_time_left_ms / 1000.0
+		var baseline := center+Vector2(-39.,-radius-12.)
+		var countdown := "%.1fs" % sec_left
+		_fever_orb.draw_string_outline(Ink.BRUSH,baseline,countdown,HORIZONTAL_ALIGNMENT_CENTER,78.,23,3,Ink.PAPER)
+		_fever_orb.draw_string(Ink.BRUSH,baseline,countdown,HORIZONTAL_ALIGNMENT_CENTER,78.,23,Color("#784b20"))
 
 func set_stage_title(title: String) -> void:
 	_stage_label.text = title

@@ -40,6 +40,9 @@ var _stream: AudioStream
 var _backdrop: AtlasTexture
 var _active_phrase: int = -1
 var _valley := false
+var _chapter_paper: Sprite2D
+var _rider: CampaignRider
+var _passage: CampaignPassage
 var _combat_ink: CombatInk
 var _accompaniment: ValleyPercussion
 var _sage: ValleyDuel
@@ -61,6 +64,24 @@ func _ready() -> void:
 	_chart_data = EndlessScore.assemble() if GameManager.endless else Campaign.chart(GameManager.current_chart_path)
 	_valley = _chart_data["song_id"] == "valley"
 	_backdrop = Ink.landscape(Campaign.PLATES[GameManager.chapter])
+	if not GameManager.endless and Campaign.IDS.find(_chart_data["song_id"])>0:
+		_chapter_paper = Sprite2D.new()
+		var number := GameManager.chapter
+		_chapter_paper.texture = preload("res://assets/art/bridge_stockade.png") if number<3 else preload("res://assets/art/gallery_watergate.png")
+		var sheet := _chapter_paper.texture.get_size()
+		var lower := number==2 or number>=4
+		_chapter_paper.region_enabled = true
+		_chapter_paper.region_rect = Rect2(1.,sheet.y*.5+1. if lower else 1.,sheet.x-2.,sheet.y*.5-2.)
+		_chapter_paper.z_index = -2
+		var wash := ShaderMaterial.new()
+		wash.shader = preload("res://scenes/gameplay/CampaignPaper.gdshader")
+		wash.set_shader_parameter("chapter",number)
+		_chapter_paper.material = wash
+		add_child(_chapter_paper)
+		if number>=4:
+			_rider=CampaignRider.new()
+			_rider.z_index=16
+			add_child(_rider)
 	_stream = _chart_data["stream"] if GameManager.endless else (BeatGenerator.create_demo_track(120, 17) if str(_chart_data["audio_path"]).begins_with("procedural:") else load(str(_chart_data["audio_path"])))
 	_speed_segments.assign(_chart_data["speed_segments"])
 	_phrases.assign(_chart_data["phrases"])
@@ -81,6 +102,10 @@ func _ready() -> void:
 	_bursts.z_index = 12
 	add_child(_bursts)
 	_build_route_curve()
+	if _chapter_paper:
+		_passage=CampaignPassage.new()
+		add_child(_passage)
+		_passage.configure(self)
 	if _valley:
 		player.stage_fx = true
 		creek = CreekCrossing.new()
@@ -198,6 +223,7 @@ func _build_route_curve() -> void:
 		for phrase: Dictionary in _phrases:
 			layout.append([phrase["start_ms"],kinds[int(phrase["plate"])],-55])
 	terrain.ink_valley = _valley
+	terrain.chapter_style = GameManager.chapter if _chapter_paper else -1
 	terrain.build(layout,duration,_time_ms_to_horizontal)
 	add_child(terrain)
 	terrain.z_index = 1
@@ -207,6 +233,7 @@ func _build_route_curve() -> void:
 
 
 func _spawn_notes() -> void:
+	if _rider: _rider.reset()
 	for child: Node in notes_layer.get_children():
 		child.queue_free()
 	_note_nodes.clear()
@@ -242,6 +269,17 @@ func _spawn_notes() -> void:
 				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
 		notes_layer.add_child(node)
 		node.setup(note, world_pos, local_trail)
+		if _chapter_paper:
+			node.visibility_layer=CampaignPassage.ACTORS
+			if node._seal: node._seal.visibility_layer=CampaignPassage.ACTORS
+			var departure := terrain.landing_near(t_ms)-world_pos if terrain.flight_at(t_ms)>.1 else Vector2.ZERO
+			node.fighter = ChapterFighter.new(GameManager.chapter,note["enemy_type"],departure,nid==int(_chart_data["notes"].back()["id"]))
+			if node.fighter.horse:
+				_rider.marks.append(node)
+				_rider.starts.append(t_ms)
+			if note["type"]=="parry":
+				node.arrow_origins.resize(note["volley"].size())
+				node.arrow_origins.fill(Vector2.INF)
 		_note_nodes[nid] = node
 		if _valley and note["enemy_type"]=="leaf_fan":
 			node.fan_source = _sage
@@ -309,6 +347,13 @@ func _process(delta: float) -> void:
 	)
 	var bank_pan := creek.bank_pan(now_ms) if _valley else 0.0
 	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0)) + shake_offset
+	if _chapter_paper:
+		var paper_size := _chapter_paper.region_rect.size
+		_chapter_paper.scale = Vector2.ONE*maxf(vp_size.x/paper_size.x,vp_size.y/paper_size.y)*1.075
+		_chapter_paper.position = camera.get_screen_center_position()+Vector2(24.*sin(path_follow.progress*.00009),0)
+		(_chapter_paper.material as ShaderMaterial).set_shader_parameter("clock",now_ms*.001)
+		if _rider: _rider.set_time(now_ms,terrain)
+		_passage.set_time(now_ms,Rect2(camera.get_screen_center_position()-vp_size*.5,vp_size),path_follow.position)
 
 	if _valley:
 		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player,_sage.position)
@@ -372,6 +417,11 @@ func _process(delta: float) -> void:
 			var badge := n_obj.cue_center()
 			cue_at = n_obj.get_global_transform_with_canvas()*badge
 			cue_radius = n_obj.scale.x*57
+			if _passage and _passage.turning:
+				var cue_world := n_obj.to_global(badge)
+				var projected := _passage.project_actor(cue_world)
+				cue_radius = projected.distance_to(_passage.project_actor(cue_world+Vector2.UP*cue_radius))
+				cue_at = projected
 			cue_time = eta
 	player.prepare_cut(next_dir,next_cut)
 	hud.protect_cue(cue_at,cue_radius)
@@ -384,9 +434,9 @@ func _draw() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 
 	var area := Rect2(cam_pos - vp * 0.5, vp)
-	if not _is_defeat_mask_active:
+	if not _is_defeat_mask_active and not _chapter_paper:
 		var drift := Vector2(sin(path_follow.progress * 0.00007) * 18, 0)
-		var tone := Color("#8194af") if GameManager.chapter == 5 and not GameManager.endless else Color.WHITE
+		var tone := Color.WHITE
 		var paper_rect := Rect2(area.position-Vector2(28,12)+drift,vp+Vector2(56,24))
 		_draw_landscape(_backdrop,paper_rect,tone)
 		if _valley and _previous_backdrop != null:
@@ -395,10 +445,6 @@ func _draw() -> void:
 				_draw_landscape(_previous_backdrop,paper_rect,Color(1,1,1,previous_alpha))
 		if _valley:
 			draw_rect(area,Color("#f7e8ce32"))
-		if GameManager.chapter == 5 and not GameManager.endless:
-			for i in range(10):
-				var ember := Vector2(fposmod(float(i) * 231 + Conductor.song_time_ms * 0.016, vp.x), vp.y * (0.38 + 0.08*sin(i*1.7 + Conductor.song_time_ms*0.0009)))
-				draw_circle(area.position + ember, 3, Color("#cf754780"))
 	if _is_defeat_mask_active:
 		# 战败演出：全屏水墨遮罩，隐藏场景与其他角色，仅留主角（z_index 更高）播放失败动画
 		draw_rect(Rect2(cam_pos - vp, vp * 2.0), Color(0.08, 0.08, 0.10, _defeat_mask_alpha))
@@ -632,6 +678,9 @@ func _on_player_defeated() -> void:
 	_defeat_mask_alpha = 0.0
 	notes_layer.visible = false
 	terrain.hide()
+	if _rider: _rider.hide()
+	if _chapter_paper: _chapter_paper.hide()
+	if _passage: _passage.stop()
 	if _valley:
 		_combat_ink.hide()
 		_sage.hide()

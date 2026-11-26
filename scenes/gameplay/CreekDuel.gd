@@ -32,6 +32,10 @@ func configure(world: Node3D, stones: PackedVector3Array, first: float, last: fl
 		joints[str(node.name)] = node
 		if node is MeshInstance3D: (node as MeshInstance3D).material_override = pigment
 	fan = joints["PaperFan"]
+	fan.set_instance_shader_parameter("folding_fan",true)
+	joints["HighKnot"].scale *= Vector3(1.07,1.12,1.07)
+	for side: String in ["L","R"]:
+		joints["LooseSleeve"+side].scale *= Vector3(1.05,1.,1.12)
 	perches = stones.duplicate()
 	for note: Dictionary in notes:
 		if note.get("opponent","") != "fan_master": continue
@@ -121,7 +125,8 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 	var recoil := 0.
 	if hit_beat==beat:
 		recoil = smoothstep(0.,105.,hurt_age)*(1.-smoothstep(140.,450.,hurt_age))
-	var follow := smoothstep(30.,116.,age)*(1.-smoothstep(122.,365.,age))
+	var follow := smoothstep(25.,145.,age)*(1.-smoothstep(145.,420.,age))
+	var cloth_lag := smoothstep(64.,205.,age)*(1.-smoothstep(210.,465.,age))
 	var knee := .26+crouch+.05*wait+.29*windup+.66*travel+.26*recoil+(.26*cast if form==1 else .0)
 	var load := .08+.24*windup-.33*cast+.36*recoil
 	var pelvis := joints["Pelvis"]
@@ -140,7 +145,7 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 		joints["Ankle"+tail].rotation.x = -thigh-shin
 		joints["Shoulder"+tail].rotation = Vector3(.22+.93*travel*side+.31*windup-.55*cast,-.23*windup,side*(.39+.51*travel+.44*cast))
 		joints["Elbow"+tail].rotation = Vector3(.63-.36*travel+.32*windup,.06*side,0)
-		joints["Coat"+tail].rotation = Vector3(-.18-.61*travel-.24*recoil,torso.rotation.y*.33,side*(.14+.19*travel+.13*cast+.14*follow))
+		joints["Coat"+tail].rotation = Vector3(-.18-.61*travel-.24*recoil,torso.rotation.y*.28+float(STRIKE_TURN[form])*.24*cloth_lag,side*(.14+.19*travel+.13*cast+.18*cloth_lag))
 		joints["Ribbon"+tail].rotation = Vector3(.19+.10*sin(ms*.012+side)-.40*recoil-.18*follow,side*.18,.13*launch-.24*cast)
 		joints["RibbonEnd"+tail].rotation.x = .27*sin(ms*.012+side-.73)+.38*recoil
 	var guard_pin := smoothstep(-800.,-520.,age) if age<=DEPART_MS else 0.
@@ -169,18 +174,24 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 
 func _flash(age: float, camera: Camera3D) -> void:
 	flash_mesh.clear_surfaces()
-	if age<0. or age>=133.: return
-	var t := age/133.
+	if age<0. or age>=195.: return
+	var t := age/195.
 	var x := camera.global_basis.x
 	var y := camera.global_basis.y
-	flash_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for a: float in [-2.87,-2.37,-.70,.30,.89,2.02]:
+	var angle: float = [-.36,.22,.57][contacts.find(hit_beat)]
+	for stroke in 3:
+		var a: float = angle+[0.,PI,.24][stroke]
 		var along := x*cos(a)+y*sin(a)
 		var normal := y*cos(a)-x*sin(a)
-		var start := struck_at+along*(.04+.19*t)
-		var width := (.038+.012*cos(a*5))*(1.-t)
-		flash_mesh.surface_set_color(Color(.99,.84,.56,1.-t))
-		flash_mesh.surface_add_vertex(start-normal*width)
-		flash_mesh.surface_add_vertex(start+normal*width)
-		flash_mesh.surface_add_vertex(struck_at+along*(.18+(.42+.21*sin(a*4))*sin(PI*t*.65)))
-	flash_mesh.surface_end()
+		var length: float = (.46+.70*sin(PI*t*.62))*[1.,.64,.78][stroke]
+		var width := .046 if stroke==0 else .022
+		var color := Color("#242d2a") if stroke!=2 else Color("#e9c899")
+		flash_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in 10:
+			var u := i/9.
+			var center := struck_at+along*(.025+.21*t+u*length)+normal*(.065*u*u+.062*stroke*t)
+			var half_width := width*(1.-t)*sin(PI*pow(u,.68))
+			flash_mesh.surface_set_color(Color(color,(1.-t)*(1.-.30*u)))
+			flash_mesh.surface_add_vertex(center-normal*half_width)
+			flash_mesh.surface_add_vertex(center+normal*half_width)
+		flash_mesh.surface_end()

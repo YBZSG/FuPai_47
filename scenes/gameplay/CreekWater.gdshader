@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+#include "CreekSideInk.gdshaderinc"
 uniform sampler2D pigment : source_color,filter_linear_mipmap_anisotropic;
 uniform sampler2D reflection : source_color,filter_linear, repeat_disable;
 uniform vec4 jade : source_color = vec4(.43,.62,.59,1.);
@@ -28,7 +29,8 @@ void fragment() {
 	wash_uv=1.-abs(fract(wash_uv*.5)*2.-1.);
 	vec3 dye=texture(pigment,wash_uv).rgb;
 	vec3 water=mix(dye*vec3(.87,.99,.94),pale.rgb,.08+.21*smoothstep(23.,90.,dist));
-	water=mix(water,reflected,.17+.32*sky*sky);
+	water=mix(water,reflected,.20+.32*sky*sky);
+	water=bank_pigment(place,water,.60,CAMERA_POSITION_WORLD.z);
 	float brush=smoothstep(.74,.92,streak)*(1.-smoothstep(25.,67.,dist));
 	water=mix(water,silk.rgb,brush*.16);
 	int idx=clamp(int(round(-p.y/3.90)),0,16);
@@ -39,8 +41,10 @@ void fragment() {
 	float age=clock-hit.z;
 	if (age>=0. && age<.61) {
 		float radius=.48+(1.10+.80*hit.w)*sqrt(age/.61);
-		float ring=abs(length(p-hit.xy)-radius);
-		water=mix(water,silk.rgb,(1.-smoothstep(.018,.068,ring))*(1.-age/.61));
+		vec2 d=p-hit.xy;
+		float ring=abs(length(d*vec2(1.,1.12))-radius-.035*(w-.5));
+		float broken=smoothstep(-.55,.58,sin(atan(d.y,d.x)*3.+w*3.));
+		water=mix(water,silk.rgb,(1.-smoothstep(.018,.068,ring))*(1.-age/.61)*broken);
 	}
 	ALBEDO=water;
 }
