@@ -24,6 +24,7 @@ var hero := CampaignActor.new()
 var opponents: Dictionary[int,CampaignActor] = {}
 var mounted: CampaignRider
 var ferry_marks: Array[Node3D] = []
+var upper_step: Node3D
 var lower_step: Node3D
 var ferry_deck: Node3D
 var boat_hand: Node3D
@@ -236,6 +237,7 @@ func configure(owner_stage: GameStage) -> void:
 		for dock in 3:
 			for label: String in ["Bank","Pier","Bow"]:
 				ferry_marks.append(scenery.find_child(label+str(dock),true,false) as Node3D)
+		upper_step=scenery.find_child("UpperStep",true,false) as Node3D
 		lower_step=scenery.find_child("LowerStep",true,false) as Node3D
 		ferry_deck=scenery.find_child("FerryDeck",true,false) as Node3D
 		boat_hand=scenery.find_child("BoatHand",true,false) as Node3D
@@ -388,13 +390,14 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 		if board: amount=maxf(amount,coda*.82)
 		if chapter==5 and ending: amount=maxf(amount,coda*.63)
 		update_ferry(ms)
-		if ending: finish_harbour(ms,coda,board)
+		if ending: finish_harbour(ms,board)
 		var tangent := Basis(Vector3.UP,route_angle(foot.x))
+		var arrival_view := CreekCrossing.smootherstep(118590.,119740.,ms) if board else 0.
 		var oblique := lerpf(-.87,-.36,coda) if chapter==4 else lerpf(-.98,-.47,coda)
 		var framing := Vector3((rect.get_center().x-foot.x)*METRE,(foot.y-rect.get_center().y)*METRE,0.)
 		var zoom := lerpf(1.,1.58,amount)
 		var depth := lerpf(distance_3d,11.,amount)
-		var view := tangent*Basis(Vector3.UP,oblique*amount)*Basis(Vector3.RIGHT,-.13*amount)
+		var view := tangent*Basis(Vector3.UP,(oblique-.82*arrival_view)*amount)*Basis(Vector3.RIGHT,-.13*amount-.28*arrival_view)
 		lens.near=.10
 		lens.global_transform=Transform3D(view,hero.position+view*(framing/zoom+Vector3.BACK*depth))
 		lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/(zoom*depth)))
@@ -451,7 +454,8 @@ func update_ferry(ms: float) -> void:
 	if chapter==4 and dock==2:
 		var receiver := porters[1]
 		receiver.position=boat_hand.global_position
-		receiver.rotation.y=route_angle(stage.path_follow.position.x)+PI*.5
+		var to_guest := ferry_deck.global_position-receiver.position
+		receiver.rotation.y=atan2(-to_guest.x,-to_guest.z)
 		receiver.pose(0.,0.,0.)
 		var reach := smoothstep(117600.,119000.,ms)
 		receiver.rig["Torso"].rotation.x=-.15-.26*reach
@@ -476,35 +480,50 @@ func update_ferry(ms: float) -> void:
 	elif chapter==5:
 		porters[1].scale=Vector3.ONE
 
-func finish_harbour(ms: float,weight: float,board: bool) -> void:
-	var stop := 118430.
+func finish_harbour(ms: float,board: bool) -> void:
 	# Decelerate into the step, preserving the speed at the start of the last phrase.
 	var u := clampf((ms-117830.)/1200.,0.,1.)
 	var clock := 117830.+1200.*(u-.5*u*u)
 	var at := stage.terrain.curve.sample_baked(stage.terrain.sample_distance(clock))
 	hero.position=point(at)
 	var hand := hero.to_global(Vector3(-.20,1.05,.22))
+	var hop := 0.
+	var landing := 0.
 	if board:
-		var leave := point(stage.terrain.curve.sample_baked(stage.terrain.sample_distance(stop)))
-		var first := smoothstep(118200.,118980.,ms)
-		var second := smoothstep(118980.,119770.,ms)
-		hero.position=hero.position.lerp(lower_step.global_position,first)+Vector3.UP*.23*sin(PI*first)
-		hero.position=hero.position.lerp(ferry_deck.global_position,second)+Vector3.UP*.12*sin(PI*second)
-		var toward := (ferry_deck.global_position-leave).normalized()
-		hero.rotation.y=lerp_angle(hero.rotation.y,atan2(-toward.x,-toward.z),first)
+		var rim := upper_step.global_position
+		var pier := lower_step.global_position
+		var toward := (pier-rim).normalized()
+		var runout := smoothstep(117830.,118690.,ms)
+		hero.position=hero.position.lerp(rim,runout)
+		hero.rotation.y=lerp_angle(hero.rotation.y,atan2(-toward.x,-toward.z),runout)
+		if ms>=118690.:
+			var flight := clampf((ms-118690.)/760.,0.,1.)
+			hero.position=rim.lerp(pier,smoothstep(0.,1.,flight))
+			hero.position.y=lerpf(rim.y,pier.y,flight*flight)+.14*sin(PI*flight)
+			hop=sin(PI*flight)
+			landing=smoothstep(119420.,119510.,ms)*(1.-smoothstep(119510.,119680.,ms))
+		if ms>=119450.:
+			var crossing := smoothstep(119450.,119850.,ms)
+			hero.position=hero.position.lerp(ferry_deck.global_position,crossing)+Vector3.UP*.13*sin(PI*crossing)
+			hop=.45*sin(PI*crossing)
+		var to_host := boat_hand.global_position-ferry_deck.global_position
+		hero.rotation.y=lerp_angle(hero.rotation.y,atan2(-to_host.x,-to_host.z),smoothstep(119240.,119790.,ms))
 		hand=porters[1].rig["WristL"].global_position
-	var settle := weight if board else smoothstep(117950.,119020.,ms)
+	var settle := smoothstep(119360.,119840.,ms) if board else smoothstep(117950.,119020.,ms)
 	hero.rig["Pelvis"].position.y=lerpf(hero.rig["Pelvis"].position.y,.69 if board else .815,settle)
+	hero.rig["Pelvis"].position.y-=landing*.11
 	hero.rig["Torso"].rotation=hero.rig["Torso"].rotation.lerp(Vector3(-.21 if board else -.03,.24 if board else .60,0.),settle)
 	hero.rig["Head"].rotation=hero.rig["Head"].rotation.lerp(Vector3(.07,.35 if board else .62,0.),settle)
 	for i in 2:
 		var suffix := "L" if i==0 else "R"
 		var ankle := hero.to_local(hero.rig["Ankle"+suffix].global_position)
 		var planted := Vector3(-.12 if i==0 else .12,.04,.17 if i==0 else -.18)
-		var plant := smoothstep(118260.+i*180.,119200.+i*180.,ms)
-		CreekCrossing.place_boot(hero.rig,suffix,ankle.lerp(planted,plant),0.)
+		var plant := smoothstep(119340.+i*55.,119760.+i*55.,ms) if board else smoothstep(118260.+i*180.,119200.+i*180.,ms)
+		var lifted := Vector3(planted.x,.15 if i==0 else .24,-.20 if i==0 else .20)
+		CreekCrossing.place_boot(hero.rig,suffix,ankle.lerp(lifted,hop).lerp(planted,plant),0.)
 		var wrist := hero.to_local(hero.rig["Wrist"+suffix].global_position)
-		var reaching := hero.to_local(hand) if i==0 else Vector3(.24,.86,.0)
+		var reaching := Vector3(-.24 if i==0 else .24,.86,0.)
+		if suffix==("R" if board else "L"): reaching=hero.to_local(hand)
 		hero.place_hand(suffix,wrist.lerp(reaching,settle))
 	hero.rig["SwordGrip"].visible=false
 

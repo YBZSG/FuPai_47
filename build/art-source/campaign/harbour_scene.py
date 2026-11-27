@@ -101,6 +101,8 @@ def arch(cx,y,depth,radius,rise,spring,top,n=24):
             g.mesh('Stone',v,[(0,1,2,3),(7,6,5,4),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],color)
 
 rng=random.Random(9126)
+landing=distance(118.15)
+gate_x=landing+1.18
 for index,s in enumerate(spans):
     a,b=s['ax'],s['bx'];x=(a+b)/2
     group(f'Quay_{index:02d}',None)
@@ -118,10 +120,14 @@ for index,s in enumerate(spans):
             for yy in (-2.14,2.14):
                 # The low near parapet keeps hands and hooves visible in side view.
                 h=.29 if yy<0 else .77
-                g.box('Stone',(xx,yy,level(xx)+h*.5),(.19,.22,h),'a2a893')
-                g.box('Stone',(xx,yy,level(xx)+h+.018),(.235,.25,.055),'bdbea6')
+                if yy>0 or abs(xx-gate_x)>.89:
+                    g.box('Stone',(xx,yy,level(xx)+h*.5),(.19,.22,h),'a2a893')
+                    g.box('Stone',(xx,yy,level(xx)+h+.018),(.235,.25,.055),'bdbea6')
                 xx2=xx+(b-a)/3
-                g.beam('Stone',(xx,yy,level(xx)+h*.66),(xx2,yy,level(xx2)+h*.66),.055,'959c8d')
+                rails=[(xx,xx2)] if yy>0 else [(xx,min(xx2,gate_x-.89)),(max(xx,gate_x+.89),xx2)]
+                for lo,hi in rails:
+                    if hi>lo:
+                        g.beam('Stone',(lo,yy,level(lo)+h*.66),(hi,yy,level(hi)+h*.66),.055,'959c8d')
     else:
         strip('Stone',a,b,-2.3,4.8,lambda t:level(t)-.22,lambda t:water-.7,'859285')
     if index%2==0:
@@ -173,12 +179,16 @@ g.mountain((end+54,16.,water-.65),(29.,32.,12.),1901)
 g.mountain((end+66,48.,water-.65),(37.,31.,18.),1902)
 
 # A lower landing under the final bridge is the boat seen on both visits.
-landing=distance(118.6)
 group('ReturningFerry',landing)
-g.boat(landing,-4.9,water-.12)
-g.box('Wood',(landing-1.77,-3.12,water+.44),(1.95,1.35,.22),'82775d')
-for k in range(4):
-    g.box('Stone',(landing-2.60+k*.30,-2.52,water+.95-k*.14),(.34,1.20,.40),'9caa99')
+g.boat(landing,-5.40,water-.12)
+rim=level(gate_x)
+g.box('Floor',(gate_x,-2.79,rim-.085),(1.70,1.22,.17),'87775b')
+g.box('Floor',(landing+1.40,-4.10,water+.55),(1.48,1.16,.22),'82775d')
+for xx in (gate_x-.65,gate_x+.65):
+    g.beam('Wood',(xx,-2.08,rim-1.06),(xx,-3.29,rim-.16),.09,'6a624e')
+    g.beam('Wood',(xx,-4.03,water-.65),(xx,-4.03,water+.45),.10,'625c48')
+# Feet meet the planked stern, clear of the arched canopy and of the gunwale.
+g.box('Floor',(landing+1.52,-5.36,water+.156),(1.05,1.22,.10),'8b795b')
 
 # Three views of the fortress follow the river; the last landing serves both endings.
 for n,sec in enumerate((24.,52.,114.)):
@@ -251,8 +261,8 @@ for n,sec in enumerate((24.,52.,114.)):
     for label,xx,yy,zz in [('Bank',-5.3,13.45,water+1.58),('Pier',-4.55,9.4,water+.38),('Bow',-3.50,9.3,water+.31)]:
         node(f'{label}{n}',(x+xx*math.cos(a)-yy*math.sin(a),y+xx*math.sin(a)+yy*math.cos(a),zz))
 px,py,a=place(landing,0.)
-for label,xx,yy,zz in [('LowerStep',-1.65,-3.14,water+.55),('FerryDeck',1.35,-4.86,water+.17),
-                        ('BoatHand',1.73,-5.06,water+.16)]:
+for label,xx,yy,zz in [('UpperStep',1.18,-3.12,rim),('LowerStep',1.40,-4.10,water+.66),
+                        ('FerryDeck',1.33,-5.05,water+.206),('BoatHand',1.70,-5.80,water+.206)]:
     node(label,(px+xx*math.cos(a)-yy*math.sin(a),py+xx*math.sin(a)+yy*math.cos(a),zz))
 bpy.context.scene.name='永昌水门 · 石拱与渡船'
 bpy.ops.wm.save_as_mainfile(filepath=str(HERE/'永昌水门_石桥与返舟.blend'),compress=True)

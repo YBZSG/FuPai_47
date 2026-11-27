@@ -604,8 +604,35 @@ func run() -> void:
 				passage.set_time(passage.exit_ms+400.,area,feet)
 				if chapter==4:
 					check(not passage.turning and passage.printing.visible and g.player.visible and not g.terrain.visible,"daytime side view returns to the ink sprite over the continuous harbour")
+					passage.set_time(118690.,area,feet)
+					var rim := passage.upper_step.global_position
+					var pier := passage.lower_step.global_position
+					check(passage.hero.position.distance_to(rim)<.015,"traveler reaches the wooden takeoff beyond the bridge parapet")
+					var outside := Vector2(pier.x-rim.x,pier.z-rim.z).normalized()
+					var inward := 0.
+					for tick in 47:
+						passage.set_time(118690.+tick*16.,area,feet)
+						var relative := passage.hero.position-rim
+						if relative.y<-.08: inward=maxf(inward,-Vector2(relative.x,relative.z).dot(outside))
+					check(inward<.01,"descent stays outside the stone bridge face")
+					passage.set_time(119450.,area,feet)
+					check(passage.hero.position.distance_to(pier)<.015,"both landing and boarding use the modeled pier")
 					passage.set_time(119850.,area,feet)
 					check(passage.hero.position.distance_to(passage.ferry_deck.global_position)<.015,"daytime traveler finishes aboard the waiting ferry")
+					var hand_gap := 0.
+					var head_spacing := 1.
+					for tick in 8:
+						var stamp := 119820.+tick*20.
+						var at := g.terrain.curve.sample_baked(g.terrain.sample_distance(stamp))
+						passage.set_time(stamp,Rect2(at-Vector2(area.size.x*g._get_camera_anchor_x(stamp),area.size.y*.65),area.size),at)
+						var host := passage.porters[1]
+						hand_gap=maxf(hand_gap,passage.hero.rig["WristR"].global_position.distance_to(host.rig["WristL"].global_position))
+						var head := passage.lens.unproject_position(passage.hero.rig["Head"].global_position)
+						var other_head := passage.lens.unproject_position(host.rig["Head"].global_position)
+						var height := head.distance_to(passage.lens.unproject_position(passage.hero.position))
+						head_spacing=minf(head_spacing,absf(other_head.x-head.x)/height)
+					check(hand_gap<.035,"traveler meets the waiting hand aboard: %.3f m wrist gap"%hand_gap)
+					check(head_spacing>.34,"boarding holds two readable profiles: %.3f of the traveler's projected height"%head_spacing)
 				else:
 					check(passage.hero.visible and passage.printing.visible and not g.player.visible and passage.hero.position.distance_to(passage.point(g.terrain.curve.sample_baked(g.terrain.sample_distance(118430.))))<.02,"the final camera stays with the stopped traveler while the child catches up")
 					var separation := passage.porters[1].position.distance_to(passage.hero.position)
