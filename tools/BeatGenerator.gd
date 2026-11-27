@@ -74,6 +74,14 @@ static func create_sfx_parry() -> AudioStreamWAV:
 	return _float_buffer_to_wav(buffer)
 
 
+static func create_sfx_duel() -> AudioStreamWAV:
+	var buffer := PackedFloat32Array()
+	buffer.resize(int(.24*SAMPLE_RATE))
+	_mix_drum(buffer,0,146.8,73.4,.11,.43)
+	_mix_gong(buffer,0,1468.,.21,.22)
+	_mix_woodblock(buffer,0,2200.,.022,.24)
+	return _float_buffer_to_wav(buffer)
+
 static func create_sfx_miss() -> AudioStreamWAV:
 	var duration: float = 0.18
 	var count: int = int(duration * float(SAMPLE_RATE))

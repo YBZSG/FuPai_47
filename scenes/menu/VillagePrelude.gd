@@ -134,7 +134,7 @@ func _draw() -> void:
 	draw_texture_rect(ValleyArt.CLOTH,Rect2(size.x*0.77,-22,115,226),false)
 	var phase := posmod(floori(view_ms/500.0),4)
 	var frame := 2 if finished else (1 if phase == 2 else 0)
-	var src: Rect2 = ValleyArt.FAMILY_FRAMES[frame]
+	var src := ValleyArt.strip_region(ValleyArt.FAMILY,frame)
 	var height := size.y * 0.32
 	var w := height * src.size.x / src.size.y
 	var bob := 0.0 if finished or phase == 2 else sin(fmod(view_ms,500.0)/500.0*PI)*4.0

@@ -5,6 +5,7 @@ extends RefCounted
 const ART := preload("res://assets/art/valley_enemy_parts.png")
 const RIGS := preload("res://assets/art/valley_enemy_rigs.json")
 const ARROW_LENGTH := 165.
+const SAGE_STRIDE := 360. # One complete retreat cycle in the painting's pixels.
 const NAMES := ["hip","chest","head","ribbon","sleeve","grip","elbow","hand","hem","knee_l","foot_l","knee_r","foot_r"]
 enum { HIP,CHEST,HEAD,RIBBON,SLEEVE,GRIP,ELBOW,HAND,HEM,KNEE_L,FOOT_L,KNEE_R,FOOT_R }
 
@@ -23,6 +24,10 @@ var fan_turn := 0.
 var bow_draw := 0.
 var arrow_ready := false
 var bow_pitch := 0.
+var string_nock := Vector2.ZERO
+var arrow_tail := Vector2.ZERO
+var arrow_tip := Vector2.ZERO
+var sole_heights := Vector2.ZERO
 
 func _init(form: StringName, painted: Texture2D = ART, rigs: JSON = RIGS, cell_origin: Vector2 = Vector2.ZERO) -> void:
 	form_name = form
@@ -54,35 +59,35 @@ func draw(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
 		var w := weights[i]
 		var p := rest[i]
 		vertices[i] = (bones[ids.x]*p)*w.x+(bones[ids.y]*p)*w.y+(bones[ids.z]*p)*w.z
+	if form_name==&"sage": _draw_fan(canvas,frame,tint)
+	elif form_name==&"archer": _draw_bow(canvas,frame,tint)
 	canvas.draw_set_transform_matrix(frame)
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),triangles,vertices,PackedColorArray([tint]),uv,
 		PackedInt32Array(),PackedFloat32Array(),atlas.get_rid())
-	if form_name==&"sage": _draw_fan(canvas,frame,tint)
-	elif form_name==&"archer": _draw_bow(canvas,frame,tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func _draw_fan(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
-	var hinge := Vector2(102,125)
 	var hand := bones[GRIP]*anchor[GRIP]
-	canvas.draw_set_transform_matrix(frame*Transform2D(fan_turn,hand))
-	# Warp the actual painted ribs around their metal pin, even mid-recoil.
-	for i in 12:
-		var a := -3.36+i*.211
-		var b := a+.211
-		var corners := PackedVector2Array([Vector2.ZERO,Vector2.from_angle(a)*115.,Vector2.from_angle(b)*115.])
-		var coords := PackedVector2Array()
-		for p in corners: coords.append((hinge+p+Vector2(724,0))/ART.get_size())
-		corners[1] = Vector2.from_angle(-1.98+(a+1.98)*fan_open)*115.
-		corners[2] = Vector2.from_angle(-1.98+(b+1.98)*fan_open)*115.
-		canvas.draw_primitive(corners,PackedColorArray([tint]),coords,ART)
+	canvas.draw_set_transform_matrix(frame*Transform2D(fan_turn-.66,Vector2.ONE*.80,0.,hand))
+	# The painting opens straight up. Only the on-screen ribs fold and turn.
+	var pin := Vector2(724+181,200)
+	var points := PackedVector2Array([Vector2.ZERO])
+	var texcoords := PackedVector2Array([pin/ART.get_size()])
+	var indices := PackedInt32Array()
+	for i in 19:
+		var angle := lerpf(-PI,0.,float(i)/18.)
+		var folded := -PI*.5+(angle+PI*.5)*fan_open
+		points.append(Vector2.from_angle(folded)*115.)
+		texcoords.append((pin+Vector2.from_angle(angle)*115.)/ART.get_size())
+		if i>0: indices.append_array(PackedInt32Array([0,i,i+1]))
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,points,
+		PackedColorArray([tint]),texcoords,PackedInt32Array(),PackedFloat32Array(),ART.get_rid())
 
 func _draw_bow(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
 	var bow := bones[GRIP]*anchor[GRIP]
 	canvas.draw_set_transform_matrix(frame*Transform2D(bow_pitch,bow))
 	var ink := Color("#3c3029",tint.a)
 	var pull := bow_draw
-	var hand := (bones[HAND]*anchor[HAND]-bow).rotated(-bow_pitch)
-	var nock := Vector2(17.,-3.).lerp(hand,pull)
 	for side: float in [-1.,1.]:
 		var end := Vector2(18.+18.*pull,(94.-12.*pull)*side)
 		var points := PackedVector2Array()
@@ -90,19 +95,22 @@ func _draw_bow(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
 			var t := j/11.
 			points.append(Vector2.ZERO.bezier_interpolate(Vector2(-16,37*side),Vector2(-10,69*side),end,t))
 		canvas.draw_polyline(points,ink,4.2,true)
-		canvas.draw_line(end,nock,Color("#50413a",tint.a*.91),1.6,true)
+		canvas.draw_line(end,string_nock,Color("#50413a",tint.a*.91),1.6,true)
 	if arrow_ready:
-		var tip := nock-Vector2(ARROW_LENGTH,0)
-		canvas.draw_line(nock,tip,ink,2.8,true)
-		canvas.draw_colored_polygon(PackedVector2Array([tip-Vector2(5,0),tip+Vector2(8,-3.6),tip+Vector2(8,3.6)]),ink)
+		canvas.draw_set_transform_matrix(frame)
+		var axis := arrow_tail.direction_to(arrow_tip)
+		var shoulder := arrow_tip-axis*11.
+		canvas.draw_line(arrow_tail,shoulder,ink,2.8,true)
+		canvas.draw_colored_polygon(PackedVector2Array([arrow_tip,shoulder+axis.orthogonal()*3.5,
+			shoulder-axis.orthogonal()*3.5]),ink)
 
 func archer_pose(ms: float, pull: float, release: float, receive: float, hurt: float, side: float) -> void:
 	var breath := sin(ms*.006)
 	var hip := Vector2(-7.*pull+19.*hurt*side,3.*pull+7.*receive+4.*hurt)
 	var chest := hip+Vector2(-7.*pull+18.*hurt*side-8.*receive,2.3*breath+3.*receive)
 	var head := chest+Vector2(8.*hurt*side,-4.*pull)
-	var grip_shift := chest+Vector2(34.-47.*pull,34.-47.*pull+9.*receive+16.*hurt)
-	var hand_shift := chest+Vector2(-34.-46.*pull+42.*release,-6.-25.*pull+30.*release+24.*hurt)
+	var grip_shift := chest+Vector2(24.-28.*pull,27.-30.*pull+9.*receive+16.*hurt)
+	var hand_shift := chest+Vector2(-18.*(1.-pull)+21.*release,12.*(1.-pull)+4.*release+11.*hurt)
 	joint(HIP,hip)
 	joint(CHEST,chest,.05*pull+.15*side*hurt)
 	joint(HEAD,head,.045*pull+.20*side*hurt)
@@ -112,41 +120,64 @@ func archer_pose(ms: float, pull: float, release: float, receive: float, hurt: f
 	joint(ELBOW,chest+Vector2(-13.+7.*pull+18.*release,9.-16.*pull),-.12*pull)
 	joint(HAND,hand_shift,-.35*pull+.33*release)
 	joint(HEM,hip+Vector2(5.*breath-15.*hurt*side,3.*sin(ms*.009)),.05*breath)
-	joint(KNEE_L,hip*.48+Vector2(-3.,2.)*receive)
-	joint(KNEE_R,hip*.43+Vector2(8.,2.)*hurt)
-	joint(FOOT_L,Vector2.ZERO)
-	joint(FOOT_R,Vector2(7.,-6.)*hurt)
+	joint(KNEE_L,hip*.48+Vector2(-3.,2.)*receive+Vector2.DOWN*sole_heights.x*.57)
+	joint(KNEE_R,hip*.43+Vector2(8.,2.)*hurt+Vector2.DOWN*sole_heights.y*.57)
+	joint(FOOT_L,Vector2.DOWN*sole_heights.x)
+	joint(FOOT_R,Vector2.DOWN*sole_heights.y+Vector2(7.,-6.)*hurt)
 	bow_draw = pull
-	bow_pitch = -.16+.18*pull-.30*hurt
+	bow_pitch = -.16+.13*pull-.30*hurt
+	var bow_frame := Transform2D(bow_pitch,anchor[GRIP]+grip_shift)
+	var fingers := bow_frame.affine_inverse()*(anchor[HAND]+hand_shift)
+	string_nock = Vector2(18.,-3.).lerp(fingers,smoothstep(.025,.25,pull))
+	arrow_tail = bow_frame*string_nock
+	arrow_tip = arrow_tail+arrow_tail.direction_to(bow_frame*Vector2(0,-5))*ARROW_LENGTH
 
-func sage_pose(ms: float, step: float, flight: float, prep: float, cast: float, recoil: float, bow: float, low_sweep: float) -> void:
+func sage_pose(ms: float, step: float, route_phase: float, prep: float, cast: float, recoil: float, bow: float, low_sweep: float) -> void:
 	var wind := sin(ms*.008)
-	var float_up := sin(PI*flight)
-	var stride := 118./.53
+	var flight := clampf((route_phase-.08)/.84,0.,1.)
+	var airborne := smoothstep(0.,.19,flight)*(1.-smoothstep(.84,1.,flight))
+	var fold := sin(PI*smoothstep(.07,.99,flight))
+	var reach := smoothstep(.36,.88,flight)
+	var gather := smoothstep(0.,.046,route_phase)*(1.-smoothstep(.046,.16,route_phase))
+	var settle := smoothstep(.86,.95,route_phase)*(1.-smoothstep(.95,1.,route_phase))
+	var load := 14.*gather+19.*settle
+	var passing := sin(TAU*flight)*airborne
+	var counter := sin(TAU*step)*(1.-airborne)
 	var feet := PackedVector2Array()
+	# A short planted step lets the second foot pass under the long robe.
+	# Match the ground speed at both ends of the swing to keep the sole still.
+	var stance := .24
 	for i in 2:
 		var phase := fposmod(step+i*.5,1.)
-		var swing := clampf((phase-.5)*2.,0.,1.)
-		var x := (.25-phase)*stride if phase<.5 else (smoothstep(0.,1.,swing)-.5)*stride*.5
-		var foot := Vector2(x,-30.*sin(PI*swing)).lerp(Vector2(41 if i==0 else 68,-59 if i==0 else -34),float_up)
+		var swing := clampf((phase-stance)/(1.-stance),0.,1.)
+		var x := (stance*.5-phase)*SAGE_STRIDE
+		if phase>stance:
+			var lift_off := swing*(1.-smoothstep(0.,.11,swing))
+			var set_down := (1.-swing)*smoothstep(.89,1.,swing)
+			x=SAGE_STRIDE*(stance*(smoothstep(0.,1.,swing)-.5)+(1.-stance)*(set_down-lift_off))
+		var retreat := Vector2(5.+22.*fold-9.*reach,-9.-42.*fold) if i==0 else Vector2(-16.+46.*reach,-9.-32.*sin(PI*smoothstep(0.,.84,flight))+8.*reach)
+		var foot := Vector2(x,-23.*pow(sin(PI*swing),1.4)).lerp(retreat,airborne)
 		feet.append(foot)
-	var hip := Vector2(-10.*prep+17.*cast+14.*recoil,3.*cos(TAU*step*2.)+10.*prep-7.*float_up+10.*bow)
-	var chest := hip+Vector2(10.*prep-28.*cast+31.*recoil-18.*bow-13.*float_up,3.*wind+10.*recoil+17.*bow)
-	var head := chest+Vector2(-7.*cast+10.*recoil-18.*bow,4.*prep+14.*bow)
-	var palm := chest+Vector2(20.+27.*prep-48.*cast+16.*recoil+9.*bow,20.+14.*prep+lerpf(-18.,38.,low_sweep)*cast+18.*recoil+45.*bow)
-	var back := chest+Vector2(-10.-13.*prep+16.*cast-23.*bow,9.*wind+11.*prep-17.*cast-20.*float_up)
+	var hip := Vector2(-8.*prep+12.*cast+12.*recoil+3.*counter,4.*cos(TAU*step*2.)*(1.-airborne)+8.*prep-5.*fold+load+10.*bow)
+	var chest := hip+Vector2(8.*prep-20.*cast+23.*recoil-18.*bow+8.*passing-.28*load+4.*counter,1.5*wind+8.*recoil+17.*bow)
+	var head := chest+Vector2(-7.*cast+10.*recoil-18.*bow-3.*passing-2.*counter,4.*prep+14.*bow)
+	var carried := (1.-maxf(prep,cast))*(1.-bow)
+	var palm := chest+Vector2(-5.+13.*prep-30.*cast+10.*recoil+9.*bow,7.+10.*prep+lerpf(-16.,27.,low_sweep)*cast+12.*recoil+40.*bow+5.*passing)
+	palm+=Vector2(5.,20.)*carried
+	var back := chest+Vector2(-10.-10.*prep+12.*cast-23.*bow,4.*wind+8.*prep-12.*cast-10.*airborne)
 	joint(HIP,hip)
-	joint(CHEST,chest,-.10*prep-.14*cast+.25*recoil-.22*bow)
+	joint(CHEST,chest,-.08*prep-.11*cast+.17*recoil-.22*bow+.07*passing+.025*counter)
 	joint(HEAD,head,-.05*cast+.19*recoil-.62*bow)
-	joint(RIBBON,head+Vector2(3.*wind,9.*sin(ms*.009-.8)+13.*float_up),.09*wind+.16*recoil)
-	joint(SLEEVE,chest.lerp(palm,.60)+Vector2(-7.*cast,9.*prep),-.18*prep-.16*cast)
+	joint(RIBBON,head+Vector2(3.*wind,5.*sin(ms*.009-.8)+9.*airborne),.06*wind+.12*recoil)
+	joint(SLEEVE,chest.lerp(palm,.60)+Vector2(-7.*cast,9.*prep),-.18*prep-.16*cast+.06*passing)
 	joint(GRIP,palm,.17*prep-.25*cast)
-	joint(ELBOW,chest.lerp(back,.60),-.16*float_up)
+	joint(ELBOW,chest.lerp(back,.60),-.09*airborne)
 	joint(HAND,back,-.13*cast+.16*recoil)
-	joint(HEM,hip+Vector2(9.*wind+-22.*float_up+13.*cast,8.*sin(ms*.008-.7)-10.*float_up),.06*wind)
-	joint(KNEE_L,hip*.4+feet[0]*.57+Vector2(-6.,-5.)*float_up)
-	joint(KNEE_R,hip*.4+feet[1]*.56+Vector2(8.,-7.)*float_up)
-	joint(FOOT_L,feet[0],-.09*float_up)
-	joint(FOOT_R,feet[1],.16*float_up)
+	var hem_lag := sin(PI*clampf((flight-.10)/.90,0.,1.))
+	joint(HEM,hip+Vector2(3.*wind-20.*hem_lag+9.*cast,3.*sin(ms*.008-.7)-12.*hem_lag-.42*load),.024*wind-.065*hem_lag)
+	joint(KNEE_L,hip*.4+feet[0]*.57+Vector2(-9.,-7.)*airborne)
+	joint(KNEE_R,hip*.4+feet[1]*.56+Vector2(5.,-5.)*airborne)
+	joint(FOOT_L,feet[0],(-.11-.12*fold)*airborne)
+	joint(FOOT_R,feet[1],(.12-.24*reach)*airborne)
 	fan_open = clampf(.54+.42*prep+.37*cast-.31*recoil-.46*bow,.09,1.)
-	fan_turn = -.15+.50*prep+lerpf(-.98,-1.83,low_sweep)*cast+.60*recoil+.58*bow
+	fan_turn = -.15+.13*carried+.38*prep+lerpf(-.79,-1.33,low_sweep)*cast+.40*recoil+.58*bow+.10*passing+.025*counter

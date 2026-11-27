@@ -1,0 +1,22 @@
+[
+  {
+    "character": "主角",
+    "height_without_hat": 1.7702500450611114,
+    "head_height": 0.2601900100708008,
+    "heads_tall": 6.803681834592363,
+    "thigh": 0.49,
+    "shin": 0.455,
+    "waist_width": 0.33,
+    "shoulder_width": 0.48
+  },
+  {
+    "character": "隐士",
+    "height_without_hat": 1.7702500450611114,
+    "head_height": 0.2601900100708008,
+    "heads_tall": 6.803681834592363,
+    "thigh": 0.49,
+    "shin": 0.455,
+    "waist_width": 0.33,
+    "shoulder_width": 0.48
+  }
+]

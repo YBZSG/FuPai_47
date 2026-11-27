@@ -25,13 +25,14 @@ var _sfx_good: AudioStreamWAV = null
 var _sfx_parry: AudioStreamWAV = null
 var _sfx_miss: AudioStreamWAV = null
 var _sfx_fever: AudioStreamWAV = null
+var _sfx_duel: AudioStreamWAV
 
 var _strike_axis := Vector2.ZERO
 var _strike_ms := -1000.0
 var _shake_intensity: float = 0.0
 var _is_defeat_mask_active: bool = false
 var _defeat_mask_alpha: float = 0.0
-var terrain := RouteTerrain.new()
+var terrain: RouteTerrain
 var creek: CreekCrossing
 var _stage_cleared: bool = false
 
@@ -41,7 +42,6 @@ var _backdrop: AtlasTexture
 var _active_phrase: int = -1
 var _valley := false
 var _chapter_paper: Sprite2D
-var _rider: CampaignRider
 var _passage: CampaignPassage
 var _combat_ink: CombatInk
 var _accompaniment: ValleyPercussion
@@ -56,9 +56,11 @@ var _phrase_goods: int = 0
 var _splash: bool = false
 var _laps: int = 0
 var _ink_material := ShaderMaterial.new()
-var _bursts := CPUParticles2D.new()
+var _bursts: CPUParticles2D
 
 func _ready() -> void:
+	terrain=RouteTerrain.new()
+	_bursts=CPUParticles2D.new()
 	_init_sfx()
 	_connect_signals()
 	_chart_data = EndlessScore.assemble() if GameManager.endless else Campaign.chart(GameManager.current_chart_path)
@@ -78,10 +80,6 @@ func _ready() -> void:
 		wash.set_shader_parameter("chapter",number)
 		_chapter_paper.material = wash
 		add_child(_chapter_paper)
-		if number>=4:
-			_rider=CampaignRider.new()
-			_rider.z_index=16
-			add_child(_rider)
 	_stream = _chart_data["stream"] if GameManager.endless else (BeatGenerator.create_demo_track(120, 17) if str(_chart_data["audio_path"]).begins_with("procedural:") else load(str(_chart_data["audio_path"])))
 	_speed_segments.assign(_chart_data["speed_segments"])
 	_phrases.assign(_chart_data["phrases"])
@@ -103,9 +101,13 @@ func _ready() -> void:
 	add_child(_bursts)
 	_build_route_curve()
 	if _chapter_paper:
+		player.stage_fx=true
 		_passage=CampaignPassage.new()
 		add_child(_passage)
 		_passage.configure(self)
+		_combat_ink=CombatInk.new()
+		_combat_ink.z_index=21
+		add_child(_combat_ink)
 	if _valley:
 		player.stage_fx = true
 		creek = CreekCrossing.new()
@@ -158,6 +160,7 @@ func _init_sfx() -> void:
 	_sfx_parry = BeatGenerator.create_sfx_parry()
 	_sfx_miss = BeatGenerator.create_sfx_miss()
 	_sfx_fever = BeatGenerator.create_sfx_fever()
+	_sfx_duel = BeatGenerator.create_sfx_duel()
 
 
 func _connect_signals() -> void:
@@ -233,7 +236,7 @@ func _build_route_curve() -> void:
 
 
 func _spawn_notes() -> void:
-	if _rider: _rider.reset()
+	if _passage: _passage.reset_cast()
 	for child: Node in notes_layer.get_children():
 		child.queue_free()
 	_note_nodes.clear()
@@ -263,20 +266,19 @@ func _spawn_notes() -> void:
 		node.valley = _valley
 		if _valley:
 			var kind := str(note["enemy_type"])
-			if kind in ["archer_volley","archer_body"]:
-				node.planted_at = terrain.archer_perch(t_ms + (1400. if kind == "archer_volley" else 0.))
-			elif kind == "bamboo":
+			if kind == "bamboo":
 				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
 		notes_layer.add_child(node)
 		node.setup(note, world_pos, local_trail)
 		if _chapter_paper:
+			node.spatial_world=true
 			node.visibility_layer=CampaignPassage.ACTORS
 			if node._seal: node._seal.visibility_layer=CampaignPassage.ACTORS
 			var departure := terrain.landing_near(t_ms)-world_pos if terrain.flight_at(t_ms)>.1 else Vector2.ZERO
-			node.fighter = ChapterFighter.new(GameManager.chapter,note["enemy_type"],departure,nid==int(_chart_data["notes"].back()["id"]))
+			node.fighter = ChapterFighter.new(GameManager.chapter,note,departure,nid==int(_chart_data["notes"].back()["id"]))
 			if node.fighter.horse:
-				_rider.marks.append(node)
-				_rider.starts.append(t_ms)
+				_passage.mounted.marks.append(node)
+				_passage.mounted.starts.append(t_ms)
 			if note["type"]=="parry":
 				node.arrow_origins.resize(note["volley"].size())
 				node.arrow_origins.fill(Vector2.INF)
@@ -287,15 +289,15 @@ func _spawn_notes() -> void:
 			node.arrow_origins.fill(Vector2.INF)
 		if _valley and note["enemy_type"]=="archer_volley":
 			volley = node
-			volley.prepare_archer(note["volley"])
+			volley.prepare_archer(note["volley"],terrain)
 		elif _valley and note["enemy_type"]=="archer_body":
 			if volley:
 				# The same archer shoots the volley and stays on his branch for the counter.
-				node.prepare_archer(volley.note_data["volley"])
+				node.prepare_archer(volley.note_data["volley"],terrain)
 				volley.archer = null
 				volley.arrow_origins = node.arrow_origins
 				volley = null
-			else: node.prepare_archer([])
+			else: node.prepare_archer([],terrain)
 
 
 func _process(delta: float) -> void:
@@ -352,7 +354,6 @@ func _process(delta: float) -> void:
 		_chapter_paper.scale = Vector2.ONE*maxf(vp_size.x/paper_size.x,vp_size.y/paper_size.y)*1.075
 		_chapter_paper.position = camera.get_screen_center_position()+Vector2(24.*sin(path_follow.progress*.00009),0)
 		(_chapter_paper.material as ShaderMaterial).set_shader_parameter("clock",now_ms*.001)
-		if _rider: _rider.set_time(now_ms,terrain)
 		_passage.set_time(now_ms,Rect2(camera.get_screen_center_position()-vp_size*.5,vp_size),path_follow.position)
 
 	if _valley:
@@ -377,6 +378,9 @@ func _process(delta: float) -> void:
 	var next_dir := ""
 	for key: Variant in _note_nodes.keys():
 		var n_obj: NoteObject = _note_nodes[key] as NoteObject
+		if _passage:
+			n_obj.position=n_obj.route_point
+			n_obj.projected_cue=Vector2.INF
 		n_obj.is_fever_active = judge_engine.is_fever_active
 		if _valley and n_obj.note_data["enemy_type"] in ["bamboo","straw"]:
 			n_obj.cue_top_limit = camera.get_screen_center_position().y-vp_size.y*.37-n_obj.position.y
@@ -399,7 +403,10 @@ func _process(delta: float) -> void:
 			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:
 				n_obj.position = path_follow.position + Vector2(92 if _valley else 36,0)
 		if _valley and n_obj.note_data["enemy_type"] == "leaf_fan":
-			n_obj.cue_clearance = maxf(0.0,player.global_position.x+146.-n_obj.position.x)*smoothstep(0.,.30,creek.coverage)
+			n_obj.guard_position = player.global_position+Vector2(43,-81)
+			var clear_x := maxf(player.global_position.x+146.,_sage.position.x+133.)
+			n_obj.cue_clearance = maxf(0.,clear_x-n_obj.position.x)
+		if _passage: _passage.update_note(n_obj,now_ms)
 		var eta := float(n_obj.note_data["time_ms"])-now_ms
 		if n_obj.note_data["state"] not in ["completed","missed"]:
 			var lead := eta
@@ -416,12 +423,7 @@ func _process(delta: float) -> void:
 		if n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
 			var badge := n_obj.cue_center()
 			cue_at = n_obj.get_global_transform_with_canvas()*badge
-			cue_radius = n_obj.scale.x*57
-			if _passage and _passage.turning:
-				var cue_world := n_obj.to_global(badge)
-				var projected := _passage.project_actor(cue_world)
-				cue_radius = projected.distance_to(_passage.project_actor(cue_world+Vector2.UP*cue_radius))
-				cue_at = projected
+			cue_radius = n_obj.scale.x*n_obj.cue_scale*57
 			cue_time = eta
 	player.prepare_cut(next_dir,next_cut)
 	hud.protect_cue(cue_at,cue_radius)
@@ -493,7 +495,9 @@ func _get_camera_anchor_x(now_ms: float) -> float:
 	var anchor: float = 0.25
 	for seg: Dictionary in _speed_segments:
 		if now_ms >= float(seg.get("start_ms", 0.0)):
-			anchor = float(seg.get("camera_anchor_x", 0.25))
+			var target := float(seg.get("camera_anchor_x", 0.25))
+			var start := float(seg.get("start_ms", 0.0))
+			anchor=lerpf(anchor,target,smoothstep(start,start+800.,now_ms)) if GameManager.chapter==2 and start>0. else target
 	return anchor
 
 
@@ -572,6 +576,8 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 				terrain.bamboo[note_id]["severed"] = Conductor.song_time_ms
 			elif mark["enemy_type"] == "hermit" and _sage.visible:
 				target = _sage.position+Vector2(0,-72)
+			elif mark["enemy_type"] == "leaf_fan":
+				target = n_obj.guard_position
 			elif mark["enemy_type"] == "archer_body":
 				target = n_obj.planted_at+Vector2(0,-68)
 			if note_type == "slash":
@@ -592,8 +598,11 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 			if mark["enemy_type"] == "stone":
 				creek.splash(n_obj.route_point,accent)
 				creek.duel.register_hit(float(mark["time_ms"]),Conductor.song_time_ms)
+				if creek.duel.contacts.has(float(mark["time_ms"])): _play_sfx(_sfx_duel)
 			elif note_type != "hold" or detail == "收刀斩":
 				_combat_ink.strike(grip,target,"bamboo" if mark["enemy_type"]=="bamboo" else note_type,dir,n,final_hit,accent)
+		elif _passage and result!="miss":
+			_passage.strike(n_obj,note_type,dir,detail)
 		elif result != "miss":
 			_bursts.position = path_follow.position + Vector2(24,-65)
 			_bursts.restart()
@@ -678,7 +687,6 @@ func _on_player_defeated() -> void:
 	_defeat_mask_alpha = 0.0
 	notes_layer.visible = false
 	terrain.hide()
-	if _rider: _rider.hide()
 	if _chapter_paper: _chapter_paper.hide()
 	if _passage: _passage.stop()
 	if _valley:

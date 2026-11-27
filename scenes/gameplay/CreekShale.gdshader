@@ -1,6 +1,7 @@
 shader_type spatial;
-render_mode unshaded,cull_disabled;
-uniform sampler2D painted : source_color,filter_linear_mipmap,repeat_disable;
+uniform float light_blend = 0.;
+render_mode cull_disabled, specular_disabled;
+uniform sampler2D painted : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform vec3 bounds[25];
 uniform vec3 foot;
 uniform bool bank = false;
@@ -22,6 +23,11 @@ void fragment(){
 	vec3 ink=wash*mix(.73,1.09,lit)*mix(vec3(.87,.93,.86),vec3(.98,1.,.95),band);
 	float shadow=(1.-smoothstep(.14,.78,length((place.xz-foot.xz)*vec2(1.,1.35))))*exp(-max(foot.y-place.y,0.)*1.8);
 	ink*=1.-.36*shadow;
-	float air=1.-exp(-pow(length(CAMERA_POSITION_WORLD-place)*.008,1.4));
+	float air=1.-exp(-pow(max(0.,length(CAMERA_POSITION_WORLD-place)-14.)*.008,1.4));
 	ALBEDO=mix(ink,mist.rgb,air*.88);
+	EMISSION=ALBEDO*(1.-light_blend*.82);
+	ALBEDO*=light_blend;
+}
+void light(){
+	DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*(.28+.72*smoothstep(-.12,.30,dot(NORMAL,LIGHT)))/3.14159265;
 }

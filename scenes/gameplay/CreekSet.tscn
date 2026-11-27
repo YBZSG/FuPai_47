@@ -1,10 +1,10 @@
 [gd_scene format=3]
 
 [ext_resource type="PackedScene" path="res://assets/world/creek_valley.glb" id="1"]
-[ext_resource type="PackedScene" path="res://assets/world/creek_traveler.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/world/creek_traveler_astra.glb" id="2"]
 [ext_resource type="Shader" path="res://scenes/gameplay/CreekSky.gdshader" id="3"]
 [ext_resource type="Shader" path="res://scenes/gameplay/CreekWater.gdshader" id="4"]
-[ext_resource type="PackedScene" path="res://assets/world/creek_fan_master.glb" id="5"]
+[ext_resource type="PackedScene" path="res://assets/world/creek_fan_master_astra.glb" id="5"]
 [ext_resource type="Script" path="res://scenes/gameplay/CreekDuel.gd" id="6"]
 
 [sub_resource type="ShaderMaterial" id="SkyPaint"]

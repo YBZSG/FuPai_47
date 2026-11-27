@@ -8,13 +8,20 @@ const SILVER := Color("#7296a2")
 const GOLD := Color("#de9b37")
 const IVORY := Color("#fff2ca")
 const EDGE := Color("#302d2b")
+const BRUSH := preload("res://assets/art/campaign/combat_brush_v1.png")
+
+func _ready() -> void:
+	var ink := ShaderMaterial.new()
+	ink.shader=preload("res://scenes/gameplay/CombatBrush.gdshader")
+	material=ink
 
 func strike(origin: Vector2, contact: Vector2, kind: String, dir: String, index: int, final_hit: bool, accent: float) -> void:
 	if strokes.size() >= 5: strokes.pop_front()
 	var axis: Vector2 = {"left":Vector2(-0.93,-0.37),"right":Vector2(0.95,-0.32),"up":Vector2(0.31,-0.95),"down":Vector2(0.37,0.93)}.get(dir,Vector2.RIGHT)
 	if kind == "frenzy": axis = Vector2.from_angle([0.58,-0.77,2.72,-1.30][posmod(index-1,4)])
+	var finishing := final_hit and kind in ["slash","frenzy","hold"]
 	strokes.append({"born":Conductor.song_time_ms,"origin":origin,"contact":contact,"axis":axis,
-		"kind":kind,"index":index,"final":final_hit,"accent":accent,"life":(335.0 if final_hit else (173.0 if kind=="frenzy" else 192.0))+68.0*accent})
+		"kind":kind,"index":index,"final":finishing,"accent":accent,"life":(300.0 if finishing else (173.0 if kind=="frenzy" else 192.0))+48.0*accent})
 	queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -58,32 +65,30 @@ func _draw() -> void:
 			var sweep := hand.lerp(tip,0.59)+bend*1.26
 			_ribbon(hand,sweep,tip,back,front,11*fade,Color(color,0.80*fade))
 			_ribbon(hand+bend*.34,sweep+bend*.30,tip,back,front,4*fade,Color(IVORY,0.96*fade))
-		var width := (34.0 if heavy else 20.0)*lerpf(.70,1.23,accent)*fade
-		_ribbon(tail,mid,finish,back,front,width+9,Color(EDGE,fade*.74))
+		var width := (46.0 if heavy else 28.0)*lerpf(.70,1.23,accent)*fade
+		_ribbon(tail,mid,finish,back,front,width+5,Color(EDGE,fade*.66))
 		_ribbon(tail,mid,finish,back,front,width,Color(color,fade))
-		_ribbon(tail,mid-bend*.08,finish,back,front,width*.32,Color(IVORY,fade))
+		_ribbon(tail,mid-bend*.08,finish,back,front,width*.18,Color(IVORY,fade*.90))
 		var fine := bend*0.42
 		_ribbon(tail+fine,mid+fine,finish-axis*20,back,front,5*fade,Color(color,fade*.83))
 		if t < 0.11: continue
 		var open := smoothstep(0.10,0.32,t)
-		var rays := 6 if heavy else (4 if mode=="frenzy" else 2)
+		var rays := 4 if heavy else 2
 		for i in range(rays):
 			var ray := axis.rotated((float(i)/maxf(1.,rays-1.)-.5)*1.9 if heavy else TAU*i/rays+.21)
 			var length := (112.0 if heavy else 52.0)*(1.0 if i%2==0 else 0.60)
 			var base := tip+ray*lerpf(1,23,t)
-			var side := ray.orthogonal()*((7.0 if heavy else 4.0)*fade)
 			var cusp := base+ray*(length*open+1)
-			if heavy and mode=="frenzy":
-				var shoulder := base+ray*(length*open*.35)
-				draw_primitive(PackedVector2Array([base-side,shoulder-side*1.75,cusp+ray*5,shoulder+side*1.3]),PackedColorArray([Color("#9c6228",fade)]),PackedVector2Array())
-				draw_primitive(PackedVector2Array([base,shoulder-side*1.5,cusp,shoulder+side*.8]),PackedColorArray([Color("#f3bd54",fade)]),PackedVector2Array())
-			draw_primitive(PackedVector2Array([base-side,cusp,base+side]),PackedColorArray([Color(color,fade)]),PackedVector2Array())
-			draw_line(base,cusp,Color(IVORY,fade),maxf(1.0,2.6*fade),true)
+			var shoulder := base.lerp(cusp,.42)+ray.orthogonal()*(10. if i%2==0 else -8.)
+			_ribbon(base,shoulder,cusp,0.,1.,(15. if heavy else 7.)*fade,Color(color,fade*.92))
+			_ribbon(base,shoulder,cusp,0.,.84,(4. if heavy else 2.)*fade,Color(IVORY,fade*.82))
 		if heavy:
-			var radius := 24.0+66.0*open
-			draw_arc(tip,radius,-1.2,3.38,36,Color(color,fade*.93),5*fade+1,true)
-			draw_arc(tip,radius+6.0,2.65,4.36,16,Color(IVORY,fade),3.1*fade+1,true)
-		draw_circle(tip, maxf(0.5,(14 if heavy else 8)*fade),Color(IVORY,fade),true,-1,true)
+			var side := axis.orthogonal()*(34.+52.*open)
+			_ribbon(tip-side-axis*28.,tip+axis*65.,tip+side,back,front,14.*fade,Color(color,fade*.74))
+		if t<.30:
+			var flash := (1.-t/.30)*(18. if heavy else 9.)
+			draw_primitive(PackedVector2Array([tip-axis*flash*1.4,tip-axis.orthogonal()*flash*.38,
+				tip+axis*flash,tip+axis.orthogonal()*flash*.38]),PackedColorArray([Color(IVORY,fade)]),PackedVector2Array())
 
 func _ribbon(a: Vector2, b: Vector2, c: Vector2, start: float, finish: float, width: float, color: Color) -> void:
 	if width < 0.5 or start >= finish: return
@@ -95,8 +100,11 @@ func _ribbon(a: Vector2, b: Vector2, c: Vector2, start: float, finish: float, wi
 		var bc := b.lerp(c,u)
 		var p := ab.lerp(bc,u)
 		var normal := (bc-ab).normalized().orthogonal()
-		var pressure := sin(PI*(0.008+0.984*i/16.0))*width*0.5
+		var pressure := width*.5
 		strip.append(p-normal*pressure)
 		other.append(p+normal*pressure)
 	for i in range(16):
-		draw_primitive(PackedVector2Array([strip[i],strip[i+1],other[i+1],other[i]]),PackedColorArray([color]),PackedVector2Array())
+		var u := .04+.94*lerpf(start,finish,i/16.)
+		var v := .04+.94*lerpf(start,finish,(i+1)/16.)
+		draw_primitive(PackedVector2Array([strip[i],strip[i+1],other[i+1],other[i]]),PackedColorArray([color]),
+			PackedVector2Array([Vector2(u,.20),Vector2(v,.20),Vector2(v,.90),Vector2(u,.90)]),BRUSH)

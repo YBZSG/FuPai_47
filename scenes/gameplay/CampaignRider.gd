@@ -1,37 +1,150 @@
 class_name CampaignRider
-extends Node2D
+extends Node3D
 
+const LEGS := ["FrontL","FrontR","BackL","BackR"]
+const OFFSETS := [0.,.50,.53,.03]
+const STANCE := .45
+const LEAD_MS := 445.
+const LANE := -.62
+var stage: GameStage
+var passage: CampaignPassage
+var horse := CampaignActor.new()
+var rider := CampaignActor.new()
 var marks: Array[NoteObject] = []
 var starts := PackedFloat64Array()
-var active: NoteObject
-var opacity := 0.
 
 func reset() -> void:
 	marks.clear()
 	starts.clear()
-	active=null
+	rider.strokes.clear()
 	hide()
 
-func set_time(ms: float,terrain: RouteTerrain) -> void:
-	if marks.is_empty(): return
-	var next := starts.bsearch(ms)
-	var i := clampi(next-1,0,marks.size()-1)
-	var end := starts[i]+float(marks[i].note_data["duration_ms"])
-	if next<marks.size() and ms>=maxf(end+100.,(end+starts[next])*.5):
-		i=next
-	active=marks[i]
-	var from := starts[i]
-	var to := from+float(active.note_data["duration_ms"])
-	var gap := maxf(0.,maxf(from-ms,ms-to))
-	opacity = 1.-smoothstep(820.,1460.,gap)
-	visible = opacity>.002
-	if visible:
-		# Ride the same continuous quay or bridge that carries the duel.
-		var lead := 430.+120.*smoothstep(130.,840.,gap)
-		var at := ms+lead
-		position=Vector2(terrain.curve.sample_baked(terrain.sample_distance(at)).x,terrain.ground_at(at))
-		queue_redraw()
+func configure(harbour: CampaignPassage) -> void:
+	passage=harbour
+	stage=harbour.stage
+	add_child(horse)
+	add_child(rider)
+	horse.build("horse")
+	rider.build("general")
+	hide()
 
-func _draw() -> void:
-	if active:
-		active.fighter.paint(self,active,Vector2.ZERO,opacity)
+func track(ms: float) -> Transform3D:
+	var at := ms+LEAD_MS
+	var foot := stage.terrain.curve.sample_baked(stage.terrain.sample_distance(at))
+	var basis_3d := Basis(Vector3.UP,passage.route_angle(foot.x)-PI*.5)
+	return Transform3D(basis_3d,passage.point(foot)+basis_3d*Vector3(LANE,0.,0.))
+
+func hoof_mark(ms: float,hip: Vector3) -> Vector3:
+	var distance := stage.terrain.sample_distance(ms+LEAD_MS)-hip.z/CampaignPassage.METRE
+	var p := stage.terrain.curve.sample_baked(clampf(distance,0.,stage.terrain.curve.get_baked_length()))
+	var side := (track(ms).basis.x)*(hip.x+LANE)
+	return passage.point(p)+side+Vector3.UP*.070
+
+func trot(ms: float,period: float) -> float:
+	horse.transform=track(ms)
+	var body := horse.rig["HorseBody"]
+	var cycle := ms/period
+	var rock := cos(TAU*(cycle*2.-.31))
+	var height := 1.018-.021*rock
+	var targets := PackedVector3Array()
+	for i in 4:
+		var thigh := horse.rig[LEGS[i]]
+		var phase := fposmod(cycle-OFFSETS[i],1.)
+		var midstance := ms+(.5*STANCE-phase)*period
+		var swing := clampf((phase-STANCE)/(1.-STANCE),0.,1.)
+		var target := hoof_mark(midstance,thigh.position)
+		if swing>0.:
+			target=target.lerp(hoof_mark(midstance+period,thigh.position),smoothstep(0.,1.,swing))
+			target.y+=(.135 if i<2 else .105)*pow(sin(PI*swing),2.)
+		target=horse.to_local(target)
+		targets.append(target)
+		var gap := Vector2(target.x-thigh.position.x,target.z-thigh.position.z)
+		var reach := horse.rig[LEGS[i]+"Shin"].position.length()+horse.rig[LEGS[i]+"Hoof"].position.length()-.001
+		height=minf(height,target.y-thigh.position.y+sqrt(maxf(.01,reach*reach-gap.length_squared())))
+	body.position.y=height
+	horse.rig["HorseNeck"].rotation.x=.038*sin(TAU*(cycle*2.-.09))
+	horse.rig["HorseHead"].rotation.x=-.024*sin(TAU*(cycle*2.-.18))
+	horse.rig["HorseTail"].rotation=Vector3(.08+.036*sin(TAU*(cycle-.18)),.065*sin(TAU*cycle),.035*rock)
+	for i in 4:
+		var thigh := horse.rig[LEGS[i]]
+		var shin := horse.rig[LEGS[i]+"Shin"]
+		var hoof := horse.rig[LEGS[i]+"Hoof"]
+		var delta := targets[i]-body.position-thigh.position
+		var axis := delta.normalized()
+		var a := shin.position.length()
+		var b := hoof.position.length()
+		var reach := clampf(delta.length(),absf(a-b)+.001,a+b-.001)
+		var along := (a*a+reach*reach-b*b)/(2.*reach)
+		var bend := (Vector3.FORWARD if i<2 else Vector3.BACK).slide(axis).normalized()
+		var knee := axis*along+bend*sqrt(maxf(0.,a*a-along*along))
+		thigh.quaternion=Quaternion(Vector3.DOWN,knee.normalized())
+		shin.quaternion=thigh.quaternion.inverse()*Quaternion(Vector3.DOWN,(axis*reach-knee).normalized())
+		hoof.quaternion=(thigh.quaternion*shin.quaternion).inverse()
+	return rock
+
+func pose(ms: float) -> void:
+	if marks.is_empty(): return
+	var closest := starts.bsearch(ms)
+	var gap := INF
+	for i in range(maxi(0,closest-1),mini(marks.size(),closest+1)):
+		var ending := starts[i]+float(marks[i].note_data["duration_ms"])
+		if marks[i].note_data["type"]=="slash": ending=float(marks[i].note_data["sub_hits"][-1]["time_ms"])
+		gap=minf(gap,maxf(starts[i]-ms,ms-ending))
+	var opacity := 1.-smoothstep(820.,1460.,gap)
+	visible=opacity>.002
+	if not visible: return
+	var period := Conductor.get_ms_per_beat()
+	var rock := trot(ms,period)
+	var swing := 0.
+	var chamber := 0.
+	var finish := 0.
+	var direction := 0.
+	var recoil := 0.
+	var fall := 0.
+	for i in range(maxi(0,closest-2),mini(marks.size(),closest+2)):
+		var mark := marks[i]
+		var d := mark.note_data
+		var hits: Array=d["sub_hits"] if d["type"]=="slash" else [d]
+		for h: Dictionary in hits:
+			var age := ms-float(h["time_ms"])
+			var ready := smoothstep(-350.,-124.,age)*(1.-smoothstep(-105.,-6.,age))
+			var blade := smoothstep(-141.,-4.,age)*(1.-smoothstep(26.,267.,age))
+			var follow := smoothstep(0.,76.,age)*(1.-smoothstep(76.,266.,age))
+			var vertical := 1. if h["dir"]=="up" else -1. if h["dir"]=="down" else 0.
+			chamber+=ready
+			swing+=blade
+			finish+=follow
+			direction+=vertical*blade
+		if mark._grade!="miss":
+			var age := ms-mark.feedback_ms
+			recoil=maxf(recoil,smoothstep(14.,90.,age)*(1.-smoothstep(96.,320.,age)))
+			if mark.fighter.finale and d["state"]=="completed":
+				fall=smoothstep(36.,790.,age)
+	var rg := rider.rig
+	rider.transform=horse.transform
+	var saddle := horse.rig["HorseBody"].position+Vector3(0.,.395,.06)
+	rider.position+=horse.basis*(saddle-Vector3(0.,.72,0.)+Vector3(.70*fall,-.67*fall,.72*fall))
+	rider.rotate_object_local(Vector3.BACK,-.91*fall)
+	rg["Pelvis"].position=Vector3(.012*rock,.72,0.)
+	rg["Torso"].rotation=Vector3(-.115+.032*rock-.13*chamber+.19*finish+.11*recoil,
+		-.85+.35*chamber-.52*swing-.16*finish,.035+.10*swing+.10*fall)
+	rg["Head"].rotation=Vector3(.07-.025*rock,-.53+.18*swing,-.03)
+	for i in 2:
+		var side := -1. if i==0 else 1.
+		var s := "L" if i==0 else "R"
+		CreekCrossing.place_boot(rg,s,Vector3(side*.29,.14,-.13+side*.045),-.10)
+		rg["Coat"+s].rotation=Vector3(-.25+.055*rock,side*.10,side*.18)
+		rg["Ribbon"+s].rotation=Vector3(.07*rock,.12*swing,side*.10)
+		rg["RibbonEnd"+s].rotation=Vector3(.07*sin(TAU*(ms/period-.11)),0.,side*.06)
+	rg["Cape"].rotation=Vector3(-.14+.07*rock-.16*finish,.14*finish,.06*swing)
+	rider.place_hand("L",Vector3(-.16,1.03,-.37))
+	var hand := Vector3(.30,1.10,.08)+Vector3(-.02,.19,-.10)*chamber+Vector3(.02,.015+.14*direction,.27)*swing
+	rider.place_hand("R",hand+Vector3(.015,.10,.08)*recoil)
+	var axis := Vector3(.44,.70,-.12).normalized().slerp(Vector3(.33,.86,-.27).normalized(),chamber)
+	var height := direction/swing if swing>.001 else 0.
+	axis=axis.slerp(Vector3(.24,-.31+.51*height,.96).normalized(),clampf(swing,0.,1.))
+	rg["WristR"].global_basis=horse.basis*Basis.looking_at(axis)
+	var dissolve := maxf(1.-opacity,smoothstep(.80,1.,fall))
+	rider.pigment.set_shader_parameter("dissolve",dissolve)
+	horse.pigment.set_shader_parameter("dissolve",1.-opacity)
+	rider.trail(ms,swing>.53,false)

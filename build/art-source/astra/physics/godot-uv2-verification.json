@@ -1,0 +1,146 @@
+{
+  "fan_master": [
+    {
+      "part": "Back riding gore L",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Back riding gore R",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Front riding gore L",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Front riding gore R",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "ScarfFlyL",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.9e-05,
+      "max_error": 1.9e-05
+    },
+    {
+      "part": "ScarfFoldL",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.8e-05,
+      "max_error": 1.8e-05
+    },
+    {
+      "part": "ScarfFlyR",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.8e-05,
+      "max_error": 1.9e-05
+    },
+    {
+      "part": "ScarfFoldR",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.8e-05,
+      "max_error": 1.8e-05
+    },
+    {
+      "part": "Hanging rectangular sleeve L",
+      "godot_vertices": 2842,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Sewn lower sleeve end L",
+      "godot_vertices": 406,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Hanging rectangular sleeve R",
+      "godot_vertices": 2842,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Sewn lower sleeve end R",
+      "godot_vertices": 406,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    }
+  ],
+  "traveler": [
+    {
+      "part": "Back riding gore L",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Back riding gore R",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Front riding gore L",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "Front riding gore R",
+      "godot_vertices": 1620,
+      "uv2_present": true,
+      "p99_error": 0.0,
+      "max_error": 0.0
+    },
+    {
+      "part": "ScarfFlyL",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.8e-05,
+      "max_error": 1.9e-05
+    },
+    {
+      "part": "ScarfFoldL",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.7e-05,
+      "max_error": 1.8e-05
+    },
+    {
+      "part": "ScarfFlyR",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.8e-05,
+      "max_error": 1.9e-05
+    },
+    {
+      "part": "ScarfFoldR",
+      "godot_vertices": 336,
+      "uv2_present": true,
+      "p99_error": 1.9e-05,
+      "max_error": 1.9e-05
+    }
+  ]
+}

@@ -26,8 +26,16 @@ var route_point := Vector2.ZERO
 var planted_at := Vector2.ZERO
 const ARROW_FLIGHT_MS := 475.
 var fan_source: ValleyDuel
+var guard_position := Vector2.ZERO
 var archer: ValleyPuppet
 var fighter: ChapterFighter
+var spatial_world := false
+var projected_cue := Vector2.INF
+var projected_trail := PackedVector2Array()
+var cue_scale := 1.0
+var cue_opacity := 1.0
+var trail_scales := PackedFloat32Array()
+var trail_opacities := PackedFloat32Array()
 var launches := PackedFloat64Array()
 var arrow_origins := PackedVector2Array()
 var feedback_ms := -INF
@@ -55,6 +63,7 @@ func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array
 	hide()
 
 func cue_center() -> Vector2:
+	if projected_cue.is_finite(): return projected_cue
 	if fighter:
 		return Vector2(49,maxf(-239. if fighter.horse else -201.,cue_top_limit))
 	if valley and note_data["enemy_type"] == "bamboo":
@@ -73,15 +82,19 @@ func trigger_hit_feedback(result: String = "perfect", dir: String = "right") -> 
 	_impact_dir = _direction(dir)
 	queue_redraw()
 
-func prepare_archer(shots: Array) -> void:
+func prepare_archer(shots: Array, route: RouteTerrain) -> void:
 	archer = ValleyPuppet.new(&"archer")
+	var at := float(note_data["time_ms"])+(1400. if note_data["enemy_type"]=="archer_volley" else 0.)
+	planted_at = route.archer_perch(at)
+	var left := route.archer_perch(at,(archer.anchor[ValleyPuppet.FOOT_L].x-181.)*.47).y
+	var right := route.archer_perch(at,(archer.anchor[ValleyPuppet.FOOT_R].x-181.)*.47).y
+	planted_at.y = (left+right)*.5
+	archer.sole_heights = (Vector2(left,right)-Vector2.ONE*planted_at.y)/.47
 	for shot: Dictionary in shots:
 		var launch := float(shot["time_ms"])-ARROW_FLIGHT_MS
 		launches.append(launch)
 		archer.archer_pose(launch,1.,0.,0.,0.,1.)
-		var hand := archer.bones[ValleyPuppet.HAND]*archer.anchor[ValleyPuppet.HAND]
-		var arrow_tip := hand+Vector2(-ValleyPuppet.ARROW_LENGTH-5.,0).rotated(archer.bow_pitch)
-		arrow_origins.append(planted_at+(arrow_tip-Vector2(181,337))*.47)
+		arrow_origins.append(planted_at+(archer.arrow_tip-Vector2(181,337))*.47)
 
 
 func _archer_visible_from() -> float:
@@ -113,10 +126,11 @@ func _process(delta: float) -> void:
 				arrow_origins[i] = fan_source.fan_position()
 	if _seal:
 		_seal.position = cue_center()
+		_seal.scale = Vector2.ONE * (110.0 / _seal.texture.get_width()) * cue_scale
 		var kind := str(note_data["type"])
 		_seal.visible = not resolved and kind != "slash" and not bool(note_data["hold_body_done"])
 		if _seal.visible:
-			_seal.modulate.a = _ink
+			_seal.modulate.a = _ink * cue_opacity
 			_seal_ink.set_shader_parameter("pigment", OCHRE if kind == "frenzy" else CINNABAR)
 			_seal_ink.set_shader_parameter("progress", 0.26 + 0.74*(1.0 - _approach))
 	queue_redraw()
@@ -131,8 +145,12 @@ func _draw() -> void:
 	if state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone"):
 		_enemy(enemy)
 	if state not in ["missed","completed"]:
+		var original_ink := _ink
+		if kind not in ["note","hold"]:
+			draw_set_transform(center*(1.-cue_scale),0.,Vector2.ONE*cue_scale)
+			_ink *= cue_opacity
 		match kind:
-			"note": _round_note(center,str(note_data["dir"]),_approach)
+			"note": _round_note(center,str(note_data["dir"]),_approach,cue_scale,cue_opacity)
 			"hold": _hold(center)
 			"parry":
 				_paper(center,RADIUS)
@@ -140,6 +158,7 @@ func _draw() -> void:
 				_guide(center,_approach)
 				for i in note_data["volley"].size():
 					var shot: Dictionary = note_data["volley"][i]
+					if spatial_world: continue
 					if fighter:
 						var flight := 1.-(float(shot["time_ms"])-Conductor.song_time_ms)/ARROW_FLIGHT_MS
 						if shot["state"]=="pending" and flight>=0. and flight<=1.:
@@ -151,8 +170,9 @@ func _draw() -> void:
 						var u := 1.-(float(shot["time_ms"])-Conductor.song_time_ms)/ARROW_FLIGHT_MS
 						if shot["state"]=="pending" and u>=0. and u<=1. and arrow_origins[i].is_finite():
 							var start := to_local(arrow_origins[i])
-							var tip := start.lerp(center,u)-Vector2(0,24.*sin(PI*u))
-							var axis := (center-start-Vector2(0,24.*PI*cos(PI*u))).normalized()
+							var end := to_local(guard_position) if enemy=="leaf_fan" else center
+							var tip := start.lerp(end,u)-Vector2(0,24.*sin(PI*u))
+							var axis := (end-start-Vector2(0,24.*PI*cos(PI*u))).normalized()
 							if enemy=="leaf_fan":
 								var width := 3.+2.*cos(PI*u)
 								draw_colored_polygon(PackedVector2Array([tip,tip-axis*12.+axis.orthogonal()*width,
@@ -185,7 +205,10 @@ func _draw() -> void:
 						draw_circle(dot,3.0+glow*4.0,OCHRE if note_data["roll_played"].has(k) or glow>.25 else Color("#a49372"),true,-1,true)
 						if until>0 and until<240:
 							draw_arc(dot,6+until*.035,0,TAU,16,Color(OCHRE,.75),2,true)
+		_ink = original_ink
+		draw_set_transform(Vector2.ZERO)
 	if _hit > 0 and not (valley and (enemy in ["bamboo","stone","archer_body","hermit"] or kind in ["slash","frenzy","parry"])):
+		draw_set_transform(center*(1.-cue_scale),0.,Vector2.ONE*cue_scale)
 		var reach := 1.0 - _hit
 		var pigment := Color("#8d4031") if _grade == "miss" else Color("#242e28")
 		var at := center + _impact_dir*reach*16
@@ -195,6 +218,7 @@ func _draw() -> void:
 		for k in range(5):
 			var dir := _impact_dir.rotated((k-2)*0.26)
 			draw_circle(at+dir*(38+reach*(31+k*6)), (3.4-float(k%3))*_hit,Color(pigment,_hit*.84))
+		draw_set_transform(Vector2.ZERO)
 
 func _direction(dir: String) -> Vector2:
 	match dir:
@@ -220,26 +244,38 @@ func _arrow(c: Vector2, dir: String, color: Color) -> void:
 	Brush.line(self,tip-d*16+d.orthogonal()*13,tip,7,color,0.8)
 	Brush.line(self,tip,tip-d*15-d.orthogonal()*13,7,color,-0.5)
 
-func _round_note(c: Vector2, dir: String, ratio: float) -> void:
-	_paper(c,RADIUS)
+func _round_note(c: Vector2, dir: String, ratio: float, size: float = 1., opacity: float = 1.) -> void:
+	# Keep brush vertices around zero; a distant projection can have a large centre.
+	draw_set_transform(c,0.,Vector2.ONE*size)
+	var original_ink := _ink
+	_ink *= opacity
+	_paper(Vector2.ZERO,RADIUS)
 	if c.distance_to(cue_center()) > 1.0:
-		Brush.arc_stroke(self,c,RADIUS,-1.68,TAU*0.965,12,Color(CINNABAR,_ink),2.4)
-	_arrow(c,dir,Color(Ink.BLACK,_ink))
-	_guide(c,ratio)
+		Brush.arc_stroke(self,Vector2.ZERO,RADIUS,-1.68,TAU*0.965,12,Color(CINNABAR,_ink),2.4)
+	_arrow(Vector2.ZERO,dir,Color(Ink.BLACK,_ink))
+	_guide(Vector2.ZERO,ratio)
+	_ink = original_ink
+	draw_set_transform(Vector2.ZERO)
 
 func _hold(c: Vector2) -> void:
 	if trail_local_points.size() > 1:
 		var path := PackedVector2Array()
-		for p: Vector2 in trail_local_points:
+		for p: Vector2 in (projected_trail if spatial_world else trail_local_points):
 			path.append(p+c)
 		var active: bool = note_data["state"] == "active"
-		Brush.stroke(self,path,17 if active else 12,Color(CINNABAR,_ink*(0.79 if active else 0.46)),2.0)
+		var trail_ink := Color("#a6a18c") if spatial_world else Ink.BLACK
+		if spatial_world:
+			Brush.depth_stroke(self,path,6.5 if active else 4.5,Color(trail_ink,_ink*.30),trail_scales,trail_opacities)
+			if active: Brush.depth_stroke(self,path,3.5,Color(CINNABAR,_ink*.36),trail_scales,trail_opacities)
+		else:
+			Brush.stroke(self,path,10 if active else 7,Color(trail_ink,_ink*.32),2.0)
+			if active: Brush.stroke(self,path,6,Color(CINNABAR,_ink*.42),2.0)
 		var tail := str(note_data["end_note_dir"])
 		if not tail.is_empty() and note_data["end_note_state"] == "pending":
 			var remaining := float(note_data["time_ms"])+float(note_data["duration_ms"])-Conductor.song_time_ms
-			_round_note(path[-1],tail,clampf(remaining/900.0,0,1))
+			_round_note(path[-1],tail,clampf(remaining/900.0,0,1),trail_scales[-1] if spatial_world else 1.,trail_opacities[-1] if spatial_world else 1.)
 	if not note_data["hold_body_done"]:
-		_round_note(c,str(note_data["dir"]),_approach)
+		_round_note(c,str(note_data["dir"]),_approach,cue_scale,cue_opacity)
 
 func _slash(c: Vector2) -> void:
 	var left := 0
@@ -264,6 +300,7 @@ func _slash(c: Vector2) -> void:
 		draw_circle(c+Vector2((k-(left-1)*0.5)*13,52),3,Color(SILVER,_ink))
 
 func _enemy(kind: String) -> void:
+	if spatial_world: return
 	var resolved := str(note_data["state"]) in ["completed", "missed"]
 	var opacity := _ink * (_hit if resolved else 1.0)
 	var ink := Color(Ink.BLACK, opacity * 0.83)
@@ -277,7 +314,7 @@ func _enemy(kind: String) -> void:
 		var index := floori(sample)
 		contact = trail_local_points[index].lerp(trail_local_points[mini(index + 1, trail_local_points.size() - 1)], sample - index)
 	if fighter:
-		if not fighter.horse: fighter.paint(self,self,contact,opacity)
+		if not fighter.horse: fighter.paint(self,self,opacity)
 		return
 	if valley and kind != "stone":
 		match kind:
@@ -355,7 +392,7 @@ func update_archer_pose(ms: float, resolved: bool) -> void:
 	var hurt := smoothstep(0.,92.,hit_age)*(1.-smoothstep(145.,360.,hit_age)) if struck else 0.
 	var side := -1. if _impact_dir.x<0. else 1.
 	archer.archer_pose(ms,minf(pull,1.),snap,duck,hurt,side)
-	archer.arrow_ready = next<launches.size() and pull>.20 and age>=75.
+	archer.arrow_ready = next<launches.size() and pull>=.25 and age>=75.
 
 func _draw_archer(resolved: bool) -> void:
 	var ms := Conductor.song_time_ms

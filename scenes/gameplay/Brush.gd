@@ -29,6 +29,21 @@ static func stroke(canvas: CanvasItem, path: PackedVector2Array, width: float, c
 	if fringe.size() > 1:
 		canvas.draw_polyline(fringe, Color(color, color.a*0.42), maxf(0.8,width*0.10), true)
 
+static func depth_stroke(canvas: CanvasItem, path: PackedVector2Array, width: float, color: Color, scales: PackedFloat32Array, opacities: PackedFloat32Array) -> void:
+	var vertices := PackedVector2Array()
+	var colors := PackedColorArray()
+	# A single continuous ribbon keeps the brush edges joined while the camera moves.
+	for side: float in [1.,-1.]:
+		for step in path.size():
+			var i := step if side>0. else path.size()-1-step
+			var u := float(i)/(path.size()-1)
+			var normal := (path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized().orthogonal()
+			var pressure := pow(sin(PI*clampf(u,.008,.992)),.45)
+			var radius := width*scales[i]*pressure*(.45+.06*sin(u*31.)+.03*sin(u*67.))
+			vertices.append(path[i]+normal*radius*side)
+			colors.append(Color(color,color.a*opacities[i]))
+	canvas.draw_polygon(vertices,colors)
+
 static func line(canvas: CanvasItem, start: Vector2, end: Vector2, width: float, color: Color, bend: float = 0.0) -> void:
 	if start.distance_squared_to(end) < 0.1:
 		return

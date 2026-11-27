@@ -16,7 +16,11 @@ var chapter_style := -1
 # 取图集实测的冠顶和根颈，单位为对应区域内的像素。
 const FRAMES := [Rect2(12,103,615,461),Rect2(645,30,664,539),Rect2(26,612,534,566),Rect2(577,646,732,529)]
 const CROWNS := [Vector2(265,16),Vector2(287,17),Vector2(397,18),Vector2(343,16)]
-const ARCHER_PERCHES := [Vector2(314,20),Vector2(336,27),Vector2(446,20),Vector2(392,12)]
+const ARCHER_PERCH_X := [304.,320.,403.,387.]
+# 鞋底范围内每九像素取一次树冠轮廓，留三像素压入松针。
+const PERCH_SURFACES := [
+	[10.,9.,10.,11.,14.,17.,18.,18.,19.,23.,28.], [14.,11.,10.,10.,14.,16.,24.,26.,28.,38.,61.],
+	[20.,21.,22.,20.,16.,12.,12.,13.,19.,19.,19.], [14.,16.,17.,13.,10.,9.,14.,28.,33.,37.,41.]]
 const ROOTS := [Vector2(287,442),Vector2(317,519),Vector2(160,546),Vector2(265,505)]
 var ink_valley := false
 var soil := PackedVector2Array()
@@ -63,11 +67,12 @@ func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 				stride = [2000.0,2500.0,1500.0,3000.0][n%4]
 			var stop := minf(end,next+stride)
 			var u := (stop-start)/(end-start)
-			var dest := y + rise*u + sin(PI*u)*sin(n*1.37+index)*44
+			var relief := 0. if chapter_style==3 else sin(PI*u)*sin(n*1.37+index)*44
+			var dest := y + rise*u + relief
 			var origin := float(spans.back()["y1"]) if not spans.is_empty() else y
 			var leap := 0.0
-			if kind in ["pine","roof","scaffold","stone"]:
-				leap = minf(210, (stop-next)*0.076) * (1.0 if kind=="pine" else 0.68)
+			if kind in ["pine","roof","scaffold","stone","ascent"]:
+				leap = minf(210, (stop-next)*0.076) * (1.0 if kind in ["pine","ascent"] else 0.68)
 			spans.append({"a":next,"b":stop,"y0":origin,"y1":dest,"lift":leap,"kind":kind,"n":n})
 			footprints.append(Vector2(float(x_at.call(next)),origin))
 			if kind=="bridge" and chapter_style in [1,4,5]:
@@ -146,14 +151,19 @@ func landing_near(ms: float) -> Vector2:
 		at = float(span["a"]) if _ratio(span,ms) < 0.5 else float(span["b"])
 	return curve.sample_baked(sample_distance(at))
 
-func archer_perch(ms: float) -> Vector2:
+func archer_perch(ms: float, foot_offset := 0.) -> Vector2:
 	var landing := landing_near(ms)
 	for tree: Dictionary in grove:
 		var crown: Vector2 = tree["landing"]
 		if crown.distance_squared_to(landing)<16.0:
 			var variant := int(tree["variant"])
-			return crown+(Vector2(ARCHER_PERCHES[variant])-Vector2(CROWNS[variant]))*float(tree["scale"])
-	var x := landing.x+79.
+			var factor := float(tree["scale"])
+			var sample := clampf(5.+foot_offset/(factor*9.),0.,10.)
+			var top: Array = PERCH_SURFACES[variant]
+			var y := lerpf(top[floori(sample)],top[ceili(sample)],fmod(sample,1.))
+			var pixel := Vector2(ARCHER_PERCH_X[variant]+foot_offset/factor,y)
+			return crown+(pixel-Vector2(CROWNS[variant]))*factor
+	var x := landing.x+79.+foot_offset
 	return Vector2(x,soil_height(x))
 
 func _plant_landscape() -> void:
@@ -165,7 +175,7 @@ func _plant_landscape() -> void:
 		var before := str(spans[maxi(0,i-1)]["kind"])
 		var after := str(spans[mini(i,spans.size()-1)]["kind"])
 		var ground := p
-		far_bank = ink_valley and after=="pine" and (before=="stone" or far_bank)
+		far_bank = ink_valley and after=="pine" and (before in ["stone","ascent"] or far_bank)
 		if far_bank or (before == "pine" and after == "pine" and i%8 != 2):
 			var variant: int = [0,1,3,0,2,3,1][i%7]
 			var tree_height: float = [290,244,345,266,318][i%5]

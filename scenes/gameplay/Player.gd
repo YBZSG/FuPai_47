@@ -68,6 +68,11 @@ var run_drive := .72
 var run_feet := PackedVector2Array([InkRun.sole(0.),InkRun.sole(.5)])
 var ground_angle := 0.0
 var _frenzy_step: int = 0
+var footwork_weight := 0.
+var footwork_phase := 0.
+var _footwork_timer := 0.
+var guard_weight := 0.
+var push_weight := 0.
 
 
 func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerrain) -> void:
@@ -77,6 +82,7 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 	var cycle_ms := beat_ms if tempo<75. else beat_ms*4./3.
 	stride_phase = ms*4./cycle_ms
 	var dist := route.sample_distance(ms)
+	footwork_phase=fposmod(dist/InkRun.ADVANCE_CYCLE,1.)
 	var start := maxf(0.,ms-100.)
 	var route_speed := (route.sample_distance(ms+100.)-route.sample_distance(start))*1000./(ms+100.-start)
 	run_drive = .75*smoothstep(140.,455.,route_speed*rate)+.25*smoothstep(55.,155.,tempo)
@@ -85,7 +91,8 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 		var outline := InkRun.sole(phase,run_drive)
 		# In stance the time of the planted sole stays constant as the body passes.
 		var mark_ms := ms+outline.x*cycle_ms/InkRun.CYCLE
-		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y)
+		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y).lerp(
+			InkRun.advance_sole(fposmod(footwork_phase+.5*i,1.)),footwork_weight)
 
 
 func reset() -> void:
@@ -96,6 +103,10 @@ func reset() -> void:
 	_guard_held = false
 	_ready_dir = ""
 	_cut_weight = 0.
+	footwork_weight = 0.
+	guard_weight = 0.
+	push_weight = 0.
+	_footwork_timer = 0.
 	_free_swing = false
 	_frenzy_step = 0
 	_state_timer = 0.0
@@ -129,6 +140,7 @@ func play_slash(dir: String, free_swing: bool = false) -> void:
 	_slash_dir = dir
 	_state_timer = 0.24
 	_slash_alpha = 1.0
+	_footwork_timer = .30
 	queue_redraw()
 
 
@@ -161,6 +173,7 @@ func play_frenzy() -> void:
 	_free_swing = false
 	_state_timer = 0.20
 	_slash_alpha = 1.0
+	_footwork_timer = .34
 	_slash_dir = FRENZY_SEQUENCE[_frenzy_step]
 	_frenzy_step = (_frenzy_step + 1) % FRENZY_SEQUENCE.size()
 	queue_redraw()
@@ -203,6 +216,14 @@ func _process(delta: float) -> void:
 		if _state_timer <= 0.0 and state != ActionState.HOLD_PUSH:
 			state = ActionState.PARRY if _guard_held else ActionState.RUN
 	_animate_cut(delta)
+	guard_weight=lerpf(guard_weight,1. if state==ActionState.PARRY else 0.,1.-exp(-delta*(23. if state==ActionState.PARRY else 13.)))
+	push_weight=lerpf(push_weight,1. if state==ActionState.HOLD_PUSH else 0.,1.-exp(-delta*(19. if state==ActionState.HOLD_PUSH else 12.)))
+	_footwork_timer=maxf(0.,_footwork_timer-delta)
+	var advance := 1. if _footwork_timer>0. or state in [ActionState.PARRY,ActionState.HOLD_PUSH] else 0.
+	if state==ActionState.RUN and not _ready_dir.is_empty():
+		advance=maxf(advance,1.-smoothstep(80.,200.,_ready_ms))
+	if jump_phase>=0.: advance=0.
+	footwork_weight=move_toward(footwork_weight,advance,delta*(8. if advance>footwork_weight else 4.))
 	queue_redraw()
 
 
@@ -213,9 +234,9 @@ func _animate_cut(delta: float) -> void:
 	if state in [ActionState.SLASH,ActionState.FRENZY]:
 		dir = _slash_dir
 		var age := 1.-_slash_alpha
-		swing = lerpf(0.,2.,smoothstep(0.,.25,age)) if _free_swing else 2.
-		swing += smoothstep(.10,.55,age)
-		weight = 1.-smoothstep(.45,1.,age)
+		swing = 2.*smoothstep(0.,.38,age) if _free_swing else lerpf(1.68,2.,smoothstep(0.,.20,age))
+		swing += smoothstep(.17,.78,age)
+		weight = 1.-smoothstep(.55,1.,age)
 	elif state == ActionState.PARRY:
 		var guard := Vector4(55,143,-75,11)
 		_cut_pose = _cut_pose.lerp(guard,1.-exp(-delta*28.))
@@ -302,9 +323,9 @@ func _draw() -> void:
 		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
 	var pose := current_pose()
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
-	if not saluting and state in [ActionState.RUN,ActionState.SLASH,ActionState.FRENZY,ActionState.PARRY,ActionState.RECOVER]:
+	if not saluting and state in [ActionState.RUN,ActionState.SLASH,ActionState.FRENZY,ActionState.PARRY,ActionState.HOLD_PUSH,ActionState.RECOVER]:
 		InkRun.paint(self,stride_phase*.25,ground_angle if not leaping else 0.,tint,run_drive,run_feet,
-			_cut_pose,_cut_weight,_cut_turn,jump_phase)
+			_cut_pose,_cut_weight,_cut_turn,jump_phase,footwork_weight,push_weight)
 	elif saluting and state==ActionState.RUN:
 		_draw_action_key(DAO_KEYS,7,tint)
 	else:

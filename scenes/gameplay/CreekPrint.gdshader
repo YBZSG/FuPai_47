@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform float reveal : hint_range(0.0, 1.0) = 1.0;
+uniform bool pigment_grade = false;
+uniform bool night_grade = false;
 
 varying vec4 brush_tint;
 void vertex() { brush_tint=COLOR; }
@@ -24,5 +26,12 @@ void fragment() {
 	// river and the hand-painted leaves that pass in front of it on the bank.
 	body *= mix(vec3(.95,1.005,.98),vec3(1.,.991,.962),clear_paper);
 	body = mix(body,vec3(.96,.934,.855),.085*clear_paper);
+	if(pigment_grade){
+		float value=grey(body);
+		float lit=smoothstep(.32,.76,value);
+		body=(body-.40)*1.10+.40;
+		body*=mix(vec3(.91,1.005,1.035),night_grade ? vec3(1.015,1.02,1.025) : vec3(1.035,1.012,.95),lit);
+		body=mix(vec3(grey(body)),body,1.06);
+	}
 	COLOR = vec4(body,paint.a*opacity);
 }

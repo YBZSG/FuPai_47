@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode unshaded,cull_disabled;
+uniform float light_blend = 0.;
+render_mode cull_disabled, specular_disabled;
 #include "CreekSideInk.gdshaderinc"
 uniform sampler2D fissures : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform vec4 dry : source_color=vec4(.88,.87,.76,1);
@@ -32,7 +33,7 @@ void fragment(){
 	float light=dot(n,normalize(vec3(-.54,.80,.30)));
 	float mark=smoothstep(.05,.53,value);
 	float ink=.17+.77*mark;
-	ink*=.66+.32*smoothstep(-.25,.42,light);
+	ink*=.53+.47*smoothstep(-.25,.42,light);
 	float plane=smoothstep(.65,.96,n.y);
 	ink=mix(ink,.63+.26*mark,.48*plane);
 	if(distant_ridge){
@@ -44,7 +45,12 @@ void fragment(){
 	vec3 stone=mix(pool.rgb,dry.rgb,ink);
 	stone=mix(stone,stone*vec3(.80,.88,.76),.42*plane);
 	float dist=length(CAMERA_POSITION_WORLD-p);
-	float air=1.-exp(-pow(dist*(distant_ridge ? .014 : .010),1.48));
+	float air=1.-exp(-pow(max(0.,dist-14.)*(distant_ridge ? .014 : .010),1.48));
 	float mist=.11*exp(-pow((p.y-2.2)/3.8,2.0))*smoothstep(19.,57.,dist);
 	ALBEDO=bank_pigment(p,mix(stone,fog.rgb,clamp(air*.85+mist,0.,.94)),distant_ridge ? .72 : .45,CAMERA_POSITION_WORLD.z);
+	EMISSION=ALBEDO*(1.-light_blend*.82);
+	ALBEDO*=light_blend;
+}
+void light(){
+	DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*(.28+.72*smoothstep(-.12,.30,dot(NORMAL,LIGHT)))/3.14159265;
 }

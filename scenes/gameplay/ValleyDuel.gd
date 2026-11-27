@@ -39,17 +39,17 @@ func set_time(ms: float) -> void:
 	if not visible: return
 	opacity = smoothstep(62600.,63100.,ms)
 	var next := contacts.bsearch(ms)
-	var gap := INF
-	if next<contacts.size(): gap=contacts[next]-ms
-	if next>0: gap=minf(gap,ms-contacts[next-1])
-	var at := minf(ms+lerpf(245.,765.,smoothstep(70.,900.,gap)),119100.)
+	# Open the distance during a musical rest. Both sides of a short phrase
+	# influence the same stride, so crossing its midpoint cannot brake a jump.
+	var leaving := smoothstep(0.,2250.,ms-contacts[next-1]) if next>0 else 1.
+	var arriving := smoothstep(0.,2250.,contacts[next]-ms) if next<contacts.size() else 1.
+	var at := minf(ms+lerpf(245.,765.,leaving*arriving),119100.)
 	if ms>=contacts[-1]:
 		# One closing step decelerates into the salute; the planted sole stays on the summit.
 		var settle := clampf((ms-contacts[-1])/730.,0.,1.)
 		at = lerpf(contacts[-1]+245.,contacts[-1]+1065.,smoothstep(0.,1.,settle))+730.*settle*pow(1.-settle,2.)
 	position = terrain.curve.sample_baked(terrain.sample_distance(at))
 	var phase := terrain.jump_phase_at(at)
-	var flight := clampf((phase-.08)/.84,0.,1.)
 	var prep := 0.
 	var cast := 0.
 	var upcoming := gestures.bsearch(ms)
@@ -73,11 +73,12 @@ func set_time(ms: float) -> void:
 			impacts.remove_at(i)
 		else: recoil+=impacts[i].y*smoothstep(0.,65.,age)*(1.-smoothstep(80.,310.,age))
 	bow_progress = smoothstep(118160.,118720.,ms)
-	puppet.sage_pose(ms,position.x/118.,flight,prep*(1.-bow_progress),cast*(1.-bow_progress),
+	var step := position.x/(INK_SCALE*ValleyPuppet.SAGE_STRIDE)
+	puppet.sage_pose(ms,step,phase,prep*(1.-bow_progress),cast*(1.-bow_progress),
 		minf(recoil,1.38)*(1.-bow_progress),bow_progress,mix_low)
 	if bow_progress>0.:
 		# Both paintings share the moving hands, head and planted shoes throughout the bow.
-		var support := ValleyPuppet.FOOT_L if fposmod(position.x/118.,1.)<.5 else ValleyPuppet.FOOT_R
+		var support := ValleyPuppet.FOOT_L if fposmod(step,1.)<.5 else ValleyPuppet.FOOT_R
 		var offset := puppet.bones[support]*puppet.anchor[support]-salute.anchor[support]
 		for i in puppet.anchor.size():
 			var current := puppet.bones[i]*puppet.anchor[i]
@@ -94,6 +95,6 @@ func fan_position() -> Vector2:
 
 func _draw() -> void:
 	var frame := Transform2D(0.,Vector2.ONE*INK_SCALE,0.,-PIVOT*INK_SCALE)
-	var swap := smoothstep(.55,.77,bow_progress)
-	if swap<1.: puppet.draw(self,frame,Color(1.,1.,1.,opacity*(1.-swap)))
-	if swap>0.: salute.draw(self,frame,Color(1.,1.,1.,opacity*swap))
+	# Match the two drawings on the same joints at the dip of the head.
+	var drawing := puppet if bow_progress<.84 else salute
+	drawing.draw(self,frame,Color(1.,1.,1.,opacity))

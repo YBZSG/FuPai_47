@@ -1,113 +1,89 @@
 class_name ChapterFighter
 extends RefCounted
 
-const ART := preload("res://assets/art/chapter_fighters.png")
-const RIGS := preload("res://assets/art/chapter_fighter_rigs.json")
-const FORMS := [&"thrower",&"keeper",&"captain",&"knife",&"horse",&"general"]
-# One set of painted vertices per costume. Drawing submits a copy to each canvas item.
-static var cast: Dictionary[StringName,ValleyPuppet] = {}
-var actor: ValleyPuppet
-var horse: ValleyPuppet
+const STROKES := {
+	"thrower":preload("res://assets/art/campaign/thrower_strokes.png"),
+	"pole":preload("res://assets/art/campaign/pole_strokes.png"),
+	"captain":preload("res://assets/art/campaign/captain_strokes.png"),
+	"knife":preload("res://assets/art/campaign/knife_strokes.png"),
+}
+const HANDS := preload("res://assets/art/campaign/stroke_hands.json")
+const CELL := Vector2(272,224)
+const SOLES := Vector2(136,214)
+var form := "thrower"
+var horse := false
 var launch_from := Vector2.ZERO
 var finale := false
 var hand := Vector2.ZERO
+var painted := false
+var paper_root := Vector2.ZERO
+var paper_scale := 1.
+var attacks := PackedFloat64Array()
 
-static func puppet(form: StringName) -> ValleyPuppet:
-	if not cast.has(form):
-		var i := FORMS.find(form)
-		cast[form] = ValleyPuppet.new(form,ART,RIGS,Vector2(i%3,floori(i/3.))*512.)
-	return cast[form]
-
-func _init(chapter: int,kind: String,launch: Vector2,last: bool) -> void:
-	launch_from = launch
-	finale = last and chapter==5
-	var form := &"thrower"
+func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
+	launch_from=launch
+	finale=last and chapter==5
+	var kind: String=data["enemy_type"]
 	match chapter:
-		1: form = &"keeper" if kind in ["pole","elite"] else &"thrower"
-		2: form = &"captain" if kind!="archer_volley" else &"thrower"
-		3: form = &"knife"
+		1: form="pole" if kind in ["pole","elite"] else "thrower"
+		2: form="thrower" if kind=="archer_volley" else "captain"
+		3: form="knife"
 		4,5:
-			if kind in ["pole","elite"]:
-				form = &"general"
-				horse = puppet(&"horse")
-	actor = puppet(form)
+			horse=kind in ["pole","elite"]
+			if horse: form="general"
+	match data["type"]:
+		"parry":
+			for shot: Dictionary in data["volley"]: attacks.append(float(shot["time_ms"])-NoteObject.ARROW_FLIGHT_MS)
+		"slash":
+			for stroke: Dictionary in data["sub_hits"]: attacks.append(float(stroke["time_ms"]))
+		_:
+			attacks.append(float(data["time_ms"]))
 
-func paint(canvas: Node2D, note: NoteObject, contact: Vector2, opacity: float) -> void:
+func stroke_frame(ms: float) -> float:
+	var next := attacks.bsearch(ms)
+	var before := attacks[next-1] if next>0 else -INF
+	var after := attacks[next] if next<attacks.size() else INF
+	var gap := after-before
+	if gap<650.:
+		# Keep the weapon up across quick sub-beats. Both ends are the contact drawing.
+		var u := (ms-before)/gap
+		if u<.28: return lerpf(40.,48.,smoothstep(0.,.28,u))
+		if u<.68: return lerpf(48.,32.,smoothstep(.28,.68,u))
+		return lerpf(32.,40.,smoothstep(.68,1.,u))
+	var tail := minf(360.,gap*.40)
+	if ms-before<tail:
+		var recovery := (ms-before)/tail
+		if recovery<.27: return lerpf(40.,48.,smoothstep(0.,.27,recovery))
+		return lerpf(48.,56.,smoothstep(.27,1.,recovery))
+	var lead := minf(720. if form=="captain" else 540.,gap*.60)
+	var age := ms-after
+	if age< -lead: return 0.
+	var hold_at := -lead*(.46 if form=="captain" else .30)
+	var release := -82. if form=="captain" else -123.
+	if age<hold_at: return 24.*smoothstep(-lead,hold_at,age)
+	if age<release: return 24.+8.*smoothstep(hold_at,release,age)
+	return 32.+8.*smoothstep(release,0.,age)
+
+func paint(canvas: Node2D,note: NoteObject,opacity: float) -> void:
+	if not painted: return
 	var ms := Conductor.song_time_ms
-	var beat := float(note.note_data["time_ms"])
-	var kind: String = note.note_data["type"]
-	if kind=="parry":
-		for arrow: Dictionary in note.note_data["volley"]:
-			beat = float(arrow["time_ms"])-NoteObject.ARROW_FLIGHT_MS
-			if beat+145.>=ms: break
-	elif kind=="slash":
-		for sub: Dictionary in note.note_data["sub_hits"]:
-			beat = float(sub["time_ms"])
-			if beat+150.>=ms: break
-	var age := ms-beat
+	var pose := stroke_frame(ms)
+	if note.note_data["type"]=="hold":
+		var age := ms-attacks[0]
+		var duration := float(note.note_data["duration_ms"])
+		if age>=0. and age<=duration:
+			pose=40.+5.*(.5-.5*cos(TAU*age/Conductor.get_ms_per_beat()))
+		elif age>duration:
+			var release := age-duration
+			var last := 40.+5.*(.5-.5*cos(TAU*duration/Conductor.get_ms_per_beat()))
+			pose=lerpf(last,56.,smoothstep(0.,280.,release))
+	var key := roundi(pose)
+	var palm: Array=HANDS.data[form][key]
 	var hit_age := ms-note.feedback_ms
-	var hit := smoothstep(0.,76.,hit_age)*(1.-smoothstep(98.,365.,hit_age)) if note._grade!="miss" else 0.
-	var prep := smoothstep(-630.,-176.,age)*(1.-smoothstep(-140.,-20.,age))
-	var stroke := smoothstep(-134.,8.,age)*(1.-smoothstep(65.,365.,age))
-	if actor.form_name==&"captain":
-		prep = smoothstep(-720.,-295.,age)*(1.-smoothstep(-90.,5.,age))
-		stroke = smoothstep(-80.,14.,age)*(1.-smoothstep(105.,400.,age))
-	var brace := (1.+.22*sin(ms*.013)) if kind=="hold" and note.note_data["state"]=="active" else 0.
-	var flight := 0.
-	if not horse and launch_from.length_squared()>100.:
-		flight = smoothstep(-560.,-38.,ms-float(note.note_data["time_ms"]))
-	var sway := sin(ms*.0054+int(note.note_data["id"])*1.61)
-	var hip := Vector2(10.*prep-23.*stroke+24.*hit,4.*sway+7.*prep-5.*stroke+9.*brace)
-	var chest := hip+Vector2(13.*prep-20.*stroke+24.*hit+10.*brace,4.*prep-9.*hit)
-	var head := chest+Vector2(9.*prep-5.*stroke+11.*hit,-4.*prep)
-	var blade_angle := .33*prep-.62*stroke+.37*hit
-	if actor.form_name==&"captain": blade_angle=.60*prep-1.19*stroke+.36*hit
-	if actor.form_name==&"knife": blade_angle=-.32*prep+.70*stroke+.20*hit
-	var grip := chest+Vector2(24.*prep-43.*stroke+14.*hit,-24.*prep+15.*stroke)
-	var rear := chest+Vector2(17.*prep-28.*stroke+16.*hit,-20.*prep+21.*stroke)
-	if actor.form_name==&"keeper":
-		grip += Vector2(-15.*brace,6.*brace)
-		var separation := actor.anchor[ValleyPuppet.HAND]-actor.anchor[ValleyPuppet.GRIP]
-		rear = grip+separation.rotated(blade_angle)-separation
-	if actor.form_name==&"thrower":
-		rear = chest+Vector2(28.*prep-91.*stroke,-31.*prep-23.*stroke)
-	actor.joint(ValleyPuppet.HIP,hip)
-	actor.joint(ValleyPuppet.CHEST,chest,.10*prep-.12*stroke+.13*hit)
-	actor.joint(ValleyPuppet.HEAD,head,.07*prep-.075*stroke+.17*hit)
-	actor.joint(ValleyPuppet.RIBBON,head+Vector2(4.*sway+17.*stroke,7.*sway-13.*hit),.12*stroke)
-	actor.joint(ValleyPuppet.SLEEVE,chest.lerp(grip,.57),blade_angle*.38)
-	actor.joint(ValleyPuppet.GRIP,grip,blade_angle)
-	actor.joint(ValleyPuppet.ELBOW,chest.lerp(rear,.62),-.12*prep+.19*hit)
-	actor.joint(ValleyPuppet.HAND,rear,blade_angle if actor.form_name==&"keeper" else -.37*stroke)
-	actor.joint(ValleyPuppet.HEM,hip+Vector2(7.*sway+22.*stroke,4.*prep),.08*sway-.16*hit)
-	var seat := Vector2.ZERO
-	var origin := contact+Vector2(41.,0.)+launch_from*(1.-flight)
-	if horse:
-		var gait := canvas.global_position.x/137.*TAU
-		var stride := sin(gait)
-		var nod := Vector2(6.*stride-12.*stroke,-7.*sway+9.*hit)
-		horse.joint(ValleyPuppet.HIP,Vector2(0,5.*sin(gait*2.)))
-		horse.joint(ValleyPuppet.CHEST,nod*.4)
-		for j in [ValleyPuppet.HEAD,ValleyPuppet.RIBBON,ValleyPuppet.SLEEVE,ValleyPuppet.GRIP]:
-			horse.joint(j,nod,.045*stride-.09*hit)
-		horse.joint(ValleyPuppet.HEM,Vector2(5.*sway,-9.*stride),.12*sway)
-		horse.joint(ValleyPuppet.KNEE_R,Vector2(-15.*stride,-13.*maxf(0.,stride)))
-		horse.joint(ValleyPuppet.FOOT_R,Vector2(-43.*stride,-23.*maxf(0.,cos(gait))))
-		horse.joint(ValleyPuppet.ELBOW,nod*.36)
-		horse.joint(ValleyPuppet.HAND,Vector2(16.*stride,-12.*maxf(0.,stride)))
-		horse.joint(ValleyPuppet.KNEE_L,Vector2(21.*stride,-17.*maxf(0.,-stride)))
-		horse.joint(ValleyPuppet.FOOT_L,Vector2(45.*stride,-25.*maxf(0.,-cos(gait))))
-		origin=contact
-		horse.draw(canvas,Transform2D(0.,Vector2.ONE*.49,0.,origin-Vector2(245,466)*.49),Color(Color.WHITE,opacity))
-		seat=Vector2(0,-82.+sin(gait*2.)*2.6)
-	var drop := smoothstep(0.,360.,hit_age) if finale and note.note_data["state"]=="completed" else 0.
-	var tuck := maxf(flight,1.-drop if horse else 0.)
-	actor.joint(ValleyPuppet.KNEE_L,hip*.48+Vector2(26.,-23.)*tuck)
-	actor.joint(ValleyPuppet.KNEE_R,hip*.44+Vector2(-36.,-16.)*tuck)
-	actor.joint(ValleyPuppet.FOOT_L,Vector2(58.,-38.)*tuck)
-	actor.joint(ValleyPuppet.FOOT_R,Vector2(-55.,-50.)*tuck+Vector2(13.,-7.)*hit)
-	var scale_factor := .355 if horse else .395
-	var frame := Transform2D(.66*drop,Vector2.ONE*scale_factor,0.,origin+seat+Vector2(82.*drop,76.*drop))
-	frame.origin -= frame.basis_xform(Vector2(255,477))
-	actor.draw(canvas,frame,Color(Color.WHITE,opacity))
-	hand = frame*(actor.anchor[ValleyPuppet.HAND]+rear)
+	var recoil := smoothstep(5.,85.,hit_age)*(1.-smoothstep(85.,280.,hit_age)) if note._grade!="miss" else 0.
+	var frame := Transform2D(.045*recoil,Vector2.ONE*paper_scale,0.,paper_root)
+	hand=frame*Vector2(palm[0],palm[1])
+	canvas.draw_set_transform_matrix(frame)
+	var source := Rect2(Vector2(key%8,floori(key/8.))*CELL,CELL)
+	canvas.draw_texture_rect_region(STROKES[form],Rect2(-SOLES,CELL),source,Color(Color.WHITE,opacity))
+	canvas.draw_set_transform(Vector2.ZERO)

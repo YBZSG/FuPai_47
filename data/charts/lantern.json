@@ -95,6 +95,7 @@
       "camera_anchor_x": 0.34
     }
   ],
+  "route": [[0,"village",0],[16000,"gallery",-180],[18000,"roof",0],[24000,"gallery",180],[26000,"gallery",0],[64000,"gallery",0],[80000,"gallery",0],[96000,"gallery",0],[112000,"gallery",0]],
   "notes": [
     { "id": 1, "type": "note", "time_ms": 1500, "dir": "left", "enemy_type": "archer_body" },
     { "id": 2, "type": "note", "time_ms": 2500, "dir": "up", "enemy_type": "archer_body" },

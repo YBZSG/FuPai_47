@@ -1,11 +1,12 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+uniform float light_blend = 0.;
+render_mode cull_disabled, specular_disabled;
 #include "CreekSideInk.gdshaderinc"
 uniform bool figure = false;
 uniform bool old_wood = false;
 uniform vec4 mist : source_color = vec4(.88,.85,.74,1.);
 uniform vec3 foot = vec3(0.0,0.0,500.0);
-uniform sampler2D pigment : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D pigment : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 place;
 varying vec3 face;
 void vertex() {
@@ -30,7 +31,7 @@ void fragment() {
 		float ledge=smoothstep(.57,.78,fract(stone_line))*(1.-smoothstep(.82,.98,fract(stone_line)));
 		ink*=1.-.34*ledge*smoothstep(.12,.65,slope);
 		float distant=length(CAMERA_POSITION_WORLD-place);
-		float air=1.-exp(-pow(distant*.0106,1.32));
+		float air=1.-exp(-pow(max(0.,distant-14.)*.0106,1.32));
 		float shade=(1.-smoothstep(.18,.82,length((place.xz-foot.xz)*vec2(1.,1.45))))*exp(-max(foot.y-place.y,0.)*1.7);
 		ink*=1.-.29*shade;
 		if(old_wood){
@@ -43,4 +44,9 @@ void fragment() {
 		ink*=mix(.74,1.,smoothstep(.025,.21,edge));
 	}
 	ALBEDO=bank_pigment(place,ink,old_wood ? .28 : .48,CAMERA_POSITION_WORLD.z);
+	EMISSION=ALBEDO*(1.-light_blend*.82);
+	ALBEDO*=light_blend;
+}
+void light(){
+	DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*(.28+.72*smoothstep(-.12,.30,dot(NORMAL,LIGHT)))/3.14159265;
 }

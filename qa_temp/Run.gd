@@ -21,6 +21,14 @@ func frames(count: int = 4) -> void:
 	for i in range(count):
 		await get_tree().process_frame
 
+func cutting_distance(creek: CreekCrossing) -> float:
+	var local_hit := creek.joints["Dao"].to_local(creek.duel.impact)
+	var nearest := INF
+	for i in range(1,creek.cutting_edge.size()):
+		var point := Geometry3D.get_closest_point_to_segment(local_hit,creek.cutting_edge[i-1],creek.cutting_edge[i])
+		nearest = minf(nearest,point.distance_to(local_hit))
+	return nearest
+
 func click_control(item: Control) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
@@ -184,6 +192,18 @@ func run() -> void:
 		if i>0: fastest=maxf(fastest,hand.distance_to(previous_hand))
 		previous_hand=hand
 	check(fastest<12.,"fan hand stays continuous through the linked attacks, fastest 120 Hz step %.2f px"%fastest)
+	g._sage.set_time(65000.)
+	var last_sage_x := g._sage.position.x
+	var retreat_speed := Vector2(INF,0.)
+	for tick in range(1,601):
+		var ms := 65000.+tick*1000./120.
+		g._sage.set_time(ms)
+		var route_step := g._time_ms_to_horizontal(ms)-g._time_ms_to_horizontal(ms-1000./120.)
+		var ratio := (g._sage.position.x-last_sage_x)/route_step
+		retreat_speed=Vector2(minf(retreat_speed.x,ratio),maxf(retreat_speed.y,ratio))
+		last_sage_x=g._sage.position.x
+	check(retreat_speed.x>.8 and retreat_speed.y<1.2,
+		"the sage carries momentum across the bank and first canopy (%.2f to %.2f times route speed)"%[retreat_speed.x,retreat_speed.y])
 	g._sage.set_time(66720.)
 	var before_hit := g._sage.fan_position()-g._sage.position
 	g._sage.take_hit(66720.,1.)
@@ -275,6 +295,15 @@ func run() -> void:
 	Conductor.song_time_ms=58318.
 	g._process(1.)
 	check(first_plant.distance_to(g.creek.duel.joints["AnkleL"].global_position)<.035,"fan master settles onto the intermediate stone without skating")
+	check(g.terrain.jump_phase_at(64500.)<0. and g.terrain.jump_phase_at(65500.)<0.,"leaving the creek includes two seconds of grounded bank travel")
+	var bank_point := g.terrain.landing_near(64000.)
+	var tree_point := g.terrain.landing_near(68000.)
+	var bank_is_grounded := true
+	var tree_has_root := false
+	for tree: Dictionary in g.terrain.grove:
+		bank_is_grounded = bank_is_grounded and (tree["landing"] as Vector2).distance_to(bank_point)>1.
+		tree_has_root = tree_has_root or (tree["landing"] as Vector2).distance_to(tree_point)<1.
+	check(bank_is_grounded and tree_has_root and g.terrain.jump_phase_at(67000.)>=0.,"the bank remains ground and a visible ascent reaches the first rooted canopy")
 	var stages := []
 	for time: float in [47000.,47400.,47900.,48600.,49400.,62800.,63600.,64300.]:
 		Conductor.song_time_ms = time
@@ -290,6 +319,13 @@ func run() -> void:
 	for cue: NoteObject in g._note_nodes.values():
 		if cue.note_data["time_ms"] == 64000:
 			check(cue.to_global(cue.cue_center()).x-g.player.global_position.x>=145.9,"far-bank parry preview clears the traveler's hat")
+	var leaf_guard: NoteObject = g._note_nodes[56]
+	for stamp: float in [67650.,67750.,68085.]:
+		Conductor.song_time_ms = stamp
+		g._process(1./60.)
+		var seal := leaf_guard.to_global(leaf_guard.cue_center())
+		check(seal.x-g._sage.position.x>125. and leaf_guard.guard_position.distance_to(g.player.global_position)<100.,
+			"leaf cue clears the landing silhouette and the volley still reaches the guard at %.0f ms"%stamp)
 	Conductor.song_time_ms = 54000
 	g._process(1.0)
 	check(g.creek.turn>.99 and g.creek.depth_scale(g.creek.landings[9].x)<.59,"oblique chase foreshortens three landings ahead")
@@ -325,12 +361,36 @@ func run() -> void:
 	check(not g.creek.paper.visible and g.creek.view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"the river stops rendering beyond the bank")
 	g._reset_notes(53000)
 	var duel := g.creek.duel
+	var dao := g.creek.joints["Dao"]
+	var wrist := g.creek.joints["WristR"]
+	var grip_mount := wrist.global_transform.affine_inverse()*dao.global_transform
 	check(duel.contacts==PackedFloat64Array([53000.,57000.,61000.]) and duel.fan.get_blend_shape_count()==1,"three authored stone encounters use a folding 3D fan")
+	Conductor.song_time_ms = 51000.
+	g._process(1.)
+	var rest_torso := duel.joints["Torso"]
+	var back_hand := rest_torso.to_local(duel.joints["WristR"].global_position)
+	var fan_hand := rest_torso.to_local(duel.joints["WristL"].global_position)
+	check(back_hand.z>.09 and fan_hand.z<-.12 and fan_hand.y>.10,"resting fan master holds one hand behind the waist and supports the fan in front")
+	check(duel.fan.get_blend_shape_value(0)<.01,"the resting fan is open across the chest")
+	var previous_repose_hand := rest_torso.to_local(duel.joints["WristR"].global_position)
+	var repose_hand_step := 0.
+	var repose_step_time := 0.
+	for frame in range(1,241):
+		Conductor.song_time_ms = 51000.+frame*1000./120.
+		g._process(1./120.)
+		var hand := rest_torso.to_local(duel.joints["WristR"].global_position)
+		var travel_step := hand.distance_to(previous_repose_hand)
+		if travel_step>repose_hand_step:
+			repose_hand_step = travel_step
+			repose_step_time = Conductor.song_time_ms
+		previous_repose_hand = hand
+	check(repose_hand_step<.06,"the hand leaves the resting pose continuously, max 120 Hz step %.3f m at %.1f ms"%[repose_hand_step,repose_step_time])
 	for beat in duel.contacts:
 		Conductor.song_time_ms = beat
 		g._process(1.)
 		var planted := duel.perches[duel.slots[duel.contacts.find(beat)]]
 		check(duel.body.position.distance_to(planted)<.002 and g.creek.foot.distance_to(planted)>1.3,"fan master stands on his own stone at %.0f ms"%beat)
+		check(duel.joints["WristL"].global_basis.orthonormalized().z.dot(duel.fan.global_basis.orthonormalized().z)>.999,"fan stays aligned with the gripping wrist at %.0f ms"%beat)
 		var planted_foot := duel.joints["AnkleL"].global_position
 		Conductor.song_time_ms = beat+150.
 		g._process(1./60.)
@@ -343,11 +403,9 @@ func run() -> void:
 	swipe(g,8,53000+GameManager.get_perfect_window_ms()+18,"right")
 	g._process(1.0)
 	check(duel.hit_beat==53000. and duel.hit_ms==Conductor.song_time_ms,"the actual Good input starts the fan master's recoil")
-	var dao := g.creek.joints["Dao"]
-	var guard := dao.to_global(Vector3(0,0,-.13))
-	var edge := dao.to_global(Vector3(.036,.184,-1.015))
-	var blade_gap := Geometry3D.get_closest_point_to_segment(duel.impact,guard,edge).distance_to(duel.impact)
-	check(blade_gap<.30,"sword edge reaches the fan, separation %.3f m"%blade_gap)
+	var blade_gap := cutting_distance(g.creek)
+	check(blade_gap<.035,"late Good meets the fan on the actual curved cutting edge, separation %.4f m"%blade_gap)
+	check((wrist.global_transform*grip_mount).is_equal_approx(dao.global_transform),"blade contact preserves the modeled hilt position and angle in the palm")
 	g.camera.force_update_scroll()
 	await get_tree().create_timer(.165).timeout
 	check(g.hud._judge_label.text=="良","late creek swipe produces Good on screen")
@@ -376,7 +434,8 @@ func run() -> void:
 		var left := lens.unproject_position(g.creek.joints["Head"].global_position)/size_px
 		var right := lens.unproject_position(duel.joints["Head"].global_position)/size_px
 		if elapsed<=200.:
-			check(left.x>.07 and left.x<right.x-.12 and right.x<.93 and minf(left.y,right.y)>.08 and maxf(left.y,right.y)<.9,"close camera keeps both faces separated at +%.0f ms"%elapsed)
+			check(left.x>.07 and left.x<right.x-.12 and right.x<.93 and minf(left.y,right.y)>.08 and maxf(left.y,right.y)<.9,"close camera keeps both faces separated at +%.0f ms, hero %s master %s"%[elapsed,left,right])
+			if elapsed==200.: await shot("第三击近景边界")
 		if elapsed==133.:
 			check(lens.fov<32.5 and is_equal_approx(lens.fov,g.creek.mirror.fov),"landed third strike takes the close-up and river reflection together")
 		if elapsed==800.:
@@ -386,8 +445,48 @@ func run() -> void:
 			if cue.note_data["enemy_type"]=="stone" and eta>0. and eta<=650.:
 				var badge := (cue.to_global(cue.cue_center())-g.creek.area.position)/g.creek.area.size
 				check(Rect2(.045,.075,.91,.85).has_point(badge),"next stone stays inside the frame at +%.0f ms"%elapsed)
+	for beat in duel.contacts:
+		g._reset_notes(beat-180.)
+		Conductor.song_time_ms = beat-30.
+		g._process(1./60.)
+		swipe(g,11,beat,"right")
+		var widest := 0.
+		var wrist_bend := 0.
+		for elapsed: float in [0.,8.,16.,24.,32.]:
+			Conductor.song_time_ms = beat+elapsed
+			g._process(1./120.)
+			widest = maxf(widest,cutting_distance(g.creek))
+			wrist_bend = maxf(wrist_bend,rad_to_deg(Vector3.DOWN.angle_to(-wrist.basis.y)))
+		check(duel.hit_beat==beat and widest<.035 and wrist_bend<30.,"%.0f ms edge stays on fan through impact, max %.4f m, wrist %.1f deg"%[beat,widest,wrist_bend])
+	var largest_turn := Vector3.ZERO
+	for start: float in [53420.,54080.,57420.,58720.]:
+		g._reset_notes(start)
+		var previous: Array[Quaternion] = []
+		for frame in 18:
+			Conductor.song_time_ms=start+frame*(1000./120.)
+			g._process(1./120.)
+			var current: Array[Quaternion] = [g.creek.figure.quaternion,duel.fan.global_basis.orthonormalized().get_rotation_quaternion(),g.creek.camera.quaternion]
+			if frame>0:
+				for k in 3: largest_turn[k]=maxf(largest_turn[k],rad_to_deg(previous[k].angle_to(current[k])))
+			previous=current
+	check(largest_turn.x<7. and largest_turn.y<12. and largest_turn.z<2.,"recovery and retreat keep traveler, fan and camera continuous at 120 Hz: %s deg"%largest_turn)
 	g._reset_notes(8350)
 	check(duel.hit_ms<0,"seeking clears the fan contact")
+	var clock_untouched := Conductor.song_time_ms
+	for contact_beat in duel.contacts:
+		duel.hit_ms=contact_beat
+		duel.hit_beat=contact_beat
+		var previous_time := contact_beat-1.
+		var monotonic := true
+		for elapsed in 241:
+			var wall_time := contact_beat+elapsed
+			var animation_time := duel.visual_time(wall_time)
+			monotonic = monotonic and animation_time>=previous_time and animation_time<=wall_time and wall_time-animation_time<=58.001
+			previous_time=animation_time
+		check(monotonic and is_equal_approx(duel.visual_time(contact_beat+220.),contact_beat+220.),"contact %.0f holds only animation, advances monotonically and catches up by 220 ms"%contact_beat)
+	check(Conductor.song_time_ms==clock_untouched,"three visual hit holds leave the music clock untouched")
+	duel.hit_ms=-10000.
+	duel.hit_beat=-10000.
 	Conductor.song_time_ms = 8350
 	g._process(1.0)
 	g.camera.force_update_scroll()
@@ -483,15 +582,35 @@ func run() -> void:
 			var area := Rect2(g.camera.get_screen_center_position()-g.get_viewport_rect().size*.5,g.get_viewport_rect().size)
 			var feet := g.path_follow.position
 			var expected := feet-area.position
-			var mask := g.get_viewport().canvas_cull_mask
-			passage.set_time(passage.entrance,area,feet)
-			check(passage.project_actor(feet).distance_to(expected)<3., "chapter %d side projection meets its 2D entrance" % (chapter+1))
-			passage.set_time(passage.entrance+2300.,area,feet)
-			check(passage.amount>.99 and passage.turning, "chapter %d reaches its oblique camera" % (chapter+1))
-			passage.set_time(passage.exit_ms,area,feet)
-			check(passage.project_actor(feet).distance_to(expected)<3., "chapter %d side projection meets its 2D exit" % (chapter+1))
-			passage.set_time(passage.exit_ms+400.,area,feet)
-			check(not passage.turning and g.get_viewport().canvas_cull_mask==mask, "chapter %d releases the capture layers" % (chapter+1))
+			if chapter in [1,2,3]:
+				for moment: float in [0.,45500.]:
+					passage.set_time(moment,area,feet)
+					check(g.player.visible and not passage.hero.visible and passage.printing.visible and not passage.cast_visible,
+						"chapter %d returns to one painted cast at %.0f ms"%[chapter+1,moment])
+					check((feet+g.player.position).distance_to(passage.project_point(passage.hero.position))<.25,
+						"chapter %d painted and spatial soles share a projection at %.0f ms"%[chapter+1,moment])
+				for moment: float in [8000.,32000.,70000.,85000.,118000.]:
+					passage.set_time(moment,area,feet)
+					check(passage.printing.visible and passage.cast_visible and not g.player.visible and not g.terrain.visible,"chapter %d keeps its shared 3D scene and cast at %dms"%[chapter+1,int(moment)])
+				passage.set_time(85000.,area,feet)
+				check(Rect2(.28,.54,.16,.20).has_point(passage.project_actor(feet)/area.size),"chapter %d perspective keeps the hero in the left combat area with space for incoming cues"%(chapter+1))
+			else:
+				passage.set_time(passage.entrance,area,feet)
+				check(passage.project_actor(feet).distance_to(expected)<3., "chapter %d side projection meets its 2D entrance" % (chapter+1))
+				passage.set_time(passage.entrance+2300.,area,feet)
+				check(passage.amount>.99 and passage.turning, "chapter %d reaches its oblique camera" % (chapter+1))
+				passage.set_time(passage.exit_ms,area,feet)
+				if chapter==4: check(passage.project_actor(feet).distance_to(expected)<3., "daytime side projection meets its 2D exit")
+				passage.set_time(passage.exit_ms+400.,area,feet)
+				if chapter==4:
+					check(not passage.turning and passage.printing.visible and g.player.visible and not g.terrain.visible,"daytime side view returns to the ink sprite over the continuous harbour")
+					passage.set_time(119850.,area,feet)
+					check(passage.hero.position.distance_to(passage.ferry_deck.global_position)<.015,"daytime traveler finishes aboard the waiting ferry")
+				else:
+					check(passage.hero.visible and passage.printing.visible and not g.player.visible and passage.hero.position.distance_to(passage.point(g.terrain.curve.sample_baked(g.terrain.sample_distance(118430.))))<.02,"the final camera stays with the stopped traveler while the child catches up")
+					var separation := passage.porters[1].position.distance_to(passage.hero.position)
+					check(separation>.70 and separation<1.30,"child comes to rest within reach with a distinct silhouette: %.3f m"%separation)
+
 		for raw: Dictionary in chart["notes"]:
 			var t := float(raw["time_ms"])
 			var n: Dictionary = j.notes[int(raw["id"])-1]

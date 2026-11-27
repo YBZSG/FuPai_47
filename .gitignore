@@ -5,4 +5,17 @@
 /build/*.idsig
 *.blend1
 *.blend2
+*.blend@
 __pycache__/
+/build/art-source/campaign/cloth/blendcache_*/
+/build/art-source/campaign/cloth_pack/
+/build/art-source/campaign/cloth_knife/blendcache_*/
+/build/art-source/campaign/cloth_knife_pack/
+/build/art-source/campaign/cloth/*.bin
+/build/art-source/campaign/cloth_knife/*.bin
+/build/art-source/campaign/cloth_thrower/blendcache_*/
+/build/art-source/campaign/cloth_pole/blendcache_*/
+/build/art-source/campaign/cloth_thrower/*.bin
+/build/art-source/campaign/cloth_pole/*.bin
+/build/art-source/campaign/cloth_thrower_pack/
+/build/art-source/campaign/cloth_pole_pack/

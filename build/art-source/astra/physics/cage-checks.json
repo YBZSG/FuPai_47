@@ -1,0 +1,118 @@
+{
+  "traveler": [
+    {
+      "patch": "BackL",
+      "count": 42,
+      "pinned": 6,
+      "min_edge_m": 0.04959,
+      "max_edge_m": 0.16377
+    },
+    {
+      "patch": "FrontL",
+      "count": 42,
+      "pinned": 6,
+      "min_edge_m": 0.04714,
+      "max_edge_m": 0.16118
+    },
+    {
+      "patch": "ScarfL",
+      "count": 24,
+      "pinned": 3,
+      "min_edge_m": 0.02572,
+      "max_edge_m": 0.17517
+    },
+    {
+      "patch": "SleeveL",
+      "count": 81,
+      "pinned": 34,
+      "min_edge_m": 0.00574,
+      "max_edge_m": 0.07689
+    },
+    {
+      "patch": "BackR",
+      "count": 42,
+      "pinned": 6,
+      "min_edge_m": 0.03687,
+      "max_edge_m": 0.18523
+    },
+    {
+      "patch": "FrontR",
+      "count": 42,
+      "pinned": 6,
+      "min_edge_m": 0.03763,
+      "max_edge_m": 0.22051
+    },
+    {
+      "patch": "ScarfR",
+      "count": 24,
+      "pinned": 3,
+      "min_edge_m": 0.03152,
+      "max_edge_m": 0.13271
+    },
+    {
+      "patch": "SleeveR",
+      "count": 81,
+      "pinned": 35,
+      "min_edge_m": 0.00598,
+      "max_edge_m": 0.07651
+    }
+  ],
+  "fan_master": [
+    {
+      "patch": "BackL",
+      "count": 96,
+      "pinned": 8,
+      "min_edge_m": 0.01089,
+      "max_edge_m": 0.33418
+    },
+    {
+      "patch": "FrontL",
+      "count": 96,
+      "pinned": 8,
+      "min_edge_m": 0.00907,
+      "max_edge_m": 0.21569
+    },
+    {
+      "patch": "ScarfL",
+      "count": 24,
+      "pinned": 3,
+      "min_edge_m": 0.00597,
+      "max_edge_m": 0.09438
+    },
+    {
+      "patch": "SleeveL",
+      "count": 45,
+      "pinned": 19,
+      "min_edge_m": 0.03509,
+      "max_edge_m": 0.22187
+    },
+    {
+      "patch": "BackR",
+      "count": 96,
+      "pinned": 8,
+      "min_edge_m": 0.01325,
+      "max_edge_m": 0.21328
+    },
+    {
+      "patch": "FrontR",
+      "count": 96,
+      "pinned": 8,
+      "min_edge_m": 0.0121,
+      "max_edge_m": 0.19027
+    },
+    {
+      "patch": "ScarfR",
+      "count": 24,
+      "pinned": 3,
+      "min_edge_m": 0.00504,
+      "max_edge_m": 0.07174
+    },
+    {
+      "patch": "SleeveR",
+      "count": 45,
+      "pinned": 17,
+      "min_edge_m": 0.03571,
+      "max_edge_m": 0.22956
+    }
+  ]
+}

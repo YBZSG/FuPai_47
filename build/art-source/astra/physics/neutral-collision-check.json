@@ -1,0 +1,70 @@
+{
+  "traveler": [
+    {
+      "name": "BackL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "FrontL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "ScarfL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "SleeveL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "BackR",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "FrontR",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "ScarfR",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "SleeveR",
+      "neutral_free_penetration_m": 0
+    }
+  ],
+  "fan_master": [
+    {
+      "name": "BackL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "FrontL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "ScarfL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "SleeveL",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "BackR",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "FrontR",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "ScarfR",
+      "neutral_free_penetration_m": 0
+    },
+    {
+      "name": "SleeveR",
+      "neutral_free_penetration_m": 0
+    }
+  ]
+}

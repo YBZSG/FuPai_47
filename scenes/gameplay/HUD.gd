@@ -465,24 +465,27 @@ func show_judgement(result: String, detail: String) -> void:
 	_judge_label.modulate.a = 1.0
 	_judge_ink.set_shader_parameter("written", .24)
 	_judge_detail_label.text = detail if result=="miss" else ""
+	var night := GameManager.chapter in [3,5]
+	_judge_label.outline_pigment = Ink.BLACK if night else Color("#f6efdeed")
 	match result:
 		"perfect":
 			_judge_label.text = "极"
-			_judge_label.pigment = Ink.BLACK
+			_judge_label.pigment = Color("#e4d8b7") if night else Ink.BLACK
 		"good":
 			_judge_label.text = "良"
-			_judge_label.pigment = Color("#225547")
+			_judge_label.pigment = Color("#b6c7b6") if night else Color("#225547")
 		"parry":
 			_judge_label.text = "格"
-			_judge_label.pigment = Color("#8b5b1d")
+			_judge_label.pigment = Color("#e6c77d") if night else Color("#8b5b1d")
 		"frenzy":
 			_judge_label.text = "斩"
-			_judge_label.pigment = Color("#9b561a")
+			_judge_label.pigment = Color("#e8bc69") if night else Color("#9b561a")
 		_:
 			_judge_label.text = "失"
-			_judge_label.pigment = Ink.RED
+			_judge_label.pigment = Color("#e79278") if night else Ink.RED
 	_judge_label.queue_redraw()
-	_judge_detail_label.add_theme_color_override("font_color", Color(0.18, 0.16, 0.16, 0.9))
+	_judge_detail_label.add_theme_color_override("font_color",Color("#e7c2ae") if night else Color(0.18,0.16,0.16,.9))
+	_judge_detail_label.add_theme_color_override("font_outline_color",Ink.BLACK if night else Color("#fbf3e3f5"))
 
 
 func refresh_settings() -> void:
@@ -592,6 +595,14 @@ func _draw_fever_orb() -> void:
 
 func set_stage_title(title: String) -> void:
 	_stage_label.text = title
+	if GameManager.chapter in [3,5]:
+		for caption: Label in [_phrase_label,_score_label,_combo_label]:
+			caption.add_theme_color_override("font_color",Color("#e8dfc7"))
+			caption.add_theme_color_override("font_outline_color",Color("#203441c0"))
+			caption.add_theme_constant_override("outline_size",2)
+		_combo_label.add_theme_color_override("font_color",Color("#edba89"))
+		for state: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+			_pause_btn.add_theme_color_override(state,Color("#e8dfc7"))
 
 func set_practice_available(allowed: bool) -> void:
 	_practice_allowed = allowed

@@ -1,0 +1,5 @@
+[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://scenes/gameplay/GameStage.tscn" id="1"]
+[ext_resource type="Script" path="res://qa_temp/NightSpace.gd" id="2"]
+[node name="NightSpace" instance=ExtResource("1")]
+script = ExtResource("2")

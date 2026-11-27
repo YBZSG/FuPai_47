@@ -4,12 +4,10 @@ extends RefCounted
 const SCENERY := preload("res://assets/art/valley_ink.png")
 const DAWN := preload("res://assets/art/valley_dawn.png")
 const OPPONENTS := preload("res://assets/art/valley_opponents.png")
-const FAMILY := preload("res://assets/art/valley_cast.png")
+const FAMILY := preload("res://assets/art/village_steps.png")
 const PROPS := preload("res://assets/art/training_props.png")
 const FLOWERS := preload("res://assets/art/ability_flowers.png")
 const CLOTH := preload("res://assets/art/festival_cloth.png")
-# 图集的手绘分格略有偏移，以脚底和武器的实际边界裁切。
-const FAMILY_FRAMES := [Rect2(8,875,358,308), Rect2(378,875,411,308), Rect2(800,879,450,304)]
 
 static func landscape(index: int) -> AtlasTexture:
 	var texture := AtlasTexture.new()

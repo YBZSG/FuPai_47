@@ -1,40 +1,53 @@
 from pathlib import Path
 import json
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 from scipy import ndimage as nd
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 
-# The original 362px paintings face left. Handles follow their silhouettes, so
-# the two sleeves can pass in front of the chest without dragging the head.
-OUT = Path('assets/art')
-original = Image.open(OUT/'valley_opponents.png').convert('RGBA')
-def cell(index):
-    x,y=index%3*362,index//3*362
-    return original.crop((x,y,x+362,y+362))
-archer,sage=cell(9),cell(2)
-m=Image.new('L',(362,362)); d=ImageDraw.Draw(m)
-d.polygon([(-1,0),(133,0),(133,142),(107,150),(100,159),(81,165),(69,163),(61,168),(60,178),(66,184),(77,185),(101,184),(111,202),(117,212),(135,212),(136,232),(124,245),(117,252),(110,260),(-1,261)],fill=255)
-archer.putalpha(Image.fromarray(np.where(np.array(m)>0,0,np.asarray(archer)[:,:,3]).astype('uint8')))
-m=Image.new('L',(362,362));d=ImageDraw.Draw(m)
-d.polygon([(18,141),(18,38),(152,38),(152,63),(110,123),(101,115),(88,120),(87,127)],fill=255)
-rgba=np.array(sage);mask=np.array(m)>0
-fan=rgba.copy();fan[:,:,3]*=mask
-rgba[:,:,3]*=~mask
-sage=Image.fromarray(rgba)
-salute=cell(5)
-atlas=Image.new('RGBA',(1448,362))
-for col,part in enumerate([archer,sage,Image.fromarray(fan),salute]):atlas.paste(part,(col*362,0))
-atlas.save(OUT/'valley_enemy_parts.png',optimize=True)
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'assets/art'
+SOURCE = ROOT / 'build/art-source/valley_cast'
+CELL = 362
+
+
+def painted_cell(image, height, center):
+    # Discard the nearly invisible matte around the brushwork before fitting.
+    alpha = image.getchannel('A').point(lambda a: a if a > 6 else 0)
+    image.putalpha(alpha)
+    crop = image.crop(alpha.getbbox())
+    fitted = crop.resize((round(crop.width * height / crop.height), height),
+                         Image.Resampling.LANCZOS)
+    cell = Image.new('RGBA', (CELL, CELL))
+    cell.paste(fitted, (center - fitted.width // 2, 337 - height))
+    return cell
+
+
+cast = Image.open(SOURCE / 'ink_cast.png').convert('RGBA')
+archer = painted_cell(Image.open(SOURCE / 'archer_draw.png').convert('RGBA'), 302, 181)
+sage = painted_cell(cast.crop((724, 0, 1448, 724)), 303, 185)
+salute = painted_cell(cast.crop((1448, 0, 2172, 724)), 283, 185)
+fan = Image.new('RGBA', (CELL, CELL))
+# (887, 850) in the painting is the brass pin. Its atlas position is (181, 200).
+fan.paste(Image.open(SOURCE / 'ink_fan.png').resize((216, 108), Image.Resampling.LANCZOS),
+          (73, 96))
+atlas = Image.new('RGBA', (CELL * 4, CELL))
+for col, part in enumerate([archer, sage, fan, salute]):
+    atlas.paste(part, (col * CELL, 0))
+atlas.save(OUT / 'valley_enemy_parts.png', optimize=True)
+
+# A common crop keeps all three pairs at the same scale and on the same ground.
+village = Image.open(SOURCE / 'village_steps.png')
+village.crop((0, 104, village.width, 640)).save(OUT / 'village_steps.png', optimize=True)
 
 # Each marker lies in painted material. Geodesic distances keep a nearby hat or
 # an overlapping hem from inheriting the opposite hand's rotation.
 names=['hip','chest','head','ribbon','sleeve','grip','elbow','hand','hem','knee_l','foot_l','knee_r','foot_r']
 handles=[
-[(197,210),(195,153),(197,90),(285,92),(136,171),(69,172),(243,146),(290,134),(266,245),(123,274),(99,328),(236,280),(277,328)],
-[(195,223),(186,163),(183,94),(277,120),(119,177),(102,124),(237,202),(295,203),(268,279),(138,277),(112,331),(222,287),(260,331)],
-[(201,216),(171,160),(126,111),(218,109),(162,209),(142,217),(168,191),(150,211),(256,268),(167,281),(169,317),(212,283),(233,317)]]
+[(190,180),(182,125),(184,60),(251,64),(109,110),(47,95),(276,88),(192,85),(287,218),(120,261),(77,331),(259,260),(300,330)],
+[(169,178),(174,125),(170,68),(219,68),(124,158),(133,103),(234,162),(249,193),(236,247),(142,271),(122,330),(190,268),(217,330)],
+[(194,200),(168,131),(115,95),(161,77),(165,168),(137,177),(182,177),(143,180),(243,244),(157,275),(139,331),(193,279),(200,331)]]
 def bind(image, markers):
     bones=np.array(markers); alpha=np.asarray(image)[:,:,3]
     height,width=alpha.shape
@@ -71,7 +84,42 @@ def bind(image, markers):
             tris.extend([a,b,c,a,c,e])
     return {'joints':dict(zip(names,bones.tolist())),'vertices':verts,'triangles':tris}
 
+def bind_sage_robe(image, rig):
+    # The painting has one uninterrupted skirt over two shoes. Weights based on
+    # the nearest ankle reverse its central pleat when one foot passes the other.
+    opaque = np.asarray(image)[:, :, 3] > 35
+    below_sash = opaque.copy()
+    below_sash[:212] = False
+    islands, _ = nd.label(below_sash)
+    skirt = islands == islands[274, 162]  # Excludes the hanging belt tip.
+    nearest = nd.distance_transform_edt(~opaque, return_distances=False, return_indices=True)
+    hip, left_knee, right_knee, left_shoe, right_shoe = (
+        names.index(joint) for joint in ('hip', 'knee_l', 'knee_r', 'foot_l', 'foot_r'))
+    for vertex in rig['vertices']:
+        x, y = vertex[:2]
+        row, col = nearest[:, min(y, CELL-1), min(x, CELL-1)]
+        if y < 210 or not skirt[row, col]:
+            continue
+        if y < 268:
+            v = np.clip((y-200)/68, 0, 1)
+            top, bottom = (hip, hip), (left_knee, right_knee)
+            half_width = 44 + 11*v
+        else:
+            v = np.clip((y-268)/62, 0, 1)
+            top, bottom = (left_knee, right_knee), (left_shoe, right_shoe)
+            sole = np.clip((y-317)/19, 0, 1)
+            half_width = 55 + 15*v - 20*sole*sole*(3-2*sole)
+        # Two triangles per band carry the width of the fabric down to the soles.
+        u = np.clip(.5 + (x-170)/(2*half_width), 0, 1)
+        if u+v <= 1:
+            joints, weights = (*top, bottom[0]), (1-u-v, u)
+        else:
+            joints, weights = (top[1], bottom[1], bottom[0]), (1-v, u+v-1)
+        vertex[2:] = [*joints, round(float(weights[0]), 4), round(float(weights[1]), 4)]
+
+
 rigs={name:bind(image,markers) for (name,image),markers in zip([('archer',archer),('sage',sage),('salute',salute)],handles)}
+bind_sage_robe(sage, rigs['sage'])
 (OUT/'valley_enemy_rigs.json').write_text(json.dumps(rigs,separators=(',',':'))+'\n',encoding='utf8')
 
 
