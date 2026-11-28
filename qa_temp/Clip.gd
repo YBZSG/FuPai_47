@@ -43,6 +43,12 @@ func _ready() -> void:
 			excerpts=[Vector2(0.,INF)]
 	if "--gold-review" in OS.get_cmdline_user_args():
 		excerpts=[Vector2(94500.,98600.)]
+	if "--crossings-review" in OS.get_cmdline_user_args():
+		match GameManager.chapter:
+			1: excerpts=[Vector2(13250.,17750.)]
+			2: excerpts=[Vector2(15600.,20100.),Vector2(40600.,42800.)]
+			4: excerpts=[Vector2(59100.,62300.)]
+			5: excerpts=[Vector2(73750.,79050.),Vector2(115480.,118850.)]
 	if "--night-orbit-review" in OS.get_cmdline_user_args():
 		excerpts=[Vector2(27500.,42500.)]
 	if "--night-complete-review" in OS.get_cmdline_user_args():
@@ -185,6 +191,8 @@ func _process(delta: float) -> void:
 	for n: Dictionary in judge_engine.notes:
 		if n["state"] in ["completed","missed"]: continue
 		var t := float(n["time_ms"])
+		if GameManager.chapter==2 and t==41500. and "--crossings-review" in OS.get_cmdline_user_args():
+			continue
 		if n["type"] == "parry" and ms >= t-250 and ms <= t+float(n["duration_ms"]):
 			if keyboard_review:
 				if not touch_input.is_pointer_down(-KEY_SPACE): _key(KEY_SPACE,true)

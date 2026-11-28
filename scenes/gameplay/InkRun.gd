@@ -145,7 +145,8 @@ static func torso_lean(phase: float,slope: float,drive: float) -> float:
 	return lerpf(-.035,.43+.065*extension,smoothstep(.04,.87,drive))+.015*cos(phase*TAU*2.)-slope*.78
 
 static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, drive: float, feet: PackedVector2Array,
-		cut: Vector4 = Vector4.ZERO, weight: float = 0., turn: float = 0., air: float = -1., advance: float = 0., push: float = 0.) -> void:
+		cut: Vector4 = Vector4.ZERO, weight: float = 0., turn: float = 0., air: float = -1., advance: float = 0., push: float = 0.,
+		recoil: float = 0., kneel: float = 0.) -> void:
 	if pieces.is_empty(): _prepare()
 	var phase := fposmod(cycles,1.)
 	var other := fposmod(phase+.5,1.)
@@ -180,6 +181,16 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	lean = lerp_angle(lean,deg_to_rad(cut.w),weight)
 	var pressure := sin(TAU*(phase*2.-.12))
 	lean=lerp_angle(lean,.39+.035*pressure,push)
+	# Recoil travels through the planted pelvis and rib cage. Both shoes keep
+	# their current contacts in the air and on slopes until the defeat kneel.
+	hip += Vector2(-10.,7.)*recoil
+	lean = lerpf(lean,-.20,recoil)
+	hip = hip.lerp(Vector2(-9.,-37.),kneel)
+	near_foot = near_foot.lerp(Vector2(24.,0.),kneel)
+	far_foot = far_foot.lerp(Vector2(-48.,-2.),kneel)
+	near_pitch = lerpf(near_pitch,0.,kneel)
+	far_pitch = lerpf(far_pitch,.55,kneel)
+	lean = lerpf(lean,.49,kneel)
 	hip += Vector2(turn*4.5,clampf((cut.w-20.)*.13,-3.5,5.))*weight
 	var sprint := smoothstep(.15,.72,drive)
 	var body := _placed(HIP,hip,lean,Vector2(.37,lerpf(.35,.415,sprint)))
@@ -190,6 +201,7 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	canvas.draw_set_transform(Vector2.ZERO,slope)
 	off_arm=off_arm.lerp(Vector2(-turn*.83,-turn*.37),weight)
 	off_arm=off_arm.lerp(Vector2(.67+.05*pressure,1.53),push)
+	off_arm=off_arm.lerp(Vector2(-.43,.60),recoil).lerp(Vector2(.27,.42),kneel)
 	_arm(canvas,shoulder+Vector2(2.,1.)-shoulder_swing,off_arm,far)
 	_leg(canvas,hip+Vector2(1.,0.),far_foot,far_pitch,far)
 	_leg(canvas,hip,near_foot,near_pitch,tint)
@@ -200,6 +212,7 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	canvas.draw_mesh(pieces["coat"],PAINT,body,tint)
 	arm = Vector2(lerp_angle(arm.x,deg_to_rad(cut.x),weight),lerp_angle(arm.y,deg_to_rad(cut.y),weight))
 	arm=arm.lerp(Vector2(.85+.05*pressure,1.42-.08*pressure),push)
+	arm=arm.lerp(Vector2(.36,1.32),recoil).lerp(Vector2(.47,.72),kneel)
 	var hand := _arm(canvas,shoulder+shoulder_swing*(1.-weight),arm,tint)
 	if weight>.005:
 		# A blade sampled from the keyed horizontal cut follows the actual leading hand.

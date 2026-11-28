@@ -1,34 +1,76 @@
 class_name EndlessScore
 extends RefCounted
 
-# 每段对应原关卡 32–48 秒。按同一顺序拼接采样和谱面，循环点由音频设备处理。
-static func assemble() -> Dictionary:
-	var order := range(Campaign.IDS.size())
-	order.shuffle()
-	var audio := AudioStreamWAV.new()
-	audio.mix_rate = 16000
-	audio.stereo = false
-	audio.format = AudioStreamWAV.FORMAT_16_BITS
-	var bytes := PackedByteArray()
-	var phrases: Array = []
-	var notes: Array = []
-	for k in range(order.size()):
-		var chapter := int(order[k])
-		var src := Campaign.chart(Campaign.path_for(chapter))
-		var sample: AudioStreamWAV = load("res://assets/audio/%s_phrase.wav" % Campaign.IDS[chapter]) as AudioStreamWAV
-		assert(sample.format == audio.format and not sample.stereo and sample.mix_rate == audio.mix_rate)
-		bytes.append_array(sample.data)
-		var base := k * 16000
-		phrases.append({"name": Campaign.TITLES[chapter], "start_ms": base, "end_ms": base + 16000, "plate": Campaign.PLATES[chapter]})
-		for raw: Dictionary in src["notes"]:
-			var time := int(raw["time_ms"])
-			if time >= 32000 and time < 48000:
-				var note := raw.duplicate(true)
-				note["time_ms"] = base + time - 32000
-				note["id"] = notes.size() + 1
-				notes.append(note)
-	audio.data = bytes
-	audio.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	audio.loop_end = bytes.size() >> 1
-	return {"stream": audio, "song_id": "endless", "bpm": 120, "phrases": phrases,
-		"speed_segments": [{"start_ms": 0, "move_speed": 400.0, "camera_anchor_x": 0.30}], "notes": notes}
+## Eight bars per cut, with a two-beat pickup before the first downbeat.
+const LENGTH_MS := 16000
+const STARTS := [[47000,83000],[15000,67000],[11000,47000],[31000,71000],[15000,75000],[63000,95000]]
+var first_take := PackedInt32Array()
+var clips: Array[PackedVector2Array] = []
+var stream := AudioStreamGenerator.new()
+var playback: AudioStreamGeneratorPlayback
+var order: Array[int] = []
+var first_index := 0
+var frames_per_section: int
+var capacity: int
+var submitted := 0
+var rate := int(AudioServer.get_mix_rate())
+
+func prepare() -> void:
+	stream.mix_rate=rate
+	stream.buffer_length=.65
+	frames_per_section=rate*LENGTH_MS/1000
+	for chapter in Campaign.IDS.size():
+		first_take.append(randi_range(0,1))
+		var chart := Campaign.chart(Campaign.path_for(chapter))
+		var music: AudioStream = load(chart["audio_path"])
+		var reader := music.instantiate_playback()
+		for start: int in STARTS[chapter]:
+			reader.start(start*.001)
+			var frames := reader.mix_audio(1.,frames_per_section)
+			reader.stop()
+			var ramp := int(rate*.004)
+			for i in ramp:
+				var gain := smoothstep(0.,float(ramp),float(i))
+				frames[i]*=gain
+				frames[frames.size()-1-i]*=gain
+			clips.append(frames)
+
+func take_at(chapter: int,lap: int) -> int:
+	return (first_take[chapter]+lap)%2
+
+func start_at(chapter: int,lap: int) -> int:
+	return STARTS[chapter][take_at(chapter,lap)]
+
+func chapter_at(index: int) -> int:
+	var count := Campaign.IDS.size()
+	while index >= first_index+order.size():
+		var next := range(count)
+		next.shuffle()
+		if not order.is_empty() and next[0]==order[-1]:
+			next.push_back(next.pop_front())
+		order.append_array(next)
+		if order.size()>count*2:
+			order=order.slice(count)
+			first_index+=count
+	return order[index-first_index]
+
+func attach(output: AudioStreamGeneratorPlayback) -> void:
+	playback=output
+	capacity=playback.get_frames_available()
+	heard_ms()
+
+func heard_ms() -> float:
+	var free := playback.get_frames_available()
+	var consumed := submitted-(capacity-free)
+	if free>=rate/8:
+		while free>0:
+			var offset := submitted%frames_per_section
+			var section := submitted/frames_per_section
+			var chapter := chapter_at(section)
+			var clip := chapter*2+take_at(chapter,section/Campaign.IDS.size())
+			var count := mini(free,frames_per_section-offset)
+			var ok := playback.push_buffer(clips[clip].slice(offset,offset+count))
+			assert(ok,"The audio output rejected reserved frames.")
+			submitted+=count
+			free-=count
+	return consumed*1000./rate

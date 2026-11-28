@@ -27,8 +27,8 @@ void fragment(){
 	float glint=pow(max(0.,dot(reflected_eye,normalize(vec3(-.62,.34,-.70)))),72.);
 	water+=vec3(.38,.25,.10)*glint*(.25+.75*line);
 	if(moonlit){
-		water=mix(vec3(.043,.083,.106),mirror,.40+.16*grazing);
-		water+=vec3(.19,.23,.24)*line*.15*distance_fade;
+		water=mix(vec3(.033,.051,.093),mirror*vec3(.84,.85,1.00),.50+.23*grazing);
+		water+=vec3(.22,.25,.33)*line*.22*distance_fade;
 	}
 	ALBEDO=water;
 }

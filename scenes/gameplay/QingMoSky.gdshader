@@ -7,6 +7,9 @@ uniform float night = 0.;
 uniform sampler2D far_ridges : source_color, repeat_disable, filter_linear_mipmap;
 uniform float ridge_height = 0.;
 uniform float ridge_bearing = 0.;
+uniform sampler2D chapter_paint : source_color,repeat_disable,filter_linear_mipmap;
+uniform float paper_horizon = 0.;
+uniform vec2 paint_strip = vec2(.0,.55);
 uniform vec4 horizon : source_color = vec4(.94,.87,.70,1.);
 uniform vec4 zenith : source_color = vec4(.52,.68,.70,1.);
 
@@ -29,14 +32,19 @@ void sky(){
 	sky=mix(sky,pigment,cloud.a*.78*smoothstep(-.03,.04,height));
 	vec4 high_cloud=bank(vec2(angle*5.1-clock*.00035+.63,1.46-height*3.5));
 	sky=mix(sky,high_cloud.rgb*mix(vec3(.97,1.,1.),vec3(.23,.35,.49),night),high_cloud.a*.29*smoothstep(.15,.28,height));
-	float disc=1.-smoothstep(.024,.029,distance);
-	float veil=1.-cloud.a*.65;
-	sky=mix(sky,mix(vec3(2.0,1.55,.88),vec3(.85,1.05,1.18),night),disc*veil);
-	if(ridge_height>0.){
-		float bearing=1.-abs(fract(angle*2.+ridge_bearing)*2.-1.);
-		vec4 ridge=texture(far_ridges,vec2(bearing,clamp(.81-height/ridge_height,0.,1.)));
-		vec3 ink=mix(ridge.rgb*vec3(.92,1.,.96),ridge.rgb*vec3(.17,.26,.39),night);
-		sky=mix(sky,mix(ink,horizon.rgb,.22),ridge.a*.87);
+	if(paper_horizon>0.){
+		float bearing=mix(paint_strip.x,paint_strip.y,.5+.5*sin(angle*TAU+ridge_bearing*TAU));
+		float elevation=asin(clamp(height,-1.,1.));
+		vec3 painted=texture(chapter_paint,vec2(bearing,clamp(paper_horizon-elevation*.83,.007,paper_horizon))).rgb;
+		sky=mix(painted,sky,.09+.64*smoothstep(.48,.87,height));
 	}
-	COLOR=sky;
+	if(ridge_height>0.){
+		float ridge_x=1.-abs(fract(angle*2.+ridge_bearing)*2.-1.);
+		vec4 ridge=texture(far_ridges,vec2(ridge_x,clamp(.81-height/ridge_height,0.,1.)));
+		float density=dot(ridge.rgb,vec3(.27,.56,.17));
+		vec3 distant=mix(zenith.rgb*.70,horizon.rgb,.18+.68*density);
+		sky=mix(sky,distant,ridge.a*.54);
+	}
+	float disc=1.-smoothstep(.019,.023,distance);
+	COLOR=mix(sky,mix(vec3(1.65,1.30,.81),vec3(.92,.94,1.04),night),disc*(1.-cloud.a*.53));
 }

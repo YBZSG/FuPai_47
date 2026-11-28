@@ -549,10 +549,16 @@ func run() -> void:
 	check(g.judge_engine.score >= 1000 and g.terrain.bamboo[1]["severed"]==4000., "viewport touch cuts first planted bamboo")
 	await frames(8)
 	await shot("墨笔命中")
-	g.hud._on_pause_pressed()
-	check(Conductor.is_paused and not g.touch_input.input_enabled, "pause isolates gestures")
+	key(KEY_ESCAPE,true)
+	key(KEY_ESCAPE,true,true)
+	key(KEY_ESCAPE,false)
+	check(Conductor.is_paused and g.hud._pause_panel.visible and not g.touch_input.input_enabled, "Escape freezes play and ignores held-key repeats")
 	await get_tree().create_timer(.24).timeout
 	await shot("暂停册页")
+	g.hud.practice_requested.emit()
+	key(KEY_ESCAPE,true)
+	key(KEY_ESCAPE,false)
+	check(g.hud._pause_panel.visible and not g.hud._practice_panel.visible and Conductor.is_paused,"Escape in the practice list returns to pause")
 	g.hud.practice_requested.emit()
 	g.hud.practice_selected.emit(0,0.5)
 	await frames()
@@ -585,18 +591,30 @@ func run() -> void:
 			passage.set_time(0.,area,feet)
 			check(g._chapter_paper.visible and g.terrain.visible and g.player.visible and not passage.printing.visible and not passage.hero.visible,"chapter %d opens on painted paper, terrain and figures"%(chapter+1))
 			check(passage.world.render_target_update_mode==SubViewport.UPDATE_DISABLED and passage.reflection.render_target_update_mode==SubViewport.UPDATE_DISABLED,"chapter %d sleeps both 3D viewports on paper"%(chapter+1))
-			for phrase: Vector2 in CampaignPassage.DEPTH_PHRASES[chapter]:
-				var start := phrase.x
+			for shot_range: Vector4 in passage.depth_shots:
+				var start := shot_range.x
 				passage.set_time(start,area,feet)
 				check(passage.project_actor(feet).distance_to(expected)<.25,"chapter %d enters from the original ink footprint at %.0f ms"%[chapter+1,start])
-				passage.set_time(start+1550.,area,feet)
+				passage.set_time(lerpf(start,shot_range.y,.65),area,feet)
 				check(g._chapter_paper.visible and passage.printing.visible and g.terrain.visible and passage.coverage>0. and passage.coverage<1.,"chapter %d reveals the same route across paper and perspective"% (chapter+1))
 				check((feet+g.player.position).distance_to(passage.project_point(passage.hero.position))<.25,"chapter %d keeps a common projected foot in the wipe"%(chapter+1))
-				passage.set_time(start+3000.,area,feet)
+				passage.set_time(shot_range.y,area,feet)
 				check(not g.player.visible and not g.terrain.visible and not g._chapter_paper.visible and passage.hero.visible and passage.turning,"chapter %d fully orbits into the charted encounter at %.0f ms"%[chapter+1,start])
-				if phrase.y<120000.:
-					passage.set_time(phrase.y,area,feet)
+				if shot_range.w<120000.:
+					passage.set_time(shot_range.w,area,feet)
 					check(g.player.visible and g.terrain.visible and g._chapter_paper.visible and not passage.printing.visible and passage.project_actor(feet).distance_to(expected)<.25,"chapter %d returns to its actual painted landing"%(chapter+1))
+			var covered := true
+			var jumps := 0
+			for span in g.terrain.spans:
+				if span.kind=="bridge":
+					for t: float in [span.a,lerpf(span.a,span.b,.5),span.b]:
+						passage.set_time(t,area,feet)
+						covered=covered and passage.coverage==1.
+				elif chapter==2 and span.kind=="scaffold":
+					passage.set_time(lerpf(span.a,span.b,.5),area,feet)
+					covered=covered and passage.coverage==(0. if jumps==0 else 1.)
+					jumps+=1
+			check(covered,"chapter %d every bridge is in depth; only the first stockade leap stays on paper"%(chapter+1))
 			if chapter>=4:
 				passage.set_time(119750.,area,feet)
 				if chapter==4:
@@ -783,21 +801,49 @@ func run() -> void:
 	check(SaveManager.cleared == 6 and SaveManager.best_scores.size() >= 6, "six chapters persisted")
 	GameManager.play_chapter(0,true)
 	await frames()
-	g = get_tree().current_scene
-	var wav := g._stream as AudioStreamWAV
-	check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and is_equal_approx(wav.get_length(),96.0), "endless 6 paired excerpts seamless PCM")
+	var endless_stage := get_tree().current_scene as EndlessStage
+	var music := endless_stage.score
+	var aligned := endless_stage.chapters.size()==6 and music.clips.size()==12
+	for s in endless_stage.chapters:
+		aligned=aligned and s._chart_data["song_id"]==Campaign.IDS[s.chapter_index] and not s.judge_engine.notes.is_empty()
+		for lap in 2:
+			var take := music.take_at(s.chapter_index,lap)
+			var start := music.start_at(s.chapter_index,lap)
+			aligned=aligned and music.clips[2*s.chapter_index+take].size()==music.frames_per_section
+			for n: Dictionary in s._chart_data["notes"]:
+				var note := s.judge_engine._build_runtime_note(n)
+				var t := float(note["time_ms"])
+				var end := t+float(note["duration_ms"])
+				if note["type"] in ["frenzy","slash"]: end=maxf(end,float(note["frenzy_end_ms"]))
+				aligned=aligned and (end+180.<start or t>=start+900.)
+				if t>=start and t<start+EndlessScore.LENGTH_MS:
+					aligned=aligned and end+180.<start+EndlessScore.LENGTH_MS
+	check(aligned,"twelve complete playable cuts preserve original chapter audio, chart, cue lead and release time")
+	g=endless_stage.active
 	g.judge_engine.hp = 73
 	g.judge_engine.score = 4500
-	Conductor.set_process(true)
-	Conductor.seek_to(Conductor.song_length_ms - 280)
-	g.judge_engine.set_process(false)
-	await get_tree().create_timer(0.8).timeout
-	check(g._laps == 1 and g.judge_engine.hp == 73 and g.judge_engine.score == 4500, "endless preserves score and health")
-	g.judge_engine._apply_miss(1,"试验","note","right",100,0)
+	g.judge_engine.combo=12
+	var story_before := SaveManager.reached.duplicate()
+	var previous := music.chapter_at(0)
+	var played := {}
+	for index in range(1,7):
+		var chapter := music.chapter_at(index)
+		played[previous]=true
+		aligned=aligned and previous!=chapter
+		Conductor.song_time_ms=music.start_at(chapter,index/6)
+		endless_stage._enter_section(index,chapter)
+		previous=chapter
+		await frames(1)
+	g=endless_stage.active
+	check(played.size()==6 and aligned and g._laps==1 and g.endless_range.x!=music.start_at(g.chapter_index,0) and g.judge_engine.hp==73 and g.judge_engine.score==4500 and g.judge_engine.combo==12,"six distinct chapters, new music on the next lap, and cross-round health, score and combo")
+	g.judge_engine._apply_miss(1,"试验","note","right",100,Conductor.song_time_ms)
 	check(g.judge_engine.shield_used and g.judge_engine.hp == 73,"shield blocks first damage")
-	g.judge_engine._apply_miss(1,"试验","note","right",200,1000)
+	g.judge_engine._apply_miss(1,"试验","note","right",200,Conductor.song_time_ms+1000.)
 	await get_tree().create_timer(1.3).timeout
 	check(g.hud._modal_title.text == "无尽收卷" and SaveManager.best_scores["endless"] == 4500,"endless defeat and high score")
+	key(KEY_ESCAPE,true)
+	key(KEY_ESCAPE,false)
+	check(not g.hud._pause_panel.visible and SaveManager.reached==story_before,"Escape leaves the endless result open and story progress intact")
 	GameManager.play_original()
 	await frames()
 	g = get_tree().current_scene

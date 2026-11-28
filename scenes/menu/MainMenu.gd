@@ -163,7 +163,7 @@ func _intro(i: int) -> void:
 func _endless() -> void:
 	_page("无尽模式")
 	if SaveManager.cleared == 6:
-		_copy("六首配乐各取一段，与对应谱面一同洗牌拼接。气血耗尽时结算。\n最高分　%d" % int(SaveManager.best_scores.get("endless", 0)))
+		_copy("随六章原曲轮战，每轮重排。气血与连击随你过关。\n最高分　%d" % int(SaveManager.best_scores.get("endless", 0)))
 		_action("开始演奏", GameManager.play_chapter.bind(0, true), true)
 	else:
 		_copy("通关第六章《江上留一拍》后开放。")

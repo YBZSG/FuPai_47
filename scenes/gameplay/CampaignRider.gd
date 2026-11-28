@@ -4,6 +4,7 @@ extends Node3D
 const LEGS := ["FrontL","FrontR","BackL","BackR"]
 const OFFSETS := [0.,.50,.53,.03]
 const STANCE := .45
+const ENCOUNTER_MS := 60000.
 const LEAD_MS := 445.
 const LANE := -.62
 var stage: GameStage
@@ -94,12 +95,9 @@ func trot(ms: float,period: float) -> float:
 func pose(ms: float) -> void:
 	if marks.is_empty(): return
 	var closest := starts.bsearch(ms)
-	var gap := INF
-	for i in range(maxi(0,closest-1),mini(marks.size(),closest+1)):
-		var ending := starts[i]+float(marks[i].note_data["duration_ms"])
-		if marks[i].note_data["type"]=="slash": ending=float(marks[i].note_data["sub_hits"][-1]["time_ms"])
-		gap=minf(gap,maxf(starts[i]-ms,ms-ending))
-	var opacity := 1.-smoothstep(820.,1460.,gap)
+	# Encounter lifetime belongs to the chapter, including rests and practice
+	# starting mid-fight. Individual notes only supply gesture and contact times.
+	var opacity := smoothstep(ENCOUNTER_MS-1750.,ENCOUNTER_MS-420.,ms)*(1.-smoothstep(118510.,119500.,ms))
 	visible=opacity>.002
 	paper.visible=visible and passage.cast_mix<1.
 	if not visible: return
@@ -163,7 +161,21 @@ func pose(ms: float) -> void:
 	for i in 2:
 		var side := -1. if i==0 else 1.
 		var s := "L" if i==0 else "R"
-		CreekCrossing.place_boot(rg,s,Vector3(side*.29,.14,-.13+side*.045),-.10)
+		# The thigh opens around the saddle. Its knee and the shin clear the
+		# barrel on the near side of the horse even in a strict side view.
+		var thigh := rg["Thigh"+s]
+		var shin := rg["Shin"+s]
+		var ankle := rg["Ankle"+s]
+		var boot := Vector3(side*.425,.028,-.045+side*.027)
+		var delta := boot-rg["Pelvis"].position-thigh.position
+		var axis_leg := delta.normalized()
+		var upper := shin.position.length()
+		var lower := ankle.position.length()
+		var along := (upper*upper-lower*lower+delta.length_squared())/(2.*delta.length())
+		var knee := axis_leg*along+Vector3(side*.86,0.,-1.).slide(axis_leg).normalized()*sqrt(maxf(0.,upper*upper-along*along))
+		thigh.quaternion=Quaternion(Vector3.DOWN,knee.normalized())
+		shin.quaternion=thigh.quaternion.inverse()*Quaternion(Vector3.DOWN,(delta-knee).normalized())
+		ankle.quaternion=(thigh.quaternion*shin.quaternion).inverse()*Quaternion(Vector3.RIGHT,-.09)
 		rg["Coat"+s].rotation=Vector3(-.25+.055*rock,side*.10,side*.18)
 		rg["Ribbon"+s].rotation=Vector3(.07*rock,.12*swing,side*.10)
 		rg["RibbonEnd"+s].rotation=Vector3(.07*sin(TAU*(ms/period-.11)),0.,side*.06)

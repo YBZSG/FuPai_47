@@ -8,6 +8,10 @@ uniform float night = 0.0;
 uniform bool warm_wash = false;
 uniform bool stone_paving = true;
 uniform bool directional_wash = false;
+uniform bool stockade = false;
+uniform sampler2D cliff_paint : source_color,repeat_enable,filter_linear_mipmap_anisotropic;
+uniform sampler2D road_paint : source_color,repeat_enable,filter_linear_mipmap_anisotropic;
+uniform float road_row;
 uniform int contact_count = 0;
 uniform vec4 contacts[12];
 uniform float kind = 0.0;
@@ -173,6 +177,62 @@ void fragment(){
 		if(distant)moon=mix(COLOR.rgb*vec3(.43,.52,.59)*mix(.64,1.08,value),mist.rgb,.26+haze*.58);
 		ALBEDO=moon*.90;
 		EMISSION=moon*.46;
+	}
+	if(distant){
+		// Project on all three axes. Valleys seen nearly end-on still have
+		// brushwork across the width of the rock face.
+		vec3 rock=texture(cliff_paint,place.zy*vec2(.042,-.048)).rgb*weights.x
+			+texture(cliff_paint,place.xz*.047).rgb*weights.y
+			+texture(cliff_paint,place.xy*vec2(.042,-.048)).rgb*weights.z;
+		float mineral=dot(rock,vec3(.27,.56,.17));
+		vec3 stone=night>.5 ? mix(linear_pigment(vec3(.19,.25,.35)),mist.rgb,mineral) :
+			mix(linear_pigment(stockade ? vec3(.36,.35,.32) : vec3(.30,.40,.38)),mist.rgb,mineral);
+		float air=1.-exp(-length(place-CAMERA_POSITION_WORLD)*.008);
+		ALBEDO=vec3(0.);
+		EMISSION=mix(stone*(.72+.30*smoothstep(-.24,.42,key)),mist.rgb,.12+.34*air);
+	}else if(night>.5){
+		// Indigo shadows keep the limewash and arch stones distinct at night.
+		vec3 slate=linear_pigment(vec3(.26,.31,.40));
+		vec3 lime=linear_pigment(vec3(.64,.66,.70));
+		float value_ink=clamp(dot(ink,vec3(.27,.56,.17)),.0,1.);
+		vec3 print=mix(slate*.44,lime,pow(value_ink,.63));
+		if(kind==7. || kind==8.){
+			vec2 masonry_uv=vec2(dot(place.xz,vec2(.31,.18)),-place.y*.28+place.z*.09);
+			vec3 stone=texture(masonry,vec2(fract(masonry_uv.x),.018+.45*fract(masonry_uv.y))).rgb;
+			float joints=clamp(dot(stone,vec3(.27,.56,.17))*2.4,.35,1.18);
+			print*=mix(.68,1.13,joints);
+		}
+		if(kind==4. || kind==5.)print*=vec3(.71,.77,.86);
+		if(kind!=2. && kind!=9.){
+			print=mix(print,mist.rgb,clamp((depth-14.)*.004,0.,.48));
+			ALBEDO=mix(ALBEDO,print,.72);
+			EMISSION=mix(EMISSION,print*.64,.72);
+		}
+	}else if(stockade){
+		float v=dot(EMISSION+ALBEDO,vec3(.27,.56,.17));
+		vec3 umber=mix(vec3(.082,.061,.047),vec3(.55,.41,.26),smoothstep(.025,.70,v));
+		if(kind==3. || kind==8. || kind==4.){
+			vec2 brush_uv=vec2(place.x*.19+place.z*.12,place.y*.20+place.z*.14);
+			vec3 brush=tile(brush_uv,kind==4. ? vec2(1.,0.) : vec2(1.,1.));
+			float grain=clamp(dot(brush,vec3(.27,.56,.17))*3.7,.42,1.45);
+			umber*=mix(.74,1.12,grain);
+			ALBEDO=mix(ALBEDO,umber,.55);
+			EMISSION+=umber*.32;
+		}
+	}
+	if(!distant && kind==8. && n.y>.64){
+		bool planks=night<.5 && COLOR.r-COLOR.g>.025;
+		vec2 surface=UV*vec2(.48,.61);
+		float row=road_row;
+		vec3 pigment=texture(road_paint,vec2(surface.x,row+.009+.232*(1.-abs(fract(surface.y*.5)*2.-1.)))).rgb;
+		if(planks){
+			float seam=abs(fract(UV.x*8.1)-.5);
+			float edge_soft=fwidth(seam)+.012;
+			pigment=tile(UV*vec2(.46,1.45),vec2(1.,0.))*(.78+.22*smoothstep(.008,edge_soft+.023,seam));
+		}
+		pigment*=night>.5 ? vec3(.53,.62,.81) : vec3(1.04,1.,.92);
+		ALBEDO=mix(ALBEDO,pigment,.58);
+		EMISSION=mix(EMISSION,pigment*(night>.5 ? .52 : .32),.72);
 	}
 	ROUGHNESS=kind==1. ? .27 : .91;
 	SPECULAR=kind==1. ? .60 : .12;

@@ -30,19 +30,21 @@ static func stroke(canvas: CanvasItem, path: PackedVector2Array, width: float, c
 		canvas.draw_polyline(fringe, Color(color, color.a*0.42), maxf(0.8,width*0.10), true)
 
 static func depth_stroke(canvas: CanvasItem, path: PackedVector2Array, width: float, color: Color, scales: PackedFloat32Array, opacities: PackedFloat32Array) -> void:
-	var vertices := PackedVector2Array()
-	var colors := PackedColorArray()
-	# A single continuous ribbon keeps the brush edges joined while the camera moves.
-	for side: float in [1.,-1.]:
-		for step in path.size():
-			var i := step if side>0. else path.size()-1-step
-			var u := float(i)/(path.size()-1)
-			var normal := (path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized().orthogonal()
-			var pressure := pow(sin(PI*clampf(u,.008,.992)),.45)
-			var radius := width*scales[i]*pressure*(.45+.06*sin(u*31.)+.03*sin(u*67.))
-			vertices.append(path[i]+normal*radius*side)
-			colors.append(Color(color,color.a*opacities[i]))
-	canvas.draw_polygon(vertices,colors)
+	var edge := Vector2.ZERO
+	var dye := color
+	# A projected hold can double back in a bend. Adjacent ribbon sections
+	# share their two vertices and never require triangulating a crossed outline.
+	for i in path.size():
+		var u := float(i)/(path.size()-1)
+		var normal := (path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized().orthogonal()
+		var pressure := pow(sin(PI*clampf(u,.008,.992)),.45)
+		var next_edge := normal*width*scales[i]*pressure*(.45+.06*sin(u*31.)+.03*sin(u*67.))
+		var next_dye := Color(color,color.a*opacities[i])
+		if i>0 and maxf(next_dye.a,dye.a)>0.:
+			canvas.draw_primitive(PackedVector2Array([path[i-1]+edge,path[i]+next_edge,path[i]-next_edge,path[i-1]-edge]),
+				PackedColorArray([dye,next_dye,next_dye,dye]),PackedVector2Array())
+		edge=next_edge
+		dye=next_dye
 
 static func line(canvas: CanvasItem, start: Vector2, end: Vector2, width: float, color: Color, bend: float = 0.0) -> void:
 	if start.distance_squared_to(end) < 0.1:

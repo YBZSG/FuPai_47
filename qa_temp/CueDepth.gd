@@ -72,9 +72,9 @@ func run() -> void:
 		for data: Dictionary in judge_engine.notes.duplicate(true):
 			if data["type"]!="hold": continue
 			var ms := float(data["time_ms"])-300.
-			if chapter in [4,5] and (ms<_passage.entrance+500. or ms>_passage.exit_ms-500.): continue
 			_reset_notes(ms-1800.)
 			sample(ms)
+			if not _passage.turning: continue
 			var note: NoteObject=_note_nodes[int(data["id"])]
 			valid=valid and note.projected_trail.size()==note.trail_scales.size() and note.trail_scales.size()==note.trail_opacities.size()
 			valid=valid and absf(note.trail_scales[0]-note.cue_scale)<.001
@@ -89,20 +89,27 @@ func run() -> void:
 		await capture(hold_moment,"判定纵深")
 		await capture(moments[chapter],"空间光照")
 		if chapter in [4,5]:
+			var foundations: Dictionary[Vector3,bool] = {}
 			for mesh: MeshInstance3D in _passage.world.find_children("*","MeshInstance3D",true,false):
-				if str(mesh.name).begins_with("ContinuousBank_") or str(mesh.name).begins_with("VillageFooting_"):
+				var label := str(mesh.name)
+				if label.begins_with("OppositeBank_") or label.begins_with("FortApproach__"):
 					mesh.create_trimesh_collision()
-					(mesh.get_child(0) as StaticBody3D).collision_layer=8
+					(mesh.get_child(-1) as StaticBody3D).collision_layer=8
+				if label.ends_with("__Stone") and (label.begins_with("WaterVillage_") or label.begins_with("BeaconRoof_") or label.begins_with("FortShore_")):
+					var bounds := mesh.global_transform * mesh.get_aabb()
+					for vertex: Vector3 in mesh.mesh.get_faces():
+						var corner := mesh.to_global(vertex)
+						if corner.y < bounds.position.y+.01:
+							foundations[corner]=true
 			await get_tree().physics_frame
-			var support_points: Array=JSON.parse_string(FileAccess.get_file_as_string("res://qa_temp/watergate_support.json"))
 			var supported := 0
 			var space := _passage.world.find_world_3d().direct_space_state
-			for v: Array in support_points:
-				var base := Vector3(v[0],v[2],-v[1])
-				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(base+Vector3.UP*.10,base-Vector3.UP*.10,8))
+			for base: Vector3 in foundations:
+				# House plinths are 0.36 m deep and bed into the embankment.
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(base+Vector3.UP*.40,base-Vector3.UP*.04,8))
 				if not hit.is_empty(): supported+=1
 				else: print("UNSUPPORTED_BUILDING ",base)
-			check(supported==support_points.size(),"riverfront and distant houses are supported at their actual foundations: %d/%d"%[supported,support_points.size()])
+			check(not foundations.is_empty() and supported==foundations.size(),"riverfront and distant houses are supported at their actual foundations: %d/%d"%[supported,foundations.size()])
 			var continuous := true
 			for ms: float in [_passage.entrance+1.,_passage.exit_ms-1.]:
 				sample(ms)
@@ -113,9 +120,8 @@ func run() -> void:
 			var restored := true
 			for note: NoteObject in _note_nodes.values(): restored=restored and note.cue_scale==1. and note.cue_opacity==1. and not note.spatial_world
 			check(restored,"return to 2D resets cue size and opacity")
-		# Test the actual round-trip for every chapter, including chapters kept fully in 3D.
+		sample(0.)
 		var target: NoteObject=_note_nodes.values()[0]
-		_passage.cast_visible=false
 		_passage.update_note(target,0.)
 		check(target.cue_scale==1. and target.cue_opacity==1.,"inactive 3D projection restores the flat cue contract")
 	print("CUE_DEPTH_DONE chapter=",GameManager.chapter+1," failures=",faults)

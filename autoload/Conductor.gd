@@ -7,6 +7,7 @@ signal beat_changed(beat_index: int, beat_in_measure: int)
 signal measure_changed(measure_index: int)
 signal song_finished()
 signal loop_wrapped()
+signal section_changed(index: int, chapter: int)
 
 var bpm: float = 120.0
 var beats_per_measure: int = 4
@@ -24,6 +25,9 @@ var looping: bool = false
 var _transport_start_usec := 0
 var _seek_floor: float = 0.0
 var _paused_time_ms: float = 0.0
+var _endless: EndlessScore
+var _section_index := 0
+var _elapsed_ms := 0.
 
 
 func _ready() -> void:
@@ -35,6 +39,7 @@ func _ready() -> void:
 
 
 func play_stream(stream: AudioStream, new_bpm: float, offset_ms: float = 0.0, start_ms: float = 0.0, rate: float = 1.0, loop: bool = false) -> void:
+	_endless=null
 	bpm = maxf(new_bpm, 1.0)
 	audio_offset_ms = offset_ms
 	song_time_ms = 0.0
@@ -54,6 +59,16 @@ func play_stream(stream: AudioStream, new_bpm: float, offset_ms: float = 0.0, st
 	_audio_player.play(start_ms / 1000.0)
 	is_playing = true
 
+func play_endless(score: EndlessScore,offset_ms: float) -> void:
+	play_stream(score.stream,120.,offset_ms)
+	_endless=score
+	_elapsed_ms=0.
+	_section_index=0
+	score.attach(_audio_player.get_stream_playback() as AudioStreamGeneratorPlayback)
+	var chapter := score.chapter_at(0)
+	song_time_ms=score.start_at(chapter,0)
+	section_changed.emit(0,chapter)
+
 
 func seek_to(ms: float) -> void:
 	song_time_ms = ms
@@ -70,6 +85,7 @@ func stop_song() -> void:
 	is_playing = false
 	is_paused = false
 	_audio_player.stop()
+	_endless=null
 
 
 func set_paused(paused: bool) -> void:
@@ -82,6 +98,7 @@ func set_paused(paused: bool) -> void:
 		_paused_time_ms = song_time_ms
 		_audio_player.stream_paused = true
 	else:
+		_transport_start_usec=Time.get_ticks_usec()
 		_audio_player.stream_paused = false
 
 
@@ -113,14 +130,25 @@ func _process(_delta: float) -> void:
 		return
 
 	# 架构铁律：严格使用音频硬件时钟计算当前精准乐曲时间（ms）
-	var raw_time_ms := playback_time_ms()
-
-	if looping and song_time_ms > song_length_ms - 1000.0 and raw_time_ms < 1000.0:
-		song_time_ms = 0.0
-		_seek_floor = 0.0
-		current_beat = -1
-		loop_wrapped.emit()
-	song_time_ms = maxf(song_time_ms, maxf(_seek_floor, raw_time_ms))
+	if _endless:
+		var interpolation := minf(AudioServer.get_time_since_last_mix(),(Time.get_ticks_usec()-_transport_start_usec)*.000001)
+		_elapsed_ms=maxf(_elapsed_ms,_endless.heard_ms()+(interpolation-AudioServer.get_output_latency())*1000.+audio_offset_ms)
+		var index := floori(_elapsed_ms/EndlessScore.LENGTH_MS)
+		var chapter := _endless.chapter_at(index)
+		song_time_ms=_endless.start_at(chapter,index/Campaign.IDS.size())+fmod(_elapsed_ms,EndlessScore.LENGTH_MS)
+		if index!=_section_index:
+			_section_index=index
+			current_beat=-1
+			current_measure=-1
+			section_changed.emit(index,chapter)
+	else:
+		var raw_time_ms := playback_time_ms()
+		if looping and song_time_ms > song_length_ms - 1000.0 and raw_time_ms < 1000.0:
+			song_time_ms = 0.0
+			_seek_floor = 0.0
+			current_beat = -1
+			loop_wrapped.emit()
+		song_time_ms = maxf(song_time_ms, maxf(_seek_floor, raw_time_ms))
 
 	var ms_per_beat: float = get_ms_per_beat()
 	var beat_idx: int = int(floor(song_time_ms / ms_per_beat))

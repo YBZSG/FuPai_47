@@ -56,14 +56,54 @@ var mist_inks: Array[ShaderMaterial] = []
 var daylight_sky: ShaderMaterial
 var silk_ink := ShaderMaterial.new()
 var duel_phrases: Array[Vector2] = []
+## Start of reveal, full depth, last full-depth frame, return to paper.
+var depth_shots: Array[Vector4] = []
 var bind_glint := MeshInstance3D.new()
+
+func _frame_route() -> void:
+	for phrase: Vector2 in DEPTH_PHRASES[chapter]:
+		depth_shots.append(Vector4(phrase.x,phrase.x+TURN_MS,phrase.y-TURN_MS,phrase.y))
+	var spans := stage.terrain.spans
+	var first_platform := true
+	var i := 0
+	while i < spans.size():
+		var span := spans[i]
+		var kind := str(span["kind"])
+		i += 1
+		if kind!="bridge" and not (chapter==2 and kind=="scaffold"): continue
+		if kind=="scaffold" and first_platform:
+			first_platform=false
+			continue
+		var start := float(span["a"])
+		var end := float(span["b"])
+		var reveal := start-TURN_MS
+		# Pivot during the grounded landing between the first two jumps.
+		if kind=="scaffold" and i>=2 and spans[i-2]["kind"]=="scaffold":
+			var previous := spans[i-2]
+			reveal=lerpf(float(previous["a"]),start,.92)
+			start=lerpf(start,end,.08)
+		while i<spans.size() and spans[i]["kind"]==kind:
+			end=float(spans[i]["b"])
+			i+=1
+		depth_shots.append(Vector4(reveal,start,end,end+TURN_MS))
+	depth_shots.sort_custom(func(a: Vector4,b: Vector4) -> bool: return a.x<b.x)
+	# When two reveals overlap, keep the lens in depth until the last landing.
+	# A brief reversal between adjacent bridges looks like a second camera cut.
+	var joined: Array[Vector4] = []
+	for shot: Vector4 in depth_shots:
+		if joined.is_empty() or shot.x>joined[-1].w:
+			joined.append(shot)
+		else:
+			var last := joined[-1]
+			joined[-1]=Vector4(last.x,minf(last.y,shot.y),maxf(last.z,shot.z),maxf(last.w,shot.w))
+	depth_shots=joined
+	entrance=depth_shots[0].x
+	exit_ms=depth_shots[0].w
 
 func configure(owner_stage: GameStage) -> void:
 	stage=owner_stage
-	chapter=GameManager.chapter
-	var passage: Vector2=DEPTH_PHRASES[chapter][0]
-	entrance=passage.x
-	exit_ms=passage.y
+	chapter=stage.chapter_index
+	_frame_route()
 	var charts := [null,preload("res://assets/world/campaign/bridge_path.json"),preload("res://assets/world/campaign/stockade_path.json"),preload("res://assets/world/campaign/night_path.json")]
 	var route: Dictionary=(charts[chapter] as JSON).data if chapter<4 else (preload("res://assets/world/campaign/harbour_path.json") as JSON).data
 	route_samples=route["samples"]
@@ -112,7 +152,7 @@ func configure(owner_stage: GameStage) -> void:
 	var atmosphere := Environment.new()
 	atmosphere.background_mode=Environment.BG_SKY
 	var night := chapter in [3,5]
-	var paper := Color("#83939a") if night else Color("#eee2c9")
+	var paper: Color=[Color.WHITE,Color("#e3d4b5"),Color("#e6d0b8"),Color("#73839d"),Color("#ded1b4"),Color("#70809a")][chapter]
 	atmosphere.background_color=paper
 	var sky := Sky.new()
 	var sky_ink := ShaderMaterial.new()
@@ -120,6 +160,11 @@ func configure(owner_stage: GameStage) -> void:
 	sky_ink.set_shader_parameter("cloud_pigment",preload("res://assets/art/campaign/qingmo_clouds_v1.png"))
 	sky_ink.set_shader_parameter("night",1. if night else 0.)
 	sky_ink.set_shader_parameter("far_ridges",preload("res://assets/art/campaign/pass_ridges.png"))
+	sky_ink.set_shader_parameter("chapter_paint",stage._chapter_paper.texture)
+	# Only sample the open mountain/sky part of each original painting. Towers,
+	# bridges and houses occupy the physical scene and must stay below the skyline.
+	sky_ink.set_shader_parameter("paint_strip",[Vector2.ZERO,Vector2(.015,.57),Vector2(.015,.47),Vector2(.34,.86),Vector2(.015,.55),Vector2(.015,.55)][chapter])
+	sky_ink.set_shader_parameter("paper_horizon",[0.,.42,.42,.32,.42,.44][chapter])
 	sky_ink.set_shader_parameter("ridge_height",[0.,.56,.68,.44,.51,.51][chapter])
 	sky_ink.set_shader_parameter("ridge_bearing",[0.,.26,.71,.38,.45,.45][chapter])
 	sky_ink.set_shader_parameter("horizon",Color("#6e8794" if night else "#f0deba"))
@@ -178,18 +223,21 @@ func configure(owner_stage: GameStage) -> void:
 	world.add_child(environment)
 	var sunlight := DirectionalLight3D.new()
 	sunlight.rotation_degrees=Vector3(-12.,100. if chapter==1 else 135.,0.)
-	sunlight.light_color=Color("#a4c5d1" if night else "#ffe1ac")
-	sunlight.light_energy=1.15 if night else 1.85
+	sunlight.light_color=Color("#b9c4d6" if night else "#fff0d9")
+	sunlight.light_energy=1.02 if night else 1.48
 	if chapter>=4:
 		sunlight.rotation_degrees=Vector3(-32.,-42.,0.)
-		sunlight.light_color=Color("#b9d0df" if night else "#ffebc8")
-		sunlight.light_energy=1.28 if night else 1.7
+		if night:
+			var final_x := stage.terrain.curve.sample_baked(stage.terrain.sample_distance(116000.)).x
+			sunlight.rotation_degrees=Vector3(-7.5,rad_to_deg(route_angle(final_x))+149.,0.)
+		sunlight.light_color=Color("#c0c7da" if night else "#fff1da")
+		sunlight.light_energy=1.02 if night else 1.42
 	sunlight.shadow_enabled=true
 	sunlight.directional_shadow_max_distance=65.
 	if chapter==2:
-		sunlight.rotation_degrees=Vector3(-10.,100.,0.)
-		sunlight.light_color=Color("#fff0d7")
-		sunlight.light_energy=1.95
+		sunlight.rotation_degrees=Vector3(-28.,103.,0.)
+		sunlight.light_color=Color("#ffebd7")
+		sunlight.light_energy=1.35
 		sunlight.light_volumetric_fog_energy=.70
 		sunlight.shadow_bias=.10
 		sunlight.shadow_normal_bias=2.0
@@ -232,6 +280,10 @@ func configure(owner_stage: GameStage) -> void:
 			ink.set_shader_parameter("masonry",preload("res://assets/art/campaign/bank_faces.png"))
 			ink.set_shader_parameter("architecture",preload("res://assets/art/campaign/architecture_wash_v2.png") if not night else preload("res://assets/art/campaign/architecture_ink.png"))
 			ink.set_shader_parameter("mist",paper)
+			ink.set_shader_parameter("cliff_paint",preload("res://assets/art/creek_cliff_ink.png"))
+			ink.set_shader_parameter("road_paint",RouteTerrain.ROAD_SURFACES)
+			ink.set_shader_parameter("road_row",mini(chapter-1,3)*.25)
+			ink.set_shader_parameter("stockade",chapter==2)
 			ink.set_shader_parameter("night",1. if night else 0.)
 			ink.set_shader_parameter("warm_wash",not night)
 			ink.set_shader_parameter("stone_paving",chapter!=2)
@@ -357,7 +409,7 @@ func reset_cast() -> void:
 func _cast_anchor(note: NoteObject) -> NoteObject:
 	var data := note.note_data
 	var next: NoteObject = stage._note_nodes.get(int(data["id"]) + 1)
-	if data["enemy_type"] == "archer_volley" and next and next.note_data["enemy_type"] == "archer_body" and float(next.note_data["time_ms"]) - float(data["time_ms"]) < 2100.:
+	if data["enemy_type"] == "archer_volley" and next and not next.fighter.horse and next.note_data["enemy_type"] == "archer_body" and float(next.note_data["time_ms"]) - float(data["time_ms"]) < 2100.:
 		return next
 	return note
 
@@ -411,10 +463,10 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	bind_glint.hide()
 	area=rect
 	coverage=0.
-	for phrase: Vector2 in DEPTH_PHRASES[chapter]:
-		if ms>=phrase.x and ms<phrase.y:
-			coverage=CreekCrossing.smootherstep(phrase.x,phrase.x+TURN_MS,ms)*(1.-CreekCrossing.smootherstep(phrase.y-TURN_MS,phrase.y,ms))
-			break
+	for shot: Vector4 in depth_shots:
+		if ms < shot.x: break
+		if ms < shot.w:
+			coverage=maxf(coverage,CreekCrossing.smootherstep(shot.x,shot.y,ms)*(1.-CreekCrossing.smootherstep(shot.z,shot.w,ms)))
 	# The far bank appears first. At the runner the paper is already filled
 	# before the camera pivots away from the feet that mark the cut.
 	orbit_mix=smoothstep(.54,1.,coverage)
@@ -431,7 +483,7 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	stage.player.visible=cast_mix<1.
 	stage.player.modulate.a=1.-cast_mix
 	hero.visible=cast_visible
-	var actual := Vector2(stage.get_viewport().get_texture().get_size())
+	var actual := Vector2(stage.get_window().size)
 	world.size=Vector2i((actual*minf(1.,1600./actual.x)).round())
 	reflection.size=Vector2i(maxi(128,world.size.x/2),maxi(80,world.size.y/2))
 	printing.position=rect.position
@@ -526,6 +578,8 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 		var tangent := Basis(Vector3.UP,route_angle(foot.x))
 		var arrival_view := CreekCrossing.smootherstep(118590.,119740.,ms) if board else 0.
 		var oblique := lerpf(-.87,-.36,coda) if chapter==4 else lerpf(-.98,-.47,coda)
+		var pursuit := smoothstep(CampaignRider.ENCOUNTER_MS-2200.,CampaignRider.ENCOUNTER_MS,ms)*(1.-coda)
+		oblique=lerpf(oblique,-.52+.045*sin(ms*.00054),pursuit)
 		var framing := Vector3((rect.get_center().x-foot.x)*METRE,(foot.y-rect.get_center().y)*METRE,0.)
 		var zoom := lerpf(1.,1.58,amount)
 		var depth := lerpf(distance_3d,11.,amount)
@@ -751,7 +805,9 @@ func update_note(note: NoteObject,ms: float) -> void:
 	note.spatial_world=turning
 	note.cue_scale=1.
 	note.cue_opacity=1.
-	note.z_index=0
+	# A missed fighter passes behind the runner. Its fading ink cannot paint
+	# a second silhouette over the hero's recoil on the paper view.
+	note.z_index=-3 if note.note_data["state"]=="missed" else 0
 	note.trail_scales.clear()
 	note.trail_opacities.clear()
 	note.fighter.painted=false
@@ -930,7 +986,11 @@ func update_note(note: NoteObject,ms: float) -> void:
 						var ink := note.arrow_origins[i].lerp(landing+Vector2(28,-114),t)-Vector2(0,35.*sin(PI*t))
 						note.fighter.pebbles.append(ink.lerp(project_point(projectiles[key].position),smoothstep(0.,.5,cast_mix)))
 				elif projectiles.has(key): projectiles[key].hide()
-	if not turning: return
+	# Only visible cues need screen projection. Keep the longer encounter window
+	# above for actors who are already preparing a strike.
+	if not turning or ms<contact-maxf(1750.,900.*GameManager.get_approach_multiplier()) or ms>ending+1000.:
+		note.spatial_world=false
+		return
 	var original := note.position
 	note.position=area.position+project_actor(original)
 	if note.fighter.painted: note.fighter.paper_root+=original-note.position

@@ -298,8 +298,7 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	figure.visible = actors_visible
 	duel.visible = actors_visible and not duel.contacts.is_empty()
 	costume.set_shader_parameter("leaving",coverage if ashore else 1.)
-	var actual := get_viewport().get_texture().get_size()
-	var pixels := Vector2i(actual.round())
+	var pixels := get_window().size
 	if view.size != pixels:
 		view.size = pixels
 		reflected.size = Vector2i(maxi(128,pixels.x/2),maxi(80,pixels.y/2))

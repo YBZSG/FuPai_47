@@ -532,7 +532,21 @@ func _update_fever_orb_mouse_filter() -> void:
 	_fever_orb.mouse_filter = Control.MOUSE_FILTER_STOP if can_manual_click else Control.MOUSE_FILTER_IGNORE
 
 
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or event.keycode != KEY_ESCAPE or not event.pressed or event.echo:
+		return
+	if is_instance_valid(_practice_panel) and _practice_panel.visible:
+		_close_practice()
+	elif Conductor.is_playing and (not Conductor.is_paused or _is_paused):
+		_on_pause_pressed()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _on_pause_pressed() -> void:
+	if not Conductor.is_playing or (Conductor.is_paused and not _is_paused):
+		return
 	_is_paused = not _is_paused
 	_pause_panel.visible = _is_paused
 	if _is_paused: Ink.unfold(_pause_panel)
@@ -679,13 +693,16 @@ func show_practice(phrases: Array[Dictionary], last: int) -> void:
 	start.pressed.connect(func() -> void: practice_selected.emit(choice.selected, [1.0,0.75,0.5][speed.selected]))
 	col.add_child(start)
 	var back := Ink.button("返回")
-	back.pressed.connect(func() -> void:
-		_practice_panel.queue_free()
-		if _is_paused:
-			_pause_panel.show()
-		else:
-			_modal_panel.show())
+	back.pressed.connect(_close_practice)
 	col.add_child(back)
+
+func _close_practice() -> void:
+	_practice_panel.hide()
+	_practice_panel.queue_free()
+	if _is_paused:
+		_pause_panel.show()
+	else:
+		_modal_panel.show()
 
 func show_demo_clear() -> void:
 	_modal_title.text = "四拍鼓谱　·　试演完成"

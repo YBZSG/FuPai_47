@@ -434,6 +434,12 @@ func _draw() -> void:
 		var kind := str(spans[i]["kind"])
 		if chapter_style>0 and kind in ["bridge","roof","scaffold"]:
 			_draw_structure(a,b,kind)
+			if kind=="bridge":
+				if i==0 or spans[i-1]["kind"]!="bridge": _draw_abutment(a,1.,bridge_water[a.x])
+				if i==spans.size()-1 or spans[i+1]["kind"]!="bridge": _draw_abutment(b,-1.,bridge_water[a.x])
+			elif i==spans.size()-1 or spans[i+1]["kind"]!=kind:
+				# The last jump lands on the far platform before the dirt road resumes.
+				_draw_structure(b,b+(b-a),kind)
 			continue
 		if kind == "stone" and ink_valley:
 			var start_bank: bool = i == 0 or spans[i-1]["kind"] != "stone"
@@ -491,6 +497,16 @@ func _draw() -> void:
 		scenery.draw_near_bank(self,view)
 	if not ink_valley:
 		draw_guide(self)
+
+func _draw_abutment(foot: Vector2, inward: float, waterline: float) -> void:
+	var depth := maxf(48.,waterline-foot.y)
+	var tint := Color("#8290a5") if chapter_style==5 else Color("#d1cbb3")
+	draw_set_transform(foot,0.,Vector2(inward,1.))
+	var wing := PackedVector2Array([Vector2(-76,-3),Vector2(24,-3),Vector2(42,depth),Vector2(-76,depth+18)])
+	draw_polygon(wing,PackedColorArray([tint]),PackedVector2Array([Vector2(.03,.02),Vector2(.21,.02),
+		Vector2(.24,.43),Vector2(.03,.47)]),BANK_FACES)
+	draw_texture_rect_region(BANK_FACES,Rect2(-78,-6,106,13),Rect2(56,17,145,19),tint.lightened(.09))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func _draw_structure(a: Vector2,b: Vector2,kind: String) -> void:
 	var index := 2 if kind=="roof" else (1 if kind=="scaffold" else (3 if chapter_style>=4 else 0))

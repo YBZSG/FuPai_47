@@ -321,16 +321,14 @@ func _draw() -> void:
 	if state == ActionState.DEFEAT:
 		tint = Color("#e8e0cd")
 		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
-	var pose := current_pose()
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
-	if not saluting and state in [ActionState.RUN,ActionState.SLASH,ActionState.FRENZY,ActionState.PARRY,ActionState.HOLD_PUSH,ActionState.RECOVER]:
-		InkRun.paint(self,stride_phase*.25,ground_angle if not leaping else 0.,tint,run_drive,run_feet,
-			_cut_pose,_cut_weight,_cut_turn,jump_phase,footwork_weight,push_weight)
-	elif saluting and state==ActionState.RUN:
+	if saluting and state==ActionState.RUN:
 		_draw_action_key(DAO_KEYS,7,tint)
 	else:
-		draw_set_transform(Vector2.ZERO,-.06*_hurt_flash)
-		draw_pose(self,pose,tint)
+		var kneel := smoothstep(.10,.78,_defeat_progress) if state==ActionState.DEFEAT else 0.
+		var recoil := (1.-smoothstep(.02,.48,_defeat_progress)) if state==ActionState.DEFEAT else _hurt_flash
+		InkRun.paint(self,stride_phase*.25,ground_angle if not leaping else 0.,tint,run_drive,run_feet,
+			_cut_pose,_cut_weight,_cut_turn,jump_phase if leaping else -1.,footwork_weight,push_weight,recoil,kneel)
 	draw_set_transform(Vector2.ZERO)
 	# 挥击刀光
 	if _slash_alpha > 0.02 and not stage_fx:

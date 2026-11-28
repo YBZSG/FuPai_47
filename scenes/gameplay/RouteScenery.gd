@@ -33,7 +33,7 @@ var chapter: int
 var terrain: RouteTerrain
 var middle: Array[Dictionary] = []
 var near: Array[Dictionary] = []
-var banks: Array[PackedVector2Array] = []
+var banks: Array[PackedVector3Array] = []
 
 func populate(route: RouteTerrain, style: int) -> void:
 	chapter = style
@@ -66,7 +66,16 @@ func populate(route: RouteTerrain, style: int) -> void:
 				var motif: int = choices[occurrence%choices.size()]
 				var width := rng.randf_range(620.,840.) if band == 0 else rng.randf_range(430.,590.)
 				if motif in [M.SKIFF,M.FISHING_BOAT]: width *= .72
-				var site := {"x":x,"motif":motif,"width":width,"mirror":rng.randf()<.38,"base":_bank_height(x)}
+				var root_x := x
+				if band==0 and not water and chapter in [1,4,5]:
+					var first := section
+					var last := section
+					while first>0 and route.spans[first-1]["kind"]!="bridge": first-=1
+					while last+1<route.spans.size() and route.spans[last+1]["kind"]!="bridge": last+=1
+					# The sprite keeps its painted width as its centre travels in parallax.
+					var footing := width*.5/MID_RATE+180.
+					root_x=clampf(x,route.footprints[first].x+footing,route.footprints[last+1].x-footing)
+				var site := {"x":root_x,"motif":motif,"width":width,"mirror":rng.randf()<.38,"base":_bank_height(root_x)}
 				if water: site["water"] = float(route.bridge_water[route.footprints[section].x])
 				if band == 0: middle.append(site)
 				else: near.append(site)
@@ -74,6 +83,7 @@ func populate(route: RouteTerrain, style: int) -> void:
 			x += rng.randf_range(1750.,2520.) if band == 0 else rng.randf_range(1350.,2110.)
 	var start := -1800.
 	var site_index := 0
+	var water_before := NAN
 	for i in range(route.spans.size()+1):
 		var dry := i < route.spans.size()
 		if dry:
@@ -84,7 +94,9 @@ func populate(route: RouteTerrain, style: int) -> void:
 		elif start != INF:
 			var end := route.footprints[i].x
 			if i==route.spans.size() and route.quay_end==Vector2.INF: end+=1500.
-			var bank := PackedVector2Array()
+			var bank := PackedVector3Array()
+			var water_after := float(route.bridge_water.get(route.footprints[i].x,water_before))
+			var left_water := water_before if is_finite(water_before) else water_after
 			var segments := maxi(1,ceili((end-start)/75.))
 			for j in range(segments+1):
 				var x := lerpf(start,end,float(j)/segments)
@@ -97,9 +109,12 @@ func populate(route: RouteTerrain, style: int) -> void:
 					var blend := 1.-smoothstep(width*.36,width*.64,absf(x-float(site["x"])))
 					y=lerpf(y,float(site["base"]),blend)
 				var shore := smoothstep(0.,310.,minf(x-start,end-x))
-				bank.append(Vector2(x,lerpf(route.soil_height(x)+80.,y,shore)))
+				var waterline := lerpf(left_water,water_after,float(j)/segments)
+				bank.append(Vector3(x,lerpf(route.soil_height(x)+80.,y,shore),waterline))
 			banks.append(bank)
 			start=INF
+		if not dry and i<route.spans.size():
+			water_before=float(route.bridge_water[route.footprints[i].x])
 
 func _bank_height(x: float) -> float:
 	return terrain.soil_height(x)-68.+11.*sin(x*.0031)+4.*sin(x*.011)
@@ -120,14 +135,23 @@ func draw_banks(view: Rect2) -> void:
 	for bank in banks:
 		if origin+bank[-1].x*MID_RATE < view.position.x or origin+bank[0].x*MID_RATE > view.end.x: continue
 		for i in range(1,bank.size()):
-			var a := bank[i-1]*Vector2(MID_RATE,1.)+Vector2(origin,0.)
-			var b := bank[i]*Vector2(MID_RATE,1.)+Vector2(origin,0.)
+			var a := Vector2(origin+bank[i-1].x*MID_RATE,bank[i-1].y)
+			var b := Vector2(origin+bank[i].x*MID_RATE,bank[i].y)
 			if b.x < view.position.x: continue
 			if a.x > view.end.x: break
 			var low_a := Vector2(a.x,maxf(a.y+5.,terrain.soil_height(a.x)+36.))
 			var low_b := Vector2(b.x,maxf(b.y+5.,terrain.soil_height(b.x)+36.))
 			var ua := bank[i-1].x/880.
 			var ub := bank[i].x/880.
+			if is_finite(bank[i].z):
+				# The opposite shore owns its foundation down to the river. The nearer
+				# bridge may expose it through an arch while the two planes move apart.
+				low_a.y=a.y+23.
+				low_b.y=b.y+23.
+				var foot_a := Vector2(a.x,maxf(low_a.y+2.,bank[i-1].z+20.))
+				var foot_b := Vector2(b.x,maxf(low_b.y+2.,bank[i].z+20.))
+				draw_primitive(PackedVector2Array([low_a,low_b,foot_b,foot_a]),shades,
+					PackedVector2Array([Vector2(ua,.007),Vector2(ub,.007),Vector2(ub,.48),Vector2(ua,.48)]),RouteTerrain.BANK_FACES)
 			draw_polygon(PackedVector2Array([a,b,low_b,low_a]),shades,
 				PackedVector2Array([Vector2(ua,row),Vector2(ub,row),Vector2(ub,row+.23),
 				Vector2(ua,row+.23)]),RouteTerrain.ROAD_SURFACES)

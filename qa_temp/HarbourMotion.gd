@@ -32,6 +32,22 @@ func inspect() -> void:
 	var max_tip := 0.
 	var tip_ms := 0.
 	var period := Conductor.get_ms_per_beat()
+	var present := true
+	var flat := 0
+	var deep := 0
+	var boot_clearance := INF
+	var size := get_viewport_rect().size
+	for tick in range(60000,117501,250):
+		var foot := terrain.curve.sample_baked(terrain.sample_distance(tick))
+		var rect := Rect2(foot-Vector2(size.x*_get_camera_anchor_x(tick),size.y*.65),size)
+		_passage.set_time(tick,rect,foot)
+		present=present and cast.visible and (cast.paper.visible or (rider.visible and horse.visible))
+		if _passage.coverage==0.: flat+=1
+		if _passage.coverage==1.: deep+=1
+		for leg: String in ["L","R"]:
+			boot_clearance=minf(boot_clearance,absf(rider.to_local(rider.rig["Ankle"+leg].global_position).x))
+	check(present and flat>0 and deep>0,"boss remains in the fight through every rest and camera change: %d side, %d full depth samples"%[flat,deep])
+	check(boot_clearance>.41,"both boots stay outside the saddle: %.3f m from center"%boot_clearance)
 	for frame in 385:
 		var ms := 115500.+frame*1000./120.
 		cast.pose(ms)

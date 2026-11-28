@@ -116,7 +116,7 @@ func play_chapter(index: int, infinite: bool = false) -> void:
 	practice_phrase = -1
 	furthest_phrase = 0
 	current_chart_path = Campaign.path_for(chapter)
-	get_tree().change_scene_to_file("res://scenes/gameplay/GameStage.tscn")
+	get_tree().change_scene_to_file("res://scenes/gameplay/EndlessStage.tscn" if infinite else "res://scenes/gameplay/GameStage.tscn")
 
 func return_home() -> void:
 	Conductor.stop_song()

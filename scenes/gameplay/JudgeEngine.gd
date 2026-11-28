@@ -83,6 +83,27 @@ func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> vo
 	fever_changed.emit(fever_energy, MAX_FEVER, is_fever_active, 0.0)
 
 
+func continue_performance(previous: JudgeEngine, previous_end: float, start: float) -> void:
+	hp=previous.hp
+	score=previous.score
+	combo=previous.combo
+	max_combo=previous.max_combo
+	perfect_count=previous.perfect_count
+	good_count=previous.good_count
+	miss_count=previous.miss_count
+	shield_used=previous.shield_used
+	retained_bonus=previous.retained_bonus
+	fever_energy=previous.fever_energy
+	var remaining := maxf(0.,previous.fever_end_time_ms-previous_end)
+	is_fever_active=previous.is_fever_active and remaining>0.
+	fever_end_time_ms=start+remaining
+	_fever_length_ms=previous._fever_length_ms
+	_invincible_until_ms=start+maxf(0.,previous._invincible_until_ms-previous_end)
+	_parry_hit_invuln_until_ms=start+maxf(0.,previous._parry_hit_invuln_until_ms-previous_end)
+	hp_changed.emit(hp,MAX_HP)
+	score_changed.emit(score,combo,max_combo)
+	fever_changed.emit(fever_energy,MAX_FEVER,is_fever_active,remaining)
+
 func _build_runtime_note(raw: Dictionary) -> Dictionary:
 	var note_type: String = str(raw.get("type", "note"))
 	var time_ms: float = float(raw.get("time_ms", 0.0))

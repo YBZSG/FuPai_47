@@ -31,8 +31,9 @@ func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
 		2: form="thrower" if kind=="archer_volley" else "captain"
 		3: form="knife"
 		4,5:
-			horse=kind in ["pole","elite"]
+			horse=float(data["time_ms"])>=CampaignRider.ENCOUNTER_MS and data["type"]!="parry"
 			if horse: form="general"
+			elif kind in ["pole","elite"]: form="pole"
 	match data["type"]:
 		"parry":
 			for shot: Dictionary in data["volley"]: attacks.append(float(shot["time_ms"])-NoteObject.ARROW_FLIGHT_MS)
