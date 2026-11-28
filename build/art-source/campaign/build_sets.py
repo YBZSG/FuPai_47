@@ -31,15 +31,18 @@ class Geometry:
         self.mesh(kind,vs,[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],color)
     def rock(self,center,size,seed,kind='Cliff'):
         rng=random.Random(seed); x,y,z=center; a,b,c=size
-        vs=[]; fs=[]; n=9
-        for k in range(4):
-            h=k/3
+        vs=[]; fs=[]; n=15
+        phase=rng.uniform(0.,2*pi)
+        rings=[(-.08,.86),(.20,1.),(.46,.82),(.67,.72),(.83,.40),(.90,.09)]
+        for k,(h,radius) in enumerate(rings):
             for j in range(n):
-                an=2*pi*j/n; r=(.83+.2*rng.random())*(1-.38*h)
-                vs.append((x+a*r*cos(an),y+b*r*sin(an),z+c*h+(.1*rng.random() if k else 0)))
+                angle=2*pi*j/n
+                r=radius*(1.+.15*cos(3*angle+phase)+.07*sin(5*angle-phase))
+                tilt=.16*cos(angle-phase)+.065*sin(2*angle+phase)
+                vs.append((x+a*(r*cos(angle)+.22*h),y+b*(r*sin(angle)-.12*h),z+c*(h+radius*tilt)))
                 if k:
                     q=k*n+j;p=k*n+(j+1)%n;fs.append((q-n,p-n,p,q))
-        fs.append(tuple(range(3*n,4*n)))
+        fs.append(tuple(range(n*(len(rings)-1),n*len(rings))))
         self.mesh(kind,vs,fs)
     def ellipsoid(self,kind,center,size):
         x,y,z=center;sx,sy,sz=size;vs=[];fs=[];n=12

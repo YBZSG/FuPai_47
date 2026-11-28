@@ -220,6 +220,14 @@ for i,t in enumerate(range(0,122,3)):
         g.rock((x-4,y+4,earth(x-4,y+4)-.3),(3.3,3.0,2.4),600+i)
     if i%3==1:
         g.group=f'NearRock_{i:02d}';g.rock((x,-5.4,earth(x,-5.4)-.25),(2.8,2.0,1.6),700+i)
+        # Broken scree and low juniper grow into the foot of the same outcrop.
+        for j,(dx,dy,r,h) in enumerate(((-1.4,.9,.74,.58),(1.3,.25,.95,.62),(2.2,-.3,.52,.34))):
+            xx=x+dx;yy=-5.4+dy;zz=earth(xx,yy)
+            g.rock((xx,yy,zz-.12),(r,r*.62,h),1300+3*i+j)
+        for dx,dy in ((1.1,.9),(1.7,.6),(-1.5,.7)):
+            xx=x+dx;yy=-5.4+dy;zz=earth(xx,yy)
+            g.trunk([(xx,yy,zz-.12),(xx+.18,yy+.04,zz+.30),(xx+.48,yy+.02,zz+.46)],[.045,.022,.004])
+            g.foliage((xx+.35,yy,zz+.37),1.30,.61,dx)
     if i%2==0:
         g.group=f'ShoulderRock_{i:02d}';g.rock((x+3.,4.7,earth(x+3.,4.7)-.3),(2.3,1.7,1.65),900+i)
         for k in range(3):
@@ -229,6 +237,13 @@ for i,t in enumerate(range(0,122,3)):
 
 for i,t in enumerate((6.,20.,43.,66.,85.,117.)):
     x=path.distance(t);g.group=f'TrackedGrain_{i}';g.sacks(x,3.4,earth(x,3.4),3+i%3)
+
+# Groups of pines over the first shoulder separate the stockade from the
+# distant ridges. Their feet follow the same hillside as the near cabins.
+for i,t in enumerate((6.,17.,28.,40.,53.,65.,71.,85.,101.,115.)):
+    x=path.distance(t);g.group=f'HighGrove_{i:02d}'
+    for j,(dx,yy) in enumerate(((-3.6,23.),(0.,26.),(3.1,24.4),(5.5,29.))):
+        g.pine(x+dx,yy,earth(x+dx,yy)-.20,1700+i*4+j)
 
 for i,x in enumerate(range(-45,int(path.distance(120))+80,46)):
     g.group=f'Ridge_{i:02d}'

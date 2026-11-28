@@ -136,7 +136,30 @@ for index,s in enumerate(spans):
         strip('Earth',a,end,17.,39.,lambda t:water+1.35,lambda t:water-.85,'8c9a89')
         group(f'WaterVillage_{index:02d}',x)
         width=rng.uniform(4.2,7.2); depth=rng.uniform(3.6,5.0)
-        g.house(x+rng.uniform(-1.4,1.4),22+rng.uniform(0,4),water+1.38,width,depth,rng.uniform(2.8,4.6))
+        hx=x+rng.uniform(-1.4,1.4);hy=22+rng.uniform(0,4);height=rng.uniform(2.8,4.6)
+        g.house(hx,hy,water+1.38,width,depth,height)
+        face=hy-depth/2-.08
+        for side in (-1,1):
+            g.window(hx+side*width*.29,face,water+3.,.86,1.06,(index//2+side)%3==0)
+        if index%6==2:
+            g.roof(hx,face-.75,water+3.65,width*.91,1.8,.34)
+            for side in (-1,1):
+                g.beam('DarkWood',(hx+side*width*.39,face-1.36,water+1.35),
+                       (hx+side*width*.39,face-1.36,water+3.64),.075)
+            g.lantern(hx+width*.27,face-1.28,water+2.60)
+        # The stone waterline and the little flights of washing steps join
+        # the houses to the river. Both visits use these same footings.
+        group(f'WashSteps_{index:02d}',x)
+        for k in range(5):
+            g.box('Stone',(x,16.98-k*.34,water+1.19-k*.23),(2.6+.16*k,.44,.35),'92958b')
+        for side in (-1,1):
+            g.beam('DarkWood',(x+side*1.7,16.3,water-.4),(x+side*1.7,16.3,water+.97),.09)
+        for k in range(3):
+            xx=x+2.5+k*1.08
+            g.rock((xx,16.94-.20*k,water+.22),(1.1,.72,.63),770+index+k)
+        if index%6==2:
+            g.boat(x-2.5,13.2,water-.12)
+        group(f'WaterVillage_{index:02d}',x)
         if index%6==0: g.house(x+5.,32.,water+1.38,5.2,4.2,3.)
         if index%4==0: g.tree(x-4.,19.3,water+1.35,index+601,True)
     if not bridge and index%4==1:

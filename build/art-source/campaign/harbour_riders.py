@@ -91,6 +91,41 @@ for side in (-1,1):
     coat=part(general,'Coat'+tag)
     loft(general,'SaddleCoat'+tag,coat,[(side*.04,0,.0,.13,.15),(side*.09,-.045,-.13,.13,.17),
         (side*.10,-.095,-.245,.123,.17),(side*.095,-.12,-.31,.11,.15)],'4e5551','z')
+    # The tread passes beneath the instep. The branches and leather sit on
+    # its outside edge, so the bent leg reads against the horse's dark flank.
+    ankle=part(general,'Ankle'+tag)
+    def side_band(name,parent,points,width,color):
+        vs=[]
+        for i,(x,y,z) in enumerate(points):
+            before=points[max(i-1,0)];after=points[min(i+1,len(points)-1)]
+            dy,dz=after[1]-before[1],after[2]-before[2]
+            scale=width*.5/max(.0001,(dy*dy+dz*dz)**.5)
+            vs.extend([(x,y-dz*scale,z+dy*scale),(x,y+dz*scale,z-dy*scale)])
+        return shape(general,name+tag,parent,vs,[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(points)-1)],color)
+    outer=side*.066
+    side_band('Stirrup',ankle,[(outer,.02,.103),(outer,.080,.033),(outer,.109,-.032),
+                               (outer,.098,-.051),(outer,-.037,-.051),(outer,-.050,-.030),
+                               (outer,-.030,.036),(outer,.02,.103)],.019,'ba9d70')
+    shape(general,'StirrupTread'+tag,ankle,[(x,y,-.050) for x,y in
+          [(outer,-.037),(outer,.098),(-outer,.098),(-outer,-.037)]],[(0,1,2,3)],'8b7859')
+    shin=part(general,'Shin'+tag)
+    side_band('BootFacing',shin,[(side*.070,.044,-.025),(side*.064,.043,-.14),
+                                (side*.050,.035,-.30),(side*.048,.028,-.39)],.043,'82745e')
+    thigh=part(general,'Thigh'+tag)
+    loft(general,'KneeGuard'+tag,thigh,[(side*.043,.014,-.31,.085,.085),
+         (side*.060,.024,-.356,.090,.098),(side*.057,.018,-.416,.085,.09),
+         (side*.043,.01,-.454,.058,.061)],'797c6e','z',18)
+    # A saddlecloth with a woven ochre welt provides a mid-value plane
+    # behind the greave. Its lower edge follows the belly rather than the boots.
+    vs=[]
+    for y,dip in [(-.47,.01),(-.34,.00),(-.10,-.055),(.13,-.026),(.26,.035)]:
+        for x,z in [(.23,.35),(.32,.20),(.334,.045+dip)]:
+            vs.append((side*x,y,z))
+    fs=[(i*3+j,(i+1)*3+j,(i+1)*3+j+1,i*3+j+1) for i in range(4) for j in range(2)]
+    shape(horse,'SaddleSkirt'+tag,body,vs,fs,'783e35')
+    trim=[]
+    for x,y,z in vs[2::3]:trim.extend([(x+side*.004,y,z),(x+side*.004,y,z+.022)])
+    shape(horse,'SaddleWelt'+tag,body,trim,[(i*2,i*2+2,i*2+3,i*2+1) for i in range(4)],'ae9269')
 
 for root,filename in [(horse,'harbour_horse.glb'),(general,'harbour_general.glb')]:
     bpy.ops.object.select_all(action='DESELECT')
