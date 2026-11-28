@@ -41,14 +41,16 @@ func _ready() -> void:
 		previous_torso=actor.rig["Torso"].quaternion
 	check(worst<.035,"three-hit transitions remain continuous at 1 ms sampling: %.4f m/ms"%worst)
 	check(torso_jump<.025,"torso also blends across successive cuts: %.4f radians/ms"%torso_jump)
-	check(actor.cloth!=null and actor.cloth.pigments.size()==7,"knife uses seven simulated cloth pieces")
+	check(actor.tailored_cloth.patches.size()==4 and actor.leg_skin.skeleton.get_bone_count()==9,"four live coat panels and nine bones bind both sleeve seams and knees")
 	note.feedback_ms=3500.
 	note._grade="perfect"
 	actor.pigment.set_shader_parameter("dissolve",1.)
 	actor.enemy_pose(4500.,note,1.)
 	var vanished := true
-	for pigment: ShaderMaterial in actor.cloth.pigments:
-		vanished=vanished and float(pigment.get_shader_parameter("dissolve"))==1.
+	for side: String in ["L","R"]:
+		for piece: String in ["Gathered upper sleeve ","Front riding gore ","Back riding gore "]:
+			var dye := (actor.rig[piece+side] as MeshInstance3D).material_override as ShaderMaterial
+			vanished=vanished and float(dye.get_shader_parameter("dissolve"))==1.
 	check(vanished,"clothes dissolve with the body without floating remains")
 	note.free()
 	print("KNIFE_MOTION_DONE failures=",faults)

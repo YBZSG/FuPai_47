@@ -17,8 +17,11 @@ void fragment() {
 	float bleed = smoothstep(.018,.147,l-near_min);
 	// The distant bank enters from the open sky, then the near bank passes under the runner.
 	float paper_depth = (1.0-UV.x)*0.69 + UV.y*0.31;
-	float front = mix(-0.21,1.21,reveal);
-	float opacity = 1.0-smoothstep(front-.21,front+.21,paper_depth);
+	float edge_width = pigment_grade ? .095 : .21;
+	if(pigment_grade)paper_depth+=.012*sin(UV.y*15.+UV.x*5.)+.005*sin(UV.y*38.-UV.x*9.);
+	float extent = edge_width+(pigment_grade ? .018 : 0.);
+	float front = mix(-extent,1.+extent,reveal);
+	float opacity = 1.0-smoothstep(front-edge_width,front+edge_width,paper_depth);
 	vec4 paint = texture(TEXTURE,UV)*brush_tint;
 	vec3 body = paint.rgb*(1.-bleed*.22);
 	float clear_paper = smoothstep(.45,.93,grey(body));

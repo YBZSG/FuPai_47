@@ -49,4 +49,6 @@ func run() -> void:
 		if not ok: faults+=1
 		encounters+=1
 	print("BRIDGE_DEPARTURE encounters=",encounters," failures=",faults)
+	Conductor.stop_song()
+	await get_tree().create_timer(.12).timeout
 	get_tree().quit(1 if faults or encounters==0 else 0)

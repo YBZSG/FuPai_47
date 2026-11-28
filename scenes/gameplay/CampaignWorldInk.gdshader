@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 uniform sampler2D wash : repeat_enable,filter_linear_mipmap;
 uniform sampler2D architecture : source_color,repeat_disable,filter_linear_mipmap_anisotropic;
+uniform sampler2D masonry : source_color,repeat_enable,filter_linear_mipmap_anisotropic;
 uniform vec4 mist : source_color = vec4(.86,.86,.75,1.);
 uniform float night = 0.0;
 uniform bool warm_wash = false;
@@ -115,10 +116,16 @@ void fragment(){
 		float veil=1.-exp(-max(0.,length(place-CAMERA_POSITION_WORLD)-(directional_wash ? 38. : 27.))*(directional_wash ? .007 : .012));
 		pigment=mix(pigment,paper,veil*.68);
 		if(distant){
-			float fold=smoothstep(-.12,.23,n.x*1.8+n.z*.15+(value-.5)*.6);
-			vec3 mountain=mix(linear_pigment(vec3(.29,.42,.42)),linear_pigment(vec3(.58,.65,.59)),fold);
+			float strata=texture(wash,vec2(place.x*.032+place.z*.019+place.y*.022,place.y*.080)).r;
+			float fold=smoothstep(-.15,.44,n.x*.9+n.z*.36+strata*.68-.30);
+			vec3 mountain=mix(linear_pigment(vec3(.34,.47,.47)),linear_pigment(vec3(.63,.69,.61)),fold);
 			float low_mist=1.-smoothstep(-8.,12.,place.y);
-			pigment=mix(mountain,paper,clamp(.12+veil*.62+low_mist*.15,0.,.88));
+			pigment=mix(mountain,paper,clamp(.06+veil*.37+low_mist*.18,0.,.71));
+		}
+		if(kind==7. && abs(n.y)<.55){
+			vec2 course=vec2(dot(place.xz,abs(n.zx))*.135,-place.y*.33);
+			vec3 blocks=texture(masonry,vec2(fract(course.x),.009+.48*fract(course.y))).rgb;
+			pigment=mix(pigment,blocks*mix(.76,1.05,level),.53);
 		}
 		if(kind==8. || kind==4.){
 			float contact=0.;
@@ -137,7 +144,17 @@ void fragment(){
 		float pigment=dot(ink,vec3(.27,.56,.17));
 		vec3 moon=pigment*mix(vec3(.32,.39,.46),vec3(.72,.80,.84),smoothstep(-.10,.08,key));
 		moon*=mix(kind==6. ? .96 : .86,kind==6. ? 1.02 : 1.06,smoothstep(.15,.85,value));
-		if(kind==8.)moon=vec3(dot(COLOR.rgb,vec3(.27,.56,.17)))*vec3(.55,.55,.52)*mix(.96,1.02,value);
+		if(kind==8.){
+			vec2 slab=place.xz*vec2(.80,1.45);
+			slab.x+=.5*mod(floor(slab.y),2.);
+			vec2 lip=min(fract(slab),1.-fract(slab));
+			float edge_distance=min(lip.x,lip.y);
+			float joint=1.-smoothstep(.012,.030+fwidth(edge_distance),edge_distance);
+			float wet=texture(wash,place.xz*.13).r;
+			float paving=step(.7,abs(n.y));
+			moon=vec3(dot(COLOR.rgb,vec3(.27,.56,.17)))*vec3(.55,.60,.64)*mix(.87,1.11,wet);
+			moon*=1.-joint*paving*.27;
+		}
 		if(kind==3. && !distant)moon=COLOR.rgb*vec3(.36,.44,.50)*mix(.96,1.03,value);
 		moon*=1.-edge*.30;
 		float haze=1.-exp(-max(0.,depth-14.)*.018);
@@ -162,7 +179,7 @@ void fragment(){
 }
 void light(){
 	float tone=.38+.62*smoothstep(-.14,.20,dot(NORMAL,LIGHT));
-	if(directional_wash)DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*(.22+.78*smoothstep(-.08,.30,dot(NORMAL,LIGHT)))/3.14159265;
+	if(directional_wash)DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(.25+.75*smoothstep(-.08,.30,dot(NORMAL,LIGHT)))/3.14159265;
 	else if(warm_wash)DIFFUSE_LIGHT+=ALBEDO*dot(LIGHT_COLOR,vec3(.333333))*ATTENUATION/(3.14159265*1.35);
 	else DIFFUSE_LIGHT+=ALBEDO*LIGHT_COLOR*ATTENUATION*tone/3.14159265;
 }

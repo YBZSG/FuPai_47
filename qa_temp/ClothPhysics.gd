@@ -6,15 +6,56 @@ func check(ok: bool, label: String) -> void:
 	print("PASS " if ok else "FAIL ",label)
 	if not ok: failures += 1
 
+func check_panel_corners(rig: Dictionary, pattern: Dictionary) -> void:
+	for patch: Dictionary in pattern["patches"]:
+		var anchor: Node3D = rig[patch["anchor"]]
+		var corners: Dictionary = {}
+		var max_error := 0.
+		for part_name: String in patch["parts"]:
+			var part: MeshInstance3D = rig[part_name]
+			var surface := part.mesh.surface_get_arrays(0)
+			var vertices: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV2]
+			for i in uv.size():
+				var corner := uv[i].round()
+				if uv[i].distance_squared_to(corner)>.0000001: continue
+				var index := int(corner.x)*(int(patch["cols"])-1)+int(corner.y)*int(patch["cols"])*(int(patch["rows"])-1)
+				var sample: Array = patch["points"][index]
+				var rest := anchor.to_global(Vector3(sample[0],sample[1],sample[2]))
+				max_error=maxf(max_error,part.to_global(vertices[i]).distance_to(rest))
+				corners[corner]=true
+		check(corners.size()==4 and max_error<.002,"%s rendered corners meet cloth grid within 2 mm (%.4f m)"%[patch["name"],max_error])
+
+func check_sleeve_skin(actor: CampaignActor) -> void:
+	var skin := actor.leg_skin
+	actor.rig["ShoulderR"].rotate_z(.86)
+	actor.rig["ElbowL"].rotate_x(-.65)
+	skin.follow_pose()
+	var error := 0.
+	for i in skin.skeleton.get_bone_count():
+		var bone_world := skin.skeleton.global_transform*skin.skeleton.get_bone_global_pose(i)
+		var marker_world := skin.markers[i].global_transform*skin.binds[i]
+		error=maxf(error,bone_world.origin.distance_to(marker_world.origin))
+		error=maxf(error,(bone_world.basis.y-marker_world.basis.y).length())
+	check(skin.markers.size()==9 and error<.0001,"%s nine garment bones follow hips, torso and bent arms (%.6f)"%[actor.form,error])
+
 func _ready() -> void:
 	if ProjectSettings.get_setting("application/config/name") == "符拍 (Fupai)":
 		get_tree().quit(2)
 		return
+	for kind: String in ["traveler","knife"]:
+		var actor:=CampaignActor.new()
+		add_child(actor)
+		actor.build(kind)
+		check_sleeve_skin(actor)
+		if kind=="knife":
+			check_panel_corners(actor.rig,(preload("res://assets/world/campaign/night_cloth.json") as JSON).data)
+		actor.free()
 	var endpoints: Array[PackedVector3Array] = []
 	for fps: int in [30,60,120]:
 		var bodies: Array[Node3D] = []
 		var rigs: Array = []
-		for source: PackedScene in [preload("res://assets/world/creek_traveler_astra.glb"),preload("res://assets/world/creek_fan_master_astra.glb")]:
+		for source: PackedScene in [preload("res://assets/world/campaign/road_traveler.glb"),preload("res://assets/world/campaign/creek_scholar.glb")]:
 			var body := source.instantiate() as Node3D
 			add_child(body)
 			bodies.append(body)
@@ -24,8 +65,10 @@ func _ready() -> void:
 		var pigment := ShaderMaterial.new()
 		pigment.shader = preload("res://scenes/gameplay/CreekTravelerInk.gdshader")
 		var cloth := CreekCloth.new()
-		cloth.configure(rigs,[(load("res://assets/world/creek_cloth/traveler.json") as JSON).data,
-			(load("res://assets/world/creek_cloth/fan_master.json") as JSON).data],pigment)
+		var hero_pattern: Dictionary = (preload("res://assets/world/campaign/road_cloth.json") as JSON).data
+		if fps==30: check_panel_corners(rigs[0],hero_pattern)
+		cloth.configure(rigs,[hero_pattern,
+			(preload("res://assets/world/campaign/creek_scholar_cloth.json") as JSON).data],pigment)
 		var cloth_floor := MeshInstance3D.new()
 		var floor_mesh := PlaneMesh.new()
 		floor_mesh.size = Vector2(8.,8.)

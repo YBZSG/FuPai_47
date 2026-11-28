@@ -24,8 +24,6 @@ func run() -> void:
 	var actor := CampaignActor.new()
 	_passage.world.add_child(actor)
 	actor.build("knife")
-	actor.cloth.pigments.clear()
-	actor.cloth.hems.clear()
 	var count := 0
 	var sliding := 0.
 	var penetration := 0.

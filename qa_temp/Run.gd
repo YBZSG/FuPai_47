@@ -368,17 +368,17 @@ func run() -> void:
 	Conductor.song_time_ms = 51000.
 	g._process(1.)
 	var rest_torso := duel.joints["Torso"]
-	var back_hand := rest_torso.to_local(duel.joints["WristR"].global_position)
-	var fan_hand := rest_torso.to_local(duel.joints["WristL"].global_position)
+	var back_hand := rest_torso.to_local(duel.joints["WristL"].global_position)
+	var fan_hand := rest_torso.to_local(duel.joints["WristR"].global_position)
 	check(back_hand.z>.09 and fan_hand.z<-.12 and fan_hand.y>.10,"resting fan master holds one hand behind the waist and supports the fan in front")
 	check(duel.fan.get_blend_shape_value(0)<.01,"the resting fan is open across the chest")
-	var previous_repose_hand := rest_torso.to_local(duel.joints["WristR"].global_position)
+	var previous_repose_hand := rest_torso.to_local(duel.joints["WristL"].global_position)
 	var repose_hand_step := 0.
 	var repose_step_time := 0.
 	for frame in range(1,241):
 		Conductor.song_time_ms = 51000.+frame*1000./120.
 		g._process(1./120.)
-		var hand := rest_torso.to_local(duel.joints["WristR"].global_position)
+		var hand := rest_torso.to_local(duel.joints["WristL"].global_position)
 		var travel_step := hand.distance_to(previous_repose_hand)
 		if travel_step>repose_hand_step:
 			repose_hand_step = travel_step
@@ -390,7 +390,7 @@ func run() -> void:
 		g._process(1.)
 		var planted := duel.perches[duel.slots[duel.contacts.find(beat)]]
 		check(duel.body.position.distance_to(planted)<.002 and g.creek.foot.distance_to(planted)>1.3,"fan master stands on his own stone at %.0f ms"%beat)
-		check(duel.joints["WristL"].global_basis.orthonormalized().z.dot(duel.fan.global_basis.orthonormalized().z)>.999,"fan stays aligned with the gripping wrist at %.0f ms"%beat)
+		check(duel.fan.get_parent()==duel.joints["WristR"] and (duel.joints["WristR"].global_transform*duel.fan.transform).is_equal_approx(duel.fan.global_transform),"fan stays aligned with the gripping wrist at %.0f ms"%beat)
 		var planted_foot := duel.joints["AnkleL"].global_position
 		Conductor.song_time_ms = beat+150.
 		g._process(1./60.)
@@ -582,28 +582,24 @@ func run() -> void:
 			var area := Rect2(g.camera.get_screen_center_position()-g.get_viewport_rect().size*.5,g.get_viewport_rect().size)
 			var feet := g.path_follow.position
 			var expected := feet-area.position
-			if chapter in [1,2,3]:
-				for moment: float in [0.,45500.]:
-					passage.set_time(moment,area,feet)
-					check(g.player.visible and not passage.hero.visible and passage.printing.visible and not passage.cast_visible,
-						"chapter %d returns to one painted cast at %.0f ms"%[chapter+1,moment])
-					check((feet+g.player.position).distance_to(passage.project_point(passage.hero.position))<.25,
-						"chapter %d painted and spatial soles share a projection at %.0f ms"%[chapter+1,moment])
-				for moment: float in [8000.,32000.,70000.,85000.,118000.]:
-					passage.set_time(moment,area,feet)
-					check(passage.printing.visible and passage.cast_visible and not g.player.visible and not g.terrain.visible,"chapter %d keeps its shared 3D scene and cast at %dms"%[chapter+1,int(moment)])
-				passage.set_time(85000.,area,feet)
-				check(Rect2(.28,.54,.16,.20).has_point(passage.project_actor(feet)/area.size),"chapter %d perspective keeps the hero in the left combat area with space for incoming cues"%(chapter+1))
-			else:
-				passage.set_time(passage.entrance,area,feet)
-				check(passage.project_actor(feet).distance_to(expected)<3., "chapter %d side projection meets its 2D entrance" % (chapter+1))
-				passage.set_time(passage.entrance+2300.,area,feet)
-				check(passage.amount>.99 and passage.turning, "chapter %d reaches its oblique camera" % (chapter+1))
-				passage.set_time(passage.exit_ms,area,feet)
-				if chapter==4: check(passage.project_actor(feet).distance_to(expected)<3., "daytime side projection meets its 2D exit")
-				passage.set_time(passage.exit_ms+400.,area,feet)
+			passage.set_time(0.,area,feet)
+			check(g._chapter_paper.visible and g.terrain.visible and g.player.visible and not passage.printing.visible and not passage.hero.visible,"chapter %d opens on painted paper, terrain and figures"%(chapter+1))
+			check(passage.world.render_target_update_mode==SubViewport.UPDATE_DISABLED and passage.reflection.render_target_update_mode==SubViewport.UPDATE_DISABLED,"chapter %d sleeps both 3D viewports on paper"%(chapter+1))
+			for phrase: Vector2 in CampaignPassage.DEPTH_PHRASES[chapter]:
+				var start := phrase.x
+				passage.set_time(start,area,feet)
+				check(passage.project_actor(feet).distance_to(expected)<.25,"chapter %d enters from the original ink footprint at %.0f ms"%[chapter+1,start])
+				passage.set_time(start+1550.,area,feet)
+				check(g._chapter_paper.visible and passage.printing.visible and g.terrain.visible and passage.coverage>0. and passage.coverage<1.,"chapter %d reveals the same route across paper and perspective"% (chapter+1))
+				check((feet+g.player.position).distance_to(passage.project_point(passage.hero.position))<.25,"chapter %d keeps a common projected foot in the wipe"%(chapter+1))
+				passage.set_time(start+3000.,area,feet)
+				check(not g.player.visible and not g.terrain.visible and not g._chapter_paper.visible and passage.hero.visible and passage.turning,"chapter %d fully orbits into the charted encounter at %.0f ms"%[chapter+1,start])
+				if phrase.y<120000.:
+					passage.set_time(phrase.y,area,feet)
+					check(g.player.visible and g.terrain.visible and g._chapter_paper.visible and not passage.printing.visible and passage.project_actor(feet).distance_to(expected)<.25,"chapter %d returns to its actual painted landing"%(chapter+1))
+			if chapter>=4:
+				passage.set_time(119750.,area,feet)
 				if chapter==4:
-					check(not passage.turning and passage.printing.visible and g.player.visible and not g.terrain.visible,"daytime side view returns to the ink sprite over the continuous harbour")
 					passage.set_time(118690.,area,feet)
 					var rim := passage.upper_step.global_position
 					var pier := passage.lower_step.global_position

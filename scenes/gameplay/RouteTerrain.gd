@@ -12,6 +12,8 @@ const STONES := preload("res://assets/art/valley_stones.png")
 const UNDERSTORY := preload("res://assets/art/valley_understory.png")
 const MOSS_LEDGE := preload("res://assets/art/valley_moss_ledge.png")
 const STRUCTURES := preload("res://assets/art/campaign_structures.png")
+const BANK_FACES := preload("res://assets/art/campaign/bank_faces.png")
+const ROAD_SURFACES := preload("res://assets/art/campaign/road_surfaces.png")
 var chapter_style := -1
 # 取图集实测的冠顶和根颈，单位为对应区域内的像素。
 const FRAMES := [Rect2(12,103,615,461),Rect2(645,30,664,539),Rect2(26,612,534,566),Rect2(577,646,732,529)]
@@ -41,6 +43,8 @@ var distances := PackedFloat32Array()
 var samples := PackedVector2Array()
 var footprints := PackedVector2Array()
 var clock_ms := 0.0
+const Wayside := preload("res://scenes/gameplay/RouteScenery.gd")
+var scenery: Wayside
 
 func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 	var y := 750.0
@@ -84,6 +88,10 @@ func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 	if chapter_style>=4 and spans[-1]["kind"]=="bridge":
 		quay_end=footprints[-1]
 	_plant_landscape()
+	if chapter_style>0:
+		scenery = Wayside.new()
+		scenery.populate(self,chapter_style)
+		add_child(scenery)
 	var which := 0
 	var length := 0.0
 	for i in range(ceili(duration_ms/STEP)+1):
@@ -320,6 +328,9 @@ func _draw() -> void:
 	var left := cam.get_screen_center_position().x - viewport_size.x*0.5 - 420
 	var right := left + viewport_size.x + 840
 	var bottom := cam.get_screen_center_position().y + viewport_size.y*0.5 + 260
+	var view := Rect2(cam.get_screen_center_position()-viewport_size*.5,viewport_size)
+	if chapter_style>0:
+		scenery.queue_redraw()
 	if chapter_style>0:
 		left -= viewport_size.x*.36
 		right += viewport_size.x*.36
@@ -374,10 +385,45 @@ func _draw() -> void:
 			if moss_ledges[i]:
 				draw_mesh(moss_ledges[i],MOSS_LEDGE)
 		elif chapter_style>0:
-			var shade: Color = [Color.WHITE, Color("#a39c82"),Color("#948971"),Color("#616371"),Color("#87978a"),Color("#535e68")][chapter_style]
-			var clay := shade.lightened(.27)
-			draw_polygon(poly,PackedColorArray([shade,shade,clay,clay]),uv,ROCK_WASH)
-			draw_line(a,b,shade.darkened(.23),3.,true)
+			var tint: Color = [Color.WHITE,Color("#f8efdc"),Color("#eee7d5"),Color("#8494ab"),Color("#f6ecd6"),Color("#8c9fb4")][chapter_style]
+			var row := .502 if chapter_style==2 else .002
+			var lip := 14. if chapter_style==2 else 19.
+			var edge := Vector2.DOWN*lip
+			var u0 := a.x/795.
+			var u1 := b.x/795.
+			var surface_row := mini(chapter_style-1,3)*.25+.003
+			var paving_tint := Color("#ede6d8") if chapter_style==3 else tint
+			var depth: float = [0.,77.,66.,102.,84.,84.][chapter_style]
+			var dry_a := not bridge_water.has(a.x) and (i==0 or not bridge_water.has(soil[i-1].x))
+			var dry_b := not bridge_water.has(b.x) and not bridge_water.has(soil[i].x)
+			var far_a := a-Vector2(0.,depth*.26) if dry_a else a
+			var far_b := b-Vector2(0.,depth*.26) if dry_b else b
+			var near_a := a+Vector2(0.,depth*.74) if dry_a else a
+			var near_b := b+Vector2(0.,depth*.74) if dry_b else b
+			if dry_a or dry_b:
+				draw_primitive(PackedVector2Array([far_a,far_b,near_b,near_a]),PackedColorArray([paving_tint,paving_tint,paving_tint.darkened(.06),paving_tint.darkened(.06)]),
+					PackedVector2Array([Vector2(u0,surface_row),Vector2(u1,surface_row),Vector2(u1,surface_row+.24),Vector2(u0,surface_row+.24)]),ROAD_SURFACES)
+			draw_polygon(PackedVector2Array([near_a,near_b,near_b+edge,near_a+edge]),PackedColorArray([tint,tint,tint.darkened(.12),tint.darkened(.12)]),
+				PackedVector2Array([Vector2(u0,row+.09),Vector2(u1,row+.09),Vector2(u1,row+.006),Vector2(u0,row+.006)]),BANK_FACES)
+			poly[0]=near_a+edge
+			poly[1]=near_b+edge
+			poly[2].y=maxf(poly[2].y,poly[1].y+1.)
+			poly[3].y=maxf(poly[3].y,poly[0].y+1.)
+			# Keep stone courses at the same height as the camera rises above a bank.
+			var max_depth := maxf(poly[2].y-poly[1].y,poly[3].y-poly[0].y)
+			var course := 360. if chapter_style==2 else 214.
+			for band in range(ceili(max_depth/course)):
+				var top_l := Vector2(poly[0].x,minf(poly[3].y,poly[0].y+band*course))
+				var top_r := Vector2(poly[1].x,minf(poly[2].y,poly[1].y+band*course))
+				var end_l := Vector2(top_l.x,minf(poly[3].y,top_l.y+course))
+				var end_r := Vector2(top_r.x,minf(poly[2].y,top_r.y+course))
+				var start_v := row if band==0 else row+.092
+				var strip := .487 if band==0 else .387
+				var du := .39*band
+				var shade := tint.darkened(.18*minf(1.,band*course/520.))
+				draw_primitive(PackedVector2Array([top_l,top_r,end_r,end_l]),PackedColorArray([shade,shade,shade,shade]),
+					PackedVector2Array([Vector2(u0+du,start_v),Vector2(u1+du,start_v),
+					Vector2(u1+du,start_v+(end_r.y-top_r.y)*strip/course),Vector2(u0+du,start_v+(end_l.y-top_l.y)*strip/course)]),BANK_FACES)
 		else:
 			draw_polygon(poly,PackedColorArray([Color("#dde2d6")]),uv,EARTH)
 			draw_line(a,b,Color("#6e806d7f"),2.6,true)
@@ -440,6 +486,9 @@ func _draw() -> void:
 			var source := Rect2(1086.+(31. if i%2==0 else 848.),362.+80.,185.,252.)
 			var pos := quay_end+Vector2(i*width,-25.*sy)
 			draw_texture_rect_region(STRUCTURES,Rect2(pos,Vector2(width+1.,height)),source,tint)
+	if chapter_style>0:
+		scenery.draw_sites(self,view,true)
+		scenery.draw_near_bank(self,view)
 	if not ink_valley:
 		draw_guide(self)
 

@@ -69,11 +69,7 @@ func _ready() -> void:
 	if not GameManager.endless and Campaign.IDS.find(_chart_data["song_id"])>0:
 		_chapter_paper = Sprite2D.new()
 		var number := GameManager.chapter
-		_chapter_paper.texture = preload("res://assets/art/bridge_stockade.png") if number<3 else preload("res://assets/art/gallery_watergate.png")
-		var sheet := _chapter_paper.texture.get_size()
-		var lower := number==2 or number>=4
-		_chapter_paper.region_enabled = true
-		_chapter_paper.region_rect = Rect2(1.,sheet.y*.5+1. if lower else 1.,sheet.x-2.,sheet.y*.5-2.)
+		_chapter_paper.texture = load("res://assets/art/campaign/%s_paper.png"%Campaign.IDS[number])
 		_chapter_paper.z_index = -2
 		var wash := ShaderMaterial.new()
 		wash.shader = preload("res://scenes/gameplay/CampaignPaper.gdshader")
@@ -137,7 +133,6 @@ func _ready() -> void:
 	var from_ms: float = float(_phrases[_seek_target]["start_ms"]) if _seek_target >= 0 else 0.0
 	_reset_notes(from_ms)
 	var rate: float = GameManager.practice_rate if GameManager.practice_phrase >= 0 else 1.0
-	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate, GameManager.endless)
 	path_follow.progress = terrain.sample_distance(start)
 	camera.position = Vector2(path_follow.position.x + get_viewport_rect().size.x * (0.5 - _get_camera_anchor_x(start)), terrain.ground_at(start) - get_viewport_rect().size.y*0.15 + terrain.canopy_camera_offset(start))
 	camera.reset_smoothing()
@@ -147,6 +142,40 @@ func _ready() -> void:
 	hud.set_practice_available(not GameManager.endless)
 	if GameManager.practice_phrase >= 0:
 		hud.set_stage_title("乐句练习　×%.2f" % rate)
+	if (creek or _passage) and DisplayServer.get_name() != "headless":
+		_prepare_depth_view(start)
+	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate, GameManager.endless)
+
+
+func _prepare_depth_view(start_ms: float) -> void:
+	var size := get_viewport_rect().size
+	var spans: Array = [Vector2(creek.first_ms - 1450., creek.last_ms + 1420.)] if creek else CampaignPassage.DEPTH_PHRASES[_passage.chapter]
+	var end_ms := float(_phrases[_seek_target]["end_ms"]) if _seek_target >= 0 else INF
+	for span: Vector2 in spans:
+		if start_ms >= span.y or end_ms <= span.x: continue
+		# The side view and the turn expose different materials. Draw both at
+		# playing resolution without swapping a frame or advancing the music.
+		var side := maxf(start_ms, span.x + 180.)
+		var turn := span.x + (1450. if creek else CampaignPassage.TURN_MS)
+		var shots := PackedFloat64Array([side])
+		if turn > side: shots.append(turn)
+		for ms in shots:
+			var foot := terrain.curve.sample_baked(terrain.sample_distance(ms))
+			var corner := Vector2(foot.x - size.x * _get_camera_anchor_x(ms), terrain.ground_at(ms) + terrain.canopy_camera_offset(ms) - size.y * .65)
+			_place_depth_camera(ms, foot, Rect2(corner, size))
+			RenderingServer.force_draw(false)
+		_place_depth_camera(start_ms, path_follow.position, Rect2(camera.position - size * .5, size))
+		return
+
+
+func _place_depth_camera(ms: float, foot: Vector2, rect: Rect2) -> void:
+	if creek:
+		creek.set_view(ms, foot, rect, player, _sage.position)
+	else:
+		_passage.set_time(ms, rect, foot)
+		for note: NoteObject in _note_nodes.values():
+			note.position = note.route_point
+			_passage.update_note(note, ms)
 
 
 func _init_sfx() -> void:
@@ -298,6 +327,7 @@ func _spawn_notes() -> void:
 				volley.arrow_origins = node.arrow_origins
 				volley = null
 			else: node.prepare_archer([],terrain)
+	if _passage: _passage.prepare_cast(_note_nodes)
 
 
 func _process(delta: float) -> void:
@@ -350,9 +380,11 @@ func _process(delta: float) -> void:
 	var bank_pan := creek.bank_pan(now_ms) if _valley else 0.0
 	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0)) + shake_offset
 	if _chapter_paper:
-		var paper_size := _chapter_paper.region_rect.size
-		_chapter_paper.scale = Vector2.ONE*maxf(vp_size.x/paper_size.x,vp_size.y/paper_size.y)*1.075
-		_chapter_paper.position = camera.get_screen_center_position()+Vector2(24.*sin(path_follow.progress*.00009),0)
+		var paper_size := _chapter_paper.texture.get_size()
+		_chapter_paper.scale = Vector2.ONE*maxf(vp_size.x/paper_size.x,vp_size.y/paper_size.y)*1.12
+		var margin := (paper_size*_chapter_paper.scale-vp_size)*.5
+		var progress := path_follow.progress_ratio
+		_chapter_paper.position = camera.get_screen_center_position()+Vector2(margin.x*(.9-1.8*progress),clampf((terrain.ground_at(motion_ms)-590.)*.06,-margin.y,margin.y))
 		(_chapter_paper.material as ShaderMaterial).set_shader_parameter("clock",now_ms*.001)
 		_passage.set_time(now_ms,Rect2(camera.get_screen_center_position()-vp_size*.5,vp_size),path_follow.position)
 
@@ -425,6 +457,7 @@ func _process(delta: float) -> void:
 			cue_at = n_obj.get_global_transform_with_canvas()*badge
 			cue_radius = n_obj.scale.x*n_obj.cue_scale*57
 			cue_time = eta
+	if _passage and _passage.cast_visible: _passage.hero.finish_dressed_pose(now_ms)
 	player.prepare_cut(next_dir,next_cut)
 	hud.protect_cue(cue_at,cue_radius)
 
@@ -558,6 +591,7 @@ func _on_beat_changed(_beat_index: int, beat_in_measure: int) -> void:
 
 func _on_judgement_made(note_id: int, result: String, detail: String, note_type: String, dir: String) -> void:
 	hud.show_judgement(result, detail)
+	var steel := false
 	if _note_nodes.has(note_id):
 		var n_obj: NoteObject = _note_nodes[note_id] as NoteObject
 		n_obj.trigger_hit_feedback(result,dir)
@@ -602,7 +636,7 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 			elif note_type != "hold" or detail == "收刀斩":
 				_combat_ink.strike(grip,target,"bamboo" if mark["enemy_type"]=="bamboo" else note_type,dir,n,final_hit,accent)
 		elif _passage and result!="miss":
-			_passage.strike(n_obj,note_type,dir,detail)
+			steel=_passage.strike(n_obj,note_type,dir,detail)
 		elif result != "miss":
 			_bursts.position = path_follow.position + Vector2(24,-65)
 			_bursts.restart()
@@ -612,12 +646,12 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 
 	match result:
 		"perfect":
-			if not _valley: _play_sfx(_sfx_perfect)
+			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_perfect)
 			if note_type != "hold" or detail == "收刀斩":
 				player.play_slash(dir)
 			_shake_intensity = maxf(_shake_intensity, 2.0)
 		"good":
-			if not _valley: _play_sfx(_sfx_good)
+			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_good)
 			if note_type != "hold" or detail == "收刀斩":
 				player.play_slash(dir)
 			_shake_intensity = maxf(_shake_intensity, 1.5)

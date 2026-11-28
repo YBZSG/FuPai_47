@@ -210,9 +210,33 @@ for i,t in enumerate((15.8,26.2,63.8,78.0,111.7)):
     lamp_start=len(g.lamps)
     for side in (-1,1):
         pillar(0,side*4.3,z,4.0)
-        g.box('Wall',(0,side*7.5,z+1.7),(.42,6.2,3.4),'929e8e')
-        # Open leaves run along the passage; no wall blocks the playable centre.
-        g.box('DarkWood',(1.0,side*4.4,z+1.4),(1.8,.12,2.8),'425b5f')
+        # A low masonry sill carries three open lattice bays. Keep the garden
+        # visible as the lens rounds the gateway instead of showing a blank slab.
+        g.box('Stone',(0,side*7.5,z+.32),(.43,6.2,.64),'758789')
+        g.box('Wood',(0,side*7.5,z+.69),(.39,6.2,.10),'626356')
+        g.box('Wood',(0,side*7.5,z+3.28),(.36,6.2,.17),'4f5b57')
+        for bay in range(3):
+            y=side*(5.40+2.03*bay)
+            for edge in (-.91,.91):
+                g.beam('DarkWood',(0,y+edge,z+.72),(0,y+edge,z+3.21),.075,'455957')
+            for h in (.92,2.77):
+                g.beam('Wood',(0,y-.91,z+h),(0,y+.91,z+h),.045,'637068')
+            for offset in (-.53,0,.53):
+                g.beam('Wood',(0,y+offset,z+.92),(0,y+offset,z+2.77),.021,'637068')
+            for off in (-.52,0,.52):
+                g.beam('Wood',(0,y+off-.23,z+2.77),(0,y+off,z+3.15),.022,'637068')
+                g.beam('Wood',(0,y+off,z+3.15),(0,y+off+.23,z+2.77),.022,'637068')
+        # Two open leaves with recessed kick panels, stiles and a silk window.
+        y=side*4.4
+        g.box('Wood',(.96,y,z+.48),(1.75,.10,.85),'59625c')
+        for xx in (.10,1.82):
+            g.beam('DarkWood',(xx,y,z+.04),(xx,y,z+2.83),.066,'43544d')
+        for h in (.10,.89,2.48,2.80):
+            g.beam('DarkWood',(.10,y,z+h),(1.82,y,z+h),.055,'4c5e55')
+        for xx in (.42,.77,1.12,1.47):
+            g.beam('Wood',(xx,y,z+.89),(xx,y,z+2.80),.024,'707264')
+        for xx in (.28,.64,1.,1.36):
+            g.beam('Wood',(xx,y,z+1.42),(xx+.32,y,z+1.79),.023,'707264')
         lamp(-.25,side*4.85,z+2.0)
     g.beam('Wood',(0,-4.3,z+3.5),(0,4.3,z+3.5),.18,'667264')
     g.roof(0,0,z+3.9,2.5,15.5,.85)

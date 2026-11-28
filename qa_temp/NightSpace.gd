@@ -88,7 +88,7 @@ func run() -> void:
 			if not obstacle.is_empty():
 				blocked+=1
 				print("OCCLUDED ",ms," height=",height," ",(obstacle["collider"] as Node).get_parent().name)
-		for actor: CampaignActor in _passage.opponents.values():
+		for actor in _passage.cast:
 			var chest := actor.position+Vector3.UP*1.10
 			var pixel := _passage.lens.unproject_position(chest)/Vector2(_passage.world.size)
 			if actor.visible and Rect2(.04,.08,.92,.84).has_point(pixel):

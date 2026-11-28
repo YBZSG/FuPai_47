@@ -33,6 +33,7 @@ var figure: Node3D
 var duel: CreekDuel
 var cloth := CreekCloth.new()
 var joints: Dictionary[String,Node3D] = {}
+var leg_skin: FigureSkin
 var cutting_edge := PackedVector3Array()
 var wrist_skin: Array[MeshInstance3D] = []
 var ink := ShaderMaterial.new()
@@ -130,6 +131,7 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	figure = world.get_node("Swordsman")
 	for node in figure.find_children("*","Node3D",true,false):
 		joints[str(node.name)] = node as Node3D
+	leg_skin=FigureSkin.new(joints)
 	# The sharp vertex is the lowest at each longitudinal section of the curved blade.
 	var sections := {}
 	var sword_mesh := joints["Dao"] as MeshInstance3D
@@ -211,8 +213,8 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	duel = world.get_node("Duel")
 	duel.configure(world,stones,first_ms,last_ms,notes,costume)
 	cloth.configure([joints,duel.joints],[
-		(load("res://assets/world/creek_cloth/traveler.json") as JSON).data,
-		(load("res://assets/world/creek_cloth/fan_master.json") as JSON).data],costume)
+		(load("res://assets/world/campaign/road_cloth.json") as JSON).data,
+		(preload("res://assets/world/campaign/creek_scholar_cloth.json") as JSON).data],costume)
 	var cloth_ground := duel.perch_surfaces.duplicate()
 	for i in stones.size(): cloth_ground.append(world.find_child("Stone%02d"%i,true,false) as MeshInstance3D)
 	for name3: String in ["ShaleBanks","EntrySpur","FarSpur"]:
@@ -431,9 +433,10 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 				contact-=figure.global_basis*swing.normalized()*gap
 			_meet_fan(contact,meet)
 	var forearm := joints["WristR"].quaternion.inverse()
+	leg_skin.follow_pose()
 	for skin in wrist_skin:
 		skin.set_instance_shader_parameter("forearm_rotation",Vector4(forearm.x,forearm.y,forearm.z,forearm.w))
-	cloth.advance(ms)
+	cloth.advance(ms,duel.robe_release,duel.robe_trail)
 	_blade_trail(ms,actor)
 
 func edge_at(depth: float) -> Vector3:
@@ -450,7 +453,8 @@ func _meet_fan(target: Vector3, weight: float) -> void:
 	wrist.quaternion = wrist.quaternion.slerp(Quaternion.from_euler(Vector3(-.17,.19,.06)),weight)
 	var upper := elbow.global_position-shoulder.global_position
 	var toward := target-shoulder.global_position
-	var edge := joints["Dao"].to_global(edge_at(clampf(toward.length()-.26,.22,.89)))
+	var depth := clampf(toward.length()-.26,.22,-cutting_edge[-1].z)
+	var edge := joints["Dao"].to_global(edge_at(depth))
 	var lower := edge-elbow.global_position
 	var axis := toward.normalized()
 	var reach := clampf(toward.length(),absf(upper.length()-lower.length())+.001,upper.length()+lower.length()-.001)

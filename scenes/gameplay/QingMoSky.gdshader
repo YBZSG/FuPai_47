@@ -4,6 +4,9 @@ uniform sampler2D cloud_pigment : source_color,repeat_enable,filter_linear_mipma
 uniform vec3 sun_direction = vec3(.97,.174,-.17);
 uniform float clock = 0.;
 uniform float night = 0.;
+uniform sampler2D far_ridges : source_color, repeat_disable, filter_linear_mipmap;
+uniform float ridge_height = 0.;
+uniform float ridge_bearing = 0.;
 uniform vec4 horizon : source_color = vec4(.94,.87,.70,1.);
 uniform vec4 zenith : source_color = vec4(.52,.68,.70,1.);
 
@@ -29,5 +32,11 @@ void sky(){
 	float disc=1.-smoothstep(.024,.029,distance);
 	float veil=1.-cloud.a*.65;
 	sky=mix(sky,mix(vec3(2.0,1.55,.88),vec3(.85,1.05,1.18),night),disc*veil);
+	if(ridge_height>0.){
+		float bearing=1.-abs(fract(angle*2.+ridge_bearing)*2.-1.);
+		vec4 ridge=texture(far_ridges,vec2(bearing,clamp(.81-height/ridge_height,0.,1.)));
+		vec3 ink=mix(ridge.rgb*vec3(.92,1.,.96),ridge.rgb*vec3(.17,.26,.39),night);
+		sky=mix(sky,mix(ink,horizon.rgb,.22),ridge.a*.87);
+	}
 	COLOR=sky;
 }

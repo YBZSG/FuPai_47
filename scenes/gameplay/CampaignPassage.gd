@@ -4,8 +4,14 @@ extends Node2D
 const ACTORS := 2
 const GROUND := 4
 const METRE := .01
-const START := [0.,16100.,47800.,31000.,47900.,111400.]
-const END := [0.,39900.,55800.,39000.,55900.,119450.]
+# Chart times. The last river crossing stays in depth through the boarding/child coda.
+const DEPTH_PHRASES := [[],
+	[Vector2(15500,35000),Vector2(65500,82500),Vector2(109500,124000)],
+	[Vector2(30500,39500),Vector2(47500,57000),Vector2(77500,98500)],
+	[Vector2(29500,41750),Vector2(61500,88250),Vector2(110000,124000)],
+	[Vector2(47500,56500),Vector2(61000,71500),Vector2(109500,124000)],
+	[Vector2(30500,41750),Vector2(76500,89250),Vector2(110000,124000)]]
+const TURN_MS := 2500.
 const HARBOUR := preload("res://assets/world/campaign/harbour.glb")
 const SETS := [null,preload("res://assets/world/campaign/bridge_village.glb"),preload("res://assets/world/campaign/stockade_fort.glb"),preload("res://assets/world/campaign/night_feature.glb"),HARBOUR,HARBOUR]
 var chapter: int
@@ -15,6 +21,8 @@ var amount := 0.
 var coverage := 0.
 var turning := false
 var cast_visible := false
+var cast_mix := 0.
+var orbit_mix := 0.
 var stage: GameStage
 var area := Rect2()
 var world := SubViewport.new()
@@ -22,6 +30,7 @@ var lens := Camera3D.new()
 var printing := Sprite2D.new()
 var hero := CampaignActor.new()
 var opponents: Dictionary[int,CampaignActor] = {}
+var cast: Array[CampaignActor] = []
 var mounted: CampaignRider
 var ferry_marks: Array[Node3D] = []
 var upper_step: Node3D
@@ -45,22 +54,44 @@ var porters: Array[BridgePorter] = []
 var bridge_open_ms := INF
 var mist_inks: Array[ShaderMaterial] = []
 var daylight_sky: ShaderMaterial
+var silk_ink := ShaderMaterial.new()
+var duel_phrases: Array[Vector2] = []
+var bind_glint := MeshInstance3D.new()
 
 func configure(owner_stage: GameStage) -> void:
 	stage=owner_stage
 	chapter=GameManager.chapter
-	entrance=START[chapter]
-	exit_ms=END[chapter]
+	var passage: Vector2=DEPTH_PHRASES[chapter][0]
+	entrance=passage.x
+	exit_ms=passage.y
 	var charts := [null,preload("res://assets/world/campaign/bridge_path.json"),preload("res://assets/world/campaign/stockade_path.json"),preload("res://assets/world/campaign/night_path.json")]
 	var route: Dictionary=(charts[chapter] as JSON).data if chapter<4 else (preload("res://assets/world/campaign/harbour_path.json") as JSON).data
 	route_samples=route["samples"]
 	route_step=float(route["step"])
 	world.own_world_3d=true
-	world.msaa_3d=Viewport.MSAA_4X if chapter in [1,2] else Viewport.MSAA_2X
-	world.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
-	world.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	world.msaa_3d=Viewport.MSAA_4X if chapter in [1,2,3] else Viewport.MSAA_2X
+	if chapter>=4: world.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
+	world.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(world)
 	world.add_child(lens)
+	world.add_child(bind_glint)
+	bind_glint.hide()
+	if chapter in [2,3]:
+		# Follow these individual musical exchanges; the approach between them stays wide.
+		var featured: Array = [45,71] if chapter==2 else [29,54,67,70]
+		for note: Dictionary in stage._chart_data["notes"]:
+			if int(note["id"]) not in featured: continue
+			var start := float(note["time_ms"])
+			var length_ms := float(note["duration_ms"])
+			if note["type"]=="slash": length_ms=float(note["sub_hits"][-1]["offset_ms"])
+			duel_phrases.append(Vector2(start,start+length_ms))
+		var sparkle := QuadMesh.new()
+		sparkle.size=Vector2(.52,.52)
+		bind_glint.mesh=sparkle
+		var glint_ink := ShaderMaterial.new()
+		glint_ink.shader=preload("res://scenes/gameplay/BladeGlint.gdshader")
+		bind_glint.material_override=glint_ink
+		bind_glint.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lens.current=true
 	lens.far=180.
 	if chapter==2: lens.far=240.
@@ -88,6 +119,9 @@ func configure(owner_stage: GameStage) -> void:
 	sky_ink.shader=preload("res://scenes/gameplay/QingMoSky.gdshader")
 	sky_ink.set_shader_parameter("cloud_pigment",preload("res://assets/art/campaign/qingmo_clouds_v1.png"))
 	sky_ink.set_shader_parameter("night",1. if night else 0.)
+	sky_ink.set_shader_parameter("far_ridges",preload("res://assets/art/campaign/pass_ridges.png"))
+	sky_ink.set_shader_parameter("ridge_height",[0.,.56,.68,.44,.51,.51][chapter])
+	sky_ink.set_shader_parameter("ridge_bearing",[0.,.26,.71,.38,.45,.45][chapter])
 	sky_ink.set_shader_parameter("horizon",Color("#6e8794" if night else "#f0deba"))
 	sky_ink.set_shader_parameter("zenith",Color("#182e47" if night else "#91b6b8"))
 	daylight_sky=sky_ink
@@ -173,6 +207,8 @@ func configure(owner_stage: GameStage) -> void:
 	water_ink.set_shader_parameter("moonlit",chapter==5)
 	var scenery := (SETS[chapter] as PackedScene).instantiate() as Node3D
 	world.add_child(scenery)
+	silk_ink.shader=preload("res://scenes/gameplay/PassageSilk.gdshader")
+	silk_ink.set_shader_parameter("night",night)
 	var materials: Dictionary[String,ShaderMaterial] = {}
 	if chapter==3:
 		for lamp: Array in (preload("res://assets/world/campaign/night_lamps.json") as JSON).data:
@@ -193,6 +229,7 @@ func configure(owner_stage: GameStage) -> void:
 			var ink := ShaderMaterial.new()
 			ink.shader=preload("res://scenes/gameplay/CampaignWorldInk.gdshader")
 			ink.set_shader_parameter("wash",preload("res://assets/art/campaign/ink_strata.png"))
+			ink.set_shader_parameter("masonry",preload("res://assets/art/campaign/bank_faces.png"))
 			ink.set_shader_parameter("architecture",preload("res://assets/art/campaign/architecture_wash_v2.png") if not night else preload("res://assets/art/campaign/architecture_ink.png"))
 			ink.set_shader_parameter("mist",paper)
 			ink.set_shader_parameter("night",1. if night else 0.)
@@ -214,6 +251,12 @@ func configure(owner_stage: GameStage) -> void:
 			materials[kind]=ink
 			world_materials.append(ink)
 		part.material_override=materials[kind]
+		if kind=="Rope" and (str(part.name).begins_with("RiverBoat_") or str(part.name).begins_with("BoatBuilders_")):
+			_attach_silk(part,preload("res://assets/world/campaign/river_sail.glb"),true)
+		elif kind=="DarkWood" and str(part.name).begins_with("Watchpost_"):
+			_attach_silk(part,preload("res://assets/world/campaign/watch_pennant.glb"),false)
+		elif kind=="Lantern" and str(part.name).begins_with("GalleryBay_"):
+			_attach_silk(part,preload("res://assets/world/campaign/lantern_fringe.glb"),false)
 		if kind=="Floor" or (str(part.name).begins_with("LandingHouse_") and kind=="Roof"):
 			part.create_trimesh_collision()
 			var support := part.get_child(0) as StaticBody3D
@@ -247,6 +290,7 @@ func configure(owner_stage: GameStage) -> void:
 			for prop: String in ["Yoke","BasketL","BasketR"]: villager.rig[prop].hide()
 			porters.append(villager)
 	printing.texture=world.get_texture()
+	printing.hide()
 	printing.centered=false
 	printing.z_index=3
 	var ink_print := ShaderMaterial.new()
@@ -257,9 +301,51 @@ func configure(owner_stage: GameStage) -> void:
 	add_child(printing)
 	stage._bursts.hide()
 
+func _attach_silk(support: MeshInstance3D, model: PackedScene, boat: bool) -> void:
+	var bounds := support.global_transform*support.get_aabb()
+	var base := bounds.get_center()
+	var nearest := 0
+	var distance := INF
+	for i in range(0,route_samples.size(),12):
+		var sample: Array=route_samples[i]
+		var gap := Vector2(base.x-float(sample[0]),base.z+float(sample[1])).length_squared()
+		if gap<distance:
+			distance=gap
+			nearest=i
+	var yaw := float(route_samples[nearest][2])
+	if boat:
+		# The ribs of the awning span the boat's centreline. Step the mast just
+		# forward of the canopy, through the forward timber deck.
+		base+=Vector3.RIGHT.rotated(Vector3.UP,yaw)*1.29
+		base.y=bounds.position.y-.15
+	else:
+		var top := str(support.name).begins_with("Watchpost_")
+		var vertices: PackedVector3Array=support.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		base=support.to_global(vertices[0])
+		for vertex in vertices:
+			var at := support.to_global(vertex)
+			if (top and at.y>base.y) or (not top and at.y<base.y): base=at
+		if top: base.y-=.06
+		else:
+			var center := Vector3.ZERO
+			var count := 0
+			for vertex in vertices:
+				var at := support.to_global(vertex)
+				if at.y<base.y+.015 and at.distance_squared_to(base)<.20:
+					center+=at
+					count+=1
+			base=center/count
+	var prop := model.instantiate() as Node3D
+	world.add_child(prop)
+	prop.transform=Transform3D(Basis(Vector3.UP,yaw),base)
+	for mesh: MeshInstance3D in prop.find_children("*","MeshInstance3D",true,false): mesh.material_override=silk_ink
+
 func reset_cast() -> void:
 	bridge_open_ms=INF
-	for actor: CampaignActor in opponents.values(): actor.queue_free()
+	bind_glint.hide()
+	for actor in cast:
+		actor.hide()
+		actor.note_id = -1
 	opponents.clear()
 	if mounted: mounted.reset()
 	hero.strokes.clear()
@@ -268,39 +354,83 @@ func reset_cast() -> void:
 	projectile_origins.clear()
 	if stage._combat_ink: stage._combat_ink.strokes.clear()
 
+func _cast_anchor(note: NoteObject) -> NoteObject:
+	var data := note.note_data
+	var next: NoteObject = stage._note_nodes.get(int(data["id"]) + 1)
+	if data["enemy_type"] == "archer_volley" and next and next.note_data["enemy_type"] == "archer_body" and float(next.note_data["time_ms"]) - float(data["time_ms"]) < 2100.:
+		return next
+	return note
+
+func _end_ms(data: Dictionary) -> float:
+	match data["type"]:
+		"slash": return float(data["sub_hits"][-1]["time_ms"])
+		"frenzy": return float(data["frenzy_end_ms"])
+		"parry": return float(data["volley"][-1]["time_ms"])
+	return float(data["time_ms"]) + maxf(float(data["duration_ms"]), 0.)
+
+func prepare_cast(notes: Dictionary) -> void:
+	# Reserve only as many bodies of each kind as can share a shot. The archer
+	# shooting a volley and the archer struck afterwards occupy the same slot.
+	var free_after := PackedFloat64Array()
+	free_after.resize(cast.size())
+	free_after.fill(-INF)
+	for note: NoteObject in notes.values():
+		if note.fighter.horse: continue
+		var anchor := _cast_anchor(note)
+		var id := int(anchor.note_data["id"])
+		if opponents.has(id): continue
+		var start := float(note.note_data["time_ms"]) - 1750.
+		var slot := 0
+		while slot < cast.size() and (cast[slot].form != note.fighter.form or free_after[slot] > start):
+			slot += 1
+		if slot == cast.size():
+			var actor := CampaignActor.new()
+			actor.hide()
+			world.add_child(actor)
+			actor.build(note.fighter.form)
+			cast.append(actor)
+			free_after.append(0.)
+		var end := maxf(_end_ms(note.note_data), _end_ms(anchor.note_data))
+		if note.note_data["type"] == "slash" and not note.note_data["keep_silver"]:
+			end = maxf(end, float(note.note_data["frenzy_end_ms"]))
+		free_after[slot] = end + (1000. if chapter == 3 else 650.)
+		opponents[id] = cast[slot]
+
 func stop() -> void:
 	running=false
 	printing.hide()
+	if mounted: mounted.paper.hide()
 	world.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	reflection.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	stage.player.show()
+	stage.player.modulate.a=1.
+	stage.player.scale=Vector2.ONE
 
 func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	if not running: return
+	bind_glint.hide()
 	area=rect
-	coverage=CreekCrossing.smootherstep(entrance,entrance+480.,ms)*(1.-CreekCrossing.smootherstep(exit_ms-480.,exit_ms,ms))
-	turning=ms>=entrance and ms<=exit_ms
-	printing.show()
+	coverage=0.
+	for phrase: Vector2 in DEPTH_PHRASES[chapter]:
+		if ms>=phrase.x and ms<phrase.y:
+			coverage=CreekCrossing.smootherstep(phrase.x,phrase.x+TURN_MS,ms)*(1.-CreekCrossing.smootherstep(phrase.y-TURN_MS,phrase.y,ms))
+			break
+	# The far bank appears first. At the runner the paper is already filled
+	# before the camera pivots away from the feet that mark the cut.
+	orbit_mix=smoothstep(.54,1.,coverage)
+	cast_mix=smoothstep(.70,.93,coverage)
+	cast_visible=cast_mix>0.
+	turning=orbit_mix>0.
+	printing.visible=coverage>0.
+	(printing.material as ShaderMaterial).set_shader_parameter("reveal",coverage)
 	var ending := chapter>=4 and ms>=117830.
-	var depth_blend := 1.
-	if chapter<4:
-		# The first encounter starts on paper. Turn through the same street and
-		# the same footfall, then return broadside for the quiet phrase.
-		var first: float=[0.,5200.,4500.,5600.][chapter]
-		depth_blend=CreekCrossing.smootherstep(first,first+2100.,ms)
-		var aside := CreekCrossing.smootherstep(42400.,44300.,ms)*(1.-CreekCrossing.smootherstep(46600.,48700.,ms))
-		depth_blend*=1.-aside
-	cast_visible=depth_blend>.035 if chapter<4 else turning or ending
-	world.render_target_update_mode=SubViewport.UPDATE_ALWAYS if printing.visible or turning else SubViewport.UPDATE_DISABLED
+	world.render_target_update_mode=SubViewport.UPDATE_ALWAYS if printing.visible else SubViewport.UPDATE_DISABLED
 	reflection.render_target_update_mode=SubViewport.UPDATE_ALWAYS if printing.visible and (chapter==1 or chapter>=4) else SubViewport.UPDATE_DISABLED
-	stage._chapter_paper.hide()
-	stage.terrain.hide()
-	stage.player.visible=not cast_visible
+	stage._chapter_paper.visible=coverage<1.
+	stage.terrain.visible=coverage<1.
+	stage.player.visible=cast_mix<1.
+	stage.player.modulate.a=1.-cast_mix
 	hero.visible=cast_visible
-	if not cast_visible:
-		for actor: CampaignActor in opponents.values(): actor.hide()
-		for projectile: MeshInstance3D in projectiles.values(): projectile.hide()
-	if not turning and not printing.visible: return
 	var actual := Vector2(stage.get_viewport().get_texture().get_size())
 	world.size=Vector2i((actual*minf(1.,1600./actual.x)).round())
 	reflection.size=Vector2i(maxi(128,world.size.x/2),maxi(80,world.size.y/2))
@@ -308,12 +438,14 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	printing.scale=rect.size/Vector2(world.size)
 	hero.position=point(foot)
 	hero.rotation.y=route_angle(foot.x)-PI*.5
-	hero.hero_pose(ms,stage.player)
+	if cast_visible: hero.hero_body(ms,stage.player)
+	hero.set_page_opacity(cast_mix)
 	if hero.visible and stage.player.jump_phase<0.:
 		hero.settle_on_roof(world.find_world_3d().direct_space_state)
 	for mist_ink: ShaderMaterial in mist_inks: mist_ink.set_shader_parameter("clock",ms*.001)
 	daylight_sky.set_shader_parameter("clock",ms*.001)
-	amount=CreekCrossing.smootherstep(entrance,entrance+1470.,ms)*(1.-CreekCrossing.smootherstep(exit_ms-1640.,exit_ms,ms))
+	silk_ink.set_shader_parameter("clock",ms*.001)
+	amount=1.
 	var yaw: float=[0.,-.78,.32,-.52,.41,-.36][chapter]*amount
 	var pitch: float=[0.,.12,.26,.17,.20,.17][chapter]*amount
 	var center := point(rect.get_center())
@@ -321,12 +453,23 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	var orbit := Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,-pitch)
 	lens.global_transform=Transform3D(orbit,pivot+orbit*(center.lerp(pivot,amount*.22)+Vector3.BACK*(distance_3d-amount*(9.5 if chapter==1 else 5.5))-pivot))
 	var bridge_zoom := 1.8
+	var beat := Conductor.get_ms_per_beat()
+	var close := 0.
+	var release := 0.
+	for phrase: Vector2 in duel_phrases:
+		if ms<phrase.x-2.6*beat or ms>phrase.y+2.2*beat: continue
+		close=CreekCrossing.smootherstep(phrase.x-2.6*beat,phrase.x+.12*beat,ms)*(1.-CreekCrossing.smootherstep(phrase.y+.22*beat,phrase.y+2.2*beat,ms))
+		release=smoothstep(phrase.x,phrase.y+.4*beat,ms)
+		break
+	var night_zoom := 1.9
+	var night_depth := 12.
 	if chapter in [1,2]:
 		var shot := bridge_camera(ms) if chapter==1 else stockade_camera(ms)
+		shot=shot.lerp(Vector3(-.55+.28*release,-.105,2.55),close)
 		bridge_zoom=shot.z
 		amount=absf(sin(shot.x))
-		turning=true
 		var framing := Vector3((rect.get_center().x-foot.x)*METRE,(foot.y-rect.get_center().y)*METRE,0.)
+		framing=framing.lerp(Vector3(rect.size.x*METRE*.12,rect.size.y*METRE*.255,0.),close)
 		var view := Basis(Vector3.UP,shot.x)*Basis(Vector3.RIGHT,shot.y)
 		var tangent := Basis(Vector3.UP,route_angle(foot.x))
 		lens.projection=Camera3D.PROJECTION_PERSPECTIVE
@@ -337,23 +480,25 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 		# The chart keeps its musical distance; the whole scene follows its real bend.
 		# Camera offsets are expressed in the route's local frame, preserving screen controls.
 		amount=0.
-		for beat: Vector2 in [Vector2(24000,42000),Vector2(62000,82000),Vector2(94000,114000)]:
-			amount=maxf(amount,CreekCrossing.smootherstep(beat.x,beat.x+2200.,ms)*(1.-CreekCrossing.smootherstep(beat.y-2200.,beat.y,ms)))
-		turning=amount>.001
+		for orbit_span: Vector2 in [Vector2(24000,42000),Vector2(62000,82000),Vector2(94000,114000)]:
+			amount=maxf(amount,CreekCrossing.smootherstep(orbit_span.x,orbit_span.x+2200.,ms)*(1.-CreekCrossing.smootherstep(orbit_span.y-2200.,orbit_span.y,ms)))
 		var tangent := Basis(Vector3.UP,route_angle(foot.x))
-		var local_orbit := Basis(Vector3.UP,-.20-.34*amount)*Basis(Vector3.RIGHT,-.14-.06*amount)
+		var local_orbit := Basis(Vector3.UP,lerpf(-.20-.34*amount,-.53+.32*release,close))*Basis(Vector3.RIGHT,lerpf(-.14-.06*amount,-.075,close))
 		var framing := Vector3((rect.get_center().x-foot.x)*METRE*.75,(foot.y-rect.get_center().y)*METRE*1.15,0.)
-		var zoom := 1.90+.12*amount
+		framing=framing.lerp(Vector3(rect.size.x*METRE*.115,rect.size.y*METRE*.27,0.),close)
+		night_zoom=lerpf(1.90+.12*amount,2.76,close)
+		night_depth=lerpf(12.,8.6,close)
 		# A modest perspective separates the garden from the actors. The front wall
 		# is sectioned at the same local plane as the old inside-gallery camera.
 		lens.projection=Camera3D.PROJECTION_PERSPECTIVE
 		lens.near=.05
-		var position_local := local_orbit*(framing/zoom+Vector3.BACK*12.)
+		var position_local := local_orbit*(framing/night_zoom+Vector3.BACK*night_depth)
 		lens.global_transform=Transform3D(tangent*local_orbit,hero.position+tangent*position_local)
 		var cut_normal := Vector3(lens.basis.z.x,0.,lens.basis.z.z).normalized()
-		var cut_point := hero.position+tangent*(local_orbit*(framing/zoom+Vector3.BACK*2.2))
+		var cut_point := hero.position+tangent*(local_orbit*(framing/night_zoom+Vector3.BACK*2.2))
 		var cut := Vector4(cut_normal.x,cut_normal.y,cut_normal.z,cut_normal.dot(cut_point)-.05)
 		interior_cut=Plane(cut_normal,cut.w)
+		silk_ink.set_shader_parameter("interior_plane",cut)
 		var focus := hero.position+tangent*Vector3(2.4,1.5,0.)
 		for ink: ShaderMaterial in world_materials:
 			ink.set_shader_parameter("interior_plane",cut)
@@ -367,28 +512,15 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 			for ink: ShaderMaterial in world_materials:
 				ink.set_shader_parameter("lamp_count",nearby.size())
 				ink.set_shader_parameter("lamps",nearby)
+		if cast_visible: hero.light_from_lantern(night_lamps[0])
 	lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/distance_3d))
 	if chapter in [1,2]: lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/(bridge_zoom*10.)))
-	if chapter==3: lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/((1.90+.12*amount)*12.)))
-	if chapter<4 and depth_blend<1.:
-		var side_basis := Basis(Vector3.UP,route_angle(foot.x))
-		var offset := Vector2((rect.get_center().x-foot.x)*METRE,(foot.y-rect.get_center().y)*METRE)
-		var target_local := lens.to_local(hero.position)
-		var target_half := tan(deg_to_rad(lens.fov)*.5)
-		var flat_half := rect.size.y*.5*METRE/distance_3d
-		var depth := lerpf(distance_3d,-target_local.z,depth_blend)
-		var half := lerpf(flat_half,target_half,depth_blend)
-		var plane := (-offset/(distance_3d*flat_half)).lerp(Vector2(target_local.x,target_local.y)/(-target_local.z*target_half),depth_blend)
-		var blended := side_basis.slerp(lens.basis,depth_blend)
-		lens.global_transform=Transform3D(blended,hero.position-blended*Vector3(plane.x*depth*half,plane.y*depth*half,-depth))
-		lens.fov=rad_to_deg(2.*atan(half))
-		turning=depth_blend>.035
+	if chapter==3: lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/(night_zoom*night_depth)))
 	if chapter>=4:
 		# The two visits share a crossing. Reframe the return only after the final input.
 		var coda := CreekCrossing.smootherstep(117830.,118720.,ms)
 		var board := chapter==4 and ending
-		if board: amount=maxf(amount,coda*.82)
-		if chapter==5 and ending: amount=maxf(amount,coda*.63)
+		amount=lerpf(1.,.82 if chapter==4 else .63,coda)
 		update_ferry(ms)
 		if ending: finish_harbour(ms,board)
 		var tangent := Basis(Vector3.UP,route_angle(foot.x))
@@ -401,8 +533,22 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 		lens.near=.10
 		lens.global_transform=Transform3D(view,hero.position+view*(framing/zoom+Vector3.BACK*depth))
 		lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/(zoom*depth)))
-		mounted.pose(ms)
-	stage.player.position=Vector2.ZERO if cast_visible else project_point(hero.position)-foot
+	if orbit_mix<1.:
+		var side_basis := Basis(Vector3.UP,route_angle(foot.x))
+		var offset := Vector2((rect.get_center().x-foot.x)*METRE,(foot.y-rect.get_center().y)*METRE)
+		var target_local := lens.to_local(hero.position)
+		var target_half := tan(deg_to_rad(lens.fov)*.5)
+		var flat_half := rect.size.y*.5*METRE/distance_3d
+		var depth := lerpf(distance_3d,-target_local.z,orbit_mix)
+		var half := lerpf(flat_half,target_half,orbit_mix)
+		var plane := (-offset/(distance_3d*flat_half)).lerp(Vector2(target_local.x,target_local.y)/(-target_local.z*target_half),orbit_mix)
+		var blended := side_basis.slerp(lens.basis,orbit_mix)
+		lens.global_transform=Transform3D(blended,hero.position-blended*Vector3(plane.x*depth*half,plane.y*depth*half,-depth))
+		lens.fov=rad_to_deg(2.*atan(half))
+	amount*=orbit_mix
+	stage.player.position=project_point(hero.position)-foot if stage.player.visible else Vector2.ZERO
+	stage.player.scale=Vector2.ONE*lerpf(1.,project_point(hero.position).distance_to(project_point(hero.position+Vector3.UP))*METRE,orbit_mix)
+	if mounted: mounted.pose(ms)
 	mirror.fov=lens.fov
 	var sight := -lens.basis.z
 	mirror.position=Vector3(lens.position.x,(-21. if chapter>=4 else -21.2)-lens.position.y,lens.position.z)
@@ -410,7 +556,7 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	water_ink.set_shader_parameter("clock",ms*.001)
 	if chapter!=3:
 		var contacts := PackedVector4Array([Vector4(hero.position.x,hero.position.y,hero.position.z,1.-stage.terrain.flight_at(ms))])
-		for actor: CampaignActor in opponents.values():
+		for actor in cast:
 			if actor.visible and contacts.size()<12:
 				var fade := float(actor.pigment.get_shader_parameter("dissolve"))
 				contacts.append(Vector4(actor.position.x,actor.position.y,actor.position.z,1.-fade))
@@ -526,6 +672,7 @@ func finish_harbour(ms: float,board: bool) -> void:
 		if suffix==("R" if board else "L"): reaching=hero.to_local(hand)
 		hero.place_hand(suffix,wrist.lerp(reaching,settle))
 	hero.rig["SwordGrip"].visible=false
+	hero.rig["SheathedGrip"].visible=true
 
 func stockade_camera(ms: float) -> Vector3:
 	var shots: Array[Vector4]=[
@@ -573,8 +720,8 @@ func forward_at(x: float) -> Vector3:
 	return Basis(Vector3.UP,route_angle(x))*Vector3.RIGHT
 
 func project_actor(p: Vector2) -> Vector2:
-	if not turning and chapter not in [1,2,3]: return p-area.position
-	return lens.unproject_position(point(p))*printing.scale
+	if not turning: return p-area.position
+	return (p-area.position).lerp(lens.unproject_position(point(p))*printing.scale,orbit_mix)
 
 func project_point(p: Vector3) -> Vector2:
 	return lens.unproject_position(p)*printing.scale+area.position
@@ -601,48 +748,42 @@ func knife_track(ms: float,note: NoteObject,reaction_ms: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP,route_angle(at.x)+PI*.5),point(at))
 
 func update_note(note: NoteObject,ms: float) -> void:
-	note.spatial_world=cast_visible
+	note.spatial_world=turning
 	note.cue_scale=1.
 	note.cue_opacity=1.
 	note.z_index=0
 	note.trail_scales.clear()
 	note.trail_opacities.clear()
 	note.fighter.painted=false
+	note.fighter.pebbles.clear()
 	var data := note.note_data
 	var id := int(data["id"])
-	var cast_id := id
 	var physical_note := note
-	var anchor := note
-	if data["enemy_type"]=="archer_volley" and stage._note_nodes.has(id+1):
-		var next: NoteObject=stage._note_nodes[id+1]
-		if next.note_data["enemy_type"]=="archer_body" and float(next.note_data["time_ms"])-float(data["time_ms"])<2100.:
-			anchor=next
-			cast_id=id+1
-	elif data["enemy_type"]=="archer_body" and stage._note_nodes.has(id-1):
+	var anchor := _cast_anchor(note)
+	var cast_id := int(anchor.note_data["id"])
+	if data["enemy_type"]=="archer_body" and stage._note_nodes.has(id-1):
 		var previous: NoteObject=stage._note_nodes[id-1]
 		if previous.note_data["type"]=="parry" and float(data["time_ms"])-float(previous.note_data["time_ms"])<2100.:
 			if ms<float(previous.note_data["volley"][-1]["time_ms"])+200.: physical_note=previous
 	var contact := float(data["time_ms"])
-	var ending := contact+maxf(float(data["duration_ms"]),0.)
-	if data["type"]=="slash": ending=float(data["sub_hits"][-1]["time_ms"])
-	if data["type"]=="frenzy": ending=float(data["frenzy_end_ms"])
-	if data["type"]=="parry": ending=float(data["volley"][-1]["time_ms"])
+	var ending := _end_ms(data)
 	var active := ms>contact-1750. and ms<ending+(1000. if chapter==3 else 650.)
 	if anchor!=note: active=ms>contact-1750. and ms<float(anchor.note_data["time_ms"])+650.
 	if note.fighter.horse:
 		# One rider owns the whole musical encounter. Each note still draws its cue.
 		pass
 	elif not active:
-		if opponents.has(cast_id) and anchor==note: opponents[cast_id].hide()
+		if anchor==note and opponents[cast_id].note_id==id and (physical_note==note or ms<float(physical_note.note_data["time_ms"])-1750.):
+			opponents[cast_id].hide()
 	else:
-		if not opponents.has(cast_id):
-			var actor := CampaignActor.new()
-			world.add_child(actor)
-			actor.build(note.fighter.form)
-			actor.rotation.y=PI*.5
-			opponents[cast_id]=actor
 		var actor := opponents[cast_id]
+		if actor.note_id != cast_id:
+			actor.note_id = cast_id
+			actor.strokes.clear()
+			actor.blade.clear_surfaces()
+			if actor.tailored_cloth: actor.tailored_cloth.previous_ms = -INF
 		actor.visible=cast_visible
+		actor.set_page_opacity(cast_mix)
 		actor.retreat_feet.clear()
 		actor.retreat_weight=0.
 		var at := anchor.route_point+Vector2(112,0)
@@ -733,14 +874,28 @@ func update_note(note: NoteObject,ms: float) -> void:
 						air*=1.-u
 		actor.enemy_pose(ms,physical_note,air,compression,ascent)
 		if landed or (chapter in [1,2,3] and air<.001): actor.settle_on_roof(world.find_world_3d().direct_space_state)
+		if cast_visible and chapter==3: actor.light_from_lantern(night_lamps[0])
+		if cast_visible and actor.form in ["knife","captain"] and data["type"]=="hold" and data["state"]=="active":
+			# A moving bind has one point on both blades, including while retreating uphill.
+			var weight := stage.player.push_weight
+			var pressure := sin(ms/Conductor.get_ms_per_beat()*TAU)
+			var bind := hero.position.lerp(actor.position,.52)+Vector3.UP*(1.34+.045*pressure)
+			hero.meet_blade(bind,weight)
+			actor.meet_blade(bind,weight)
+			if weight>.83:
+				bind_glint.global_transform=Transform3D(lens.global_basis,bind+lens.global_basis.z*.025)
+				bind_glint.scale=Vector3.ONE*(.42+.45*pow(.5+.5*pressure,3.))
+				bind_glint.show()
+		if actor.form=="knife": actor.finish_dressed_pose(ms)
 		if chapter not in [1,2,3] and data["state"] in ["completed","missed"] and data["type"]!="parry":
 			actor.position+=forward_at(at.x)*.42*smoothstep(0.,400.,hit_age)
 			actor.rotation.z=-.26*sin(PI*clampf(hit_age/650.,0.,1.)) if note._grade!="miss" else 0.
 			actor.pigment.set_shader_parameter("dissolve",smoothstep(180.,510.,hit_age))
-		if not cast_visible:
+		if cast_mix<1.:
 			var on_paper := project_point(actor.position)
 			note.fighter.paper_root=on_paper-note.position
 			note.fighter.paper_scale=.89*on_paper.distance_to(project_point(actor.position+Vector3.UP))*METRE
+			note.fighter.paper_opacity=1.-cast_mix
 			note.fighter.painted=physical_note==note and (anchor==note or ms<float(data["volley"][-1]["time_ms"])+200.)
 		if data["type"]=="parry":
 			note.fighter.hand=project_point(actor.rig["WristR"].global_position)-(area.position+project_actor(note.position))
@@ -766,11 +921,19 @@ func update_note(note: NoteObject,ms: float) -> void:
 					var landing := stage.terrain.curve.sample_baked(stage.terrain.sample_distance(float(shot["time_ms"])))
 					var aim := point(landing)+forward_at(landing.x)*.28+Vector3.UP*1.14
 					projectiles[key].position=projectile_origins[key].lerp(aim,t)+Vector3.UP*.35*sin(PI*t)
-					projectiles[key].visible=cast_visible
+					projectiles[key].visible=cast_mix>=.5
+					if cast_mix<.5:
+						if not note.arrow_origins[i].is_finite():
+							var frame := roundi(note.fighter.stroke_frame(float(shot["time_ms"])-NoteObject.ARROW_FLIGHT_MS))
+							var palm: Array=ChapterFighter.HANDS.data[note.fighter.form][frame]
+							note.arrow_origins[i]=project_point(actor.position)+Vector2(palm[0],palm[1])*note.fighter.paper_scale
+						var ink := note.arrow_origins[i].lerp(landing+Vector2(28,-114),t)-Vector2(0,35.*sin(PI*t))
+						note.fighter.pebbles.append(ink.lerp(project_point(projectiles[key].position),smoothstep(0.,.5,cast_mix)))
 				elif projectiles.has(key): projectiles[key].hide()
-	if not cast_visible: return
+	if not turning: return
 	var original := note.position
 	note.position=area.position+project_actor(original)
+	if note.fighter.painted: note.fighter.paper_root+=original-note.position
 	note.projected_cue=Vector2.INF
 	var badge := note.cue_center()
 	note.projected_cue=area.position+project_actor(original+badge)-note.position
@@ -791,13 +954,13 @@ func cue_size(at: Vector3) -> float:
 	var half_width := lens.basis.x*.25
 	var diameter := ((lens.unproject_position(at+half_width)-lens.unproject_position(at-half_width))*printing.scale).length()
 	var size := clampf(diameter/(NoteObject.RADIUS*2.),.48,1.40)
-	return lerpf(1.,size,coverage if chapter in [4,5] else 1.)
+	return lerpf(1.,size,orbit_mix)
 
 func cue_fade(size: float) -> float:
 	return lerpf(.66,1.,smoothstep(.48,1.05,size))
 
-func strike(note: NoteObject,kind: String,dir: String,detail: String) -> void:
-	if detail=="完破弹列" or (kind=="hold" and detail!="收刀斩"): return
+func strike(note: NoteObject,kind: String,dir: String,detail: String) -> bool:
+	if detail=="完破弹列" or (kind=="hold" and detail!="收刀斩"): return false
 	var id := int(note.note_data["id"])
 	var index := 1
 	var final_hit := kind=="note" or detail=="收刀斩"
@@ -810,12 +973,22 @@ func strike(note: NoteObject,kind: String,dir: String,detail: String) -> void:
 		final_hit=index==int(note.note_data["fever_max_taps"])
 	var source := hero.rig["WristR"].global_position
 	var target := hero.position+forward_at(stage.path_follow.position.x)*.85+Vector3.UP*1.10
-	if opponents.has(id) and kind!="parry": target=opponents[id].position+Vector3(0,1.10,0.)
+	var enemy: CampaignActor = opponents.get(id)
+	if enemy and enemy.note_id != id: enemy = null
+	if enemy and kind!="parry": target=enemy.position+Vector3(0,1.10,0.)
 	if not cast_visible:
 		source=point(stage.player.global_position+Vector2(22,-83))
 		target=point(note.position+Vector2(40,-90))
 	if mounted and note.fighter.horse:
 		target=mounted.rider.rig["Torso"].to_global(Vector3(.13,.18,.04))
+	var steel := cast_visible and enemy != null and enemy.form in ["knife","captain"] and kind in ["hold","slash"]
+	if steel:
+		var enemy_sword := enemy.rig["SwordGrip"]
+		var our_sword := hero.rig["SwordGrip"]
+		var nearest := Geometry3D.get_closest_points_between_segments(our_sword.to_global(Vector3.FORWARD*.13),our_sword.to_global(Vector3.FORWARD*.94),
+			enemy_sword.to_global(Vector3.FORWARD*.13),enemy_sword.to_global(Vector3.FORWARD*(.64 if enemy.form=="knife" else .98)))
+		if kind=="hold" and bind_glint.visible: target=bind_glint.position
+		elif nearest[0].distance_to(nearest[1])<.25: target=(nearest[0]+nearest[1])*.5
 	stage._combat_ink.strike(project_point(source),project_point(target),kind,dir,index,final_hit,.72)
 	stage._combat_ink.strokes[-1]["world_origin"]=source
 	stage._combat_ink.strokes[-1]["world_contact"]=target
@@ -823,3 +996,4 @@ func strike(note: NoteObject,kind: String,dir: String,detail: String) -> void:
 		if chapter==1 and note.note_data["id"]==96: bridge_open_ms=Conductor.song_time_ms
 		stage._strike_ms=Conductor.song_time_ms
 		stage._strike_axis=Vector2.from_angle(stage.player._dir_to_angle(dir))*9.
+	return steel and final_hit

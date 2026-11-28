@@ -10,6 +10,7 @@ var stage: GameStage
 var passage: CampaignPassage
 var horse := CampaignActor.new()
 var rider := CampaignActor.new()
+var paper := Sprite2D.new()
 var marks: Array[NoteObject] = []
 var starts := PackedFloat64Array()
 
@@ -17,6 +18,7 @@ func reset() -> void:
 	marks.clear()
 	starts.clear()
 	rider.strokes.clear()
+	paper.hide()
 	hide()
 
 func configure(harbour: CampaignPassage) -> void:
@@ -26,6 +28,13 @@ func configure(harbour: CampaignPassage) -> void:
 	add_child(rider)
 	horse.build("horse")
 	rider.build("general")
+	paper.texture=preload("res://assets/art/campaign/rider_strokes.png")
+	paper.region_enabled=true
+	paper.centered=false
+	paper.offset=Vector2(-128,-210)
+	paper.z_index=9
+	passage.add_child(paper)
+	paper.hide()
 	hide()
 
 func track(ms: float) -> Transform3D:
@@ -92,6 +101,7 @@ func pose(ms: float) -> void:
 		gap=minf(gap,maxf(starts[i]-ms,ms-ending))
 	var opacity := 1.-smoothstep(820.,1460.,gap)
 	visible=opacity>.002
+	paper.visible=visible and passage.cast_mix<1.
 	if not visible: return
 	var period := Conductor.get_ms_per_beat()
 	var rock := trot(ms,period)
@@ -101,12 +111,17 @@ func pose(ms: float) -> void:
 	var direction := 0.
 	var recoil := 0.
 	var fall := 0.
+	var paper_beat := -INF
+	var paper_dir := "right"
 	for i in range(maxi(0,closest-2),mini(marks.size(),closest+2)):
 		var mark := marks[i]
 		var d := mark.note_data
 		var hits: Array=d["sub_hits"] if d["type"]=="slash" else [d]
 		for h: Dictionary in hits:
 			var age := ms-float(h["time_ms"])
+			if age>=-350. and age<300. and absf(age)<absf(ms-paper_beat):
+				paper_beat=float(h["time_ms"])
+				paper_dir=h["dir"]
 			var ready := smoothstep(-350.,-124.,age)*(1.-smoothstep(-105.,-6.,age))
 			var blade := smoothstep(-141.,-4.,age)*(1.-smoothstep(26.,267.,age))
 			var follow := smoothstep(0.,76.,age)*(1.-smoothstep(76.,266.,age))
@@ -120,6 +135,22 @@ func pose(ms: float) -> void:
 			recoil=maxf(recoil,smoothstep(14.,90.,age)*(1.-smoothstep(96.,320.,age)))
 			if mark.fighter.finale and d["state"]=="completed":
 				fall=smoothstep(36.,790.,age)
+	if paper.visible:
+		var frame := roundi(fposmod(ms/period,1.)*30.)%30
+		if is_finite(paper_beat):
+			var strip := (1 if paper_dir=="up" else 2 if paper_dir=="down" else 0)+3*(roundi(paper_beat/period*2.)%2)
+			frame=30+40*strip+clampi(roundi((ms-paper_beat+350.)*.06),0,39)
+		paper.region_rect=Rect2(Vector2(frame%16,frame/16)*Vector2(256,224),Vector2(256,224))
+		var flat := stage.terrain.curve.sample_baked(stage.terrain.sample_distance(ms+LEAD_MS))
+		var root := passage.project_point(horse.position)
+		paper.position=flat.lerp(root,passage.orbit_mix)
+		var pixels := root.distance_to(passage.project_point(horse.position+Vector3.UP))
+		paper.scale=Vector2.ONE*lerpf(100.,pixels,passage.orbit_mix)/70.
+		paper.modulate.a=opacity*(1.-passage.cast_mix)
+	horse.visible=passage.cast_visible
+	rider.visible=passage.cast_visible
+	horse.set_page_opacity(passage.cast_mix)
+	rider.set_page_opacity(passage.cast_mix)
 	var rg := rider.rig
 	rider.transform=horse.transform
 	var saddle := horse.rig["HorseBody"].position+Vector3(0.,.395,.06)

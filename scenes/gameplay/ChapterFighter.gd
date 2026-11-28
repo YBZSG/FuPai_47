@@ -18,6 +18,8 @@ var hand := Vector2.ZERO
 var painted := false
 var paper_root := Vector2.ZERO
 var paper_scale := 1.
+var paper_opacity := 1.
+var pebbles := PackedVector2Array()
 var attacks := PackedFloat64Array()
 
 func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
@@ -85,5 +87,5 @@ func paint(canvas: Node2D,note: NoteObject,opacity: float) -> void:
 	hand=frame*Vector2(palm[0],palm[1])
 	canvas.draw_set_transform_matrix(frame)
 	var source := Rect2(Vector2(key%8,floori(key/8.))*CELL,CELL)
-	canvas.draw_texture_rect_region(STROKES[form],Rect2(-SOLES,CELL),source,Color(Color.WHITE,opacity))
+	canvas.draw_texture_rect_region(STROKES[form],Rect2(-SOLES,CELL),source,Color(Color.WHITE,opacity*paper_opacity))
 	canvas.draw_set_transform(Vector2.ZERO)

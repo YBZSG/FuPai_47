@@ -144,6 +144,10 @@ func _draw() -> void:
 	var enemy := str(note_data["enemy_type"])
 	if state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone"):
 		_enemy(enemy)
+	if fighter and kind=="parry":
+		for at: Vector2 in fighter.pebbles:
+			var tip := to_local(at)
+			Brush.line(self,tip+Vector2(9.,4.),tip,8.,Color(Ink.BLACK,_ink),-.8)
 	if state not in ["missed","completed"]:
 		var original_ink := _ink
 		if kind not in ["note","hold"]:
@@ -158,14 +162,7 @@ func _draw() -> void:
 				_guide(center,_approach)
 				for i in note_data["volley"].size():
 					var shot: Dictionary = note_data["volley"][i]
-					if spatial_world: continue
-					if fighter:
-						var flight := 1.-(float(shot["time_ms"])-Conductor.song_time_ms)/ARROW_FLIGHT_MS
-						if shot["state"]=="pending" and flight>=0. and flight<=1.:
-							if not arrow_origins[i].is_finite(): arrow_origins[i]=fighter.hand
-							var pebble := arrow_origins[i].lerp(center,flight)-Vector2(0,43.*sin(PI*flight))
-							Brush.line(self,pebble+Vector2(9.,4.),pebble,8.,Color(Ink.BLACK,_ink),-.8)
-						continue
+					if fighter or spatial_world: continue
 					if valley and enemy in ["archer_volley","leaf_fan"]:
 						var u := 1.-(float(shot["time_ms"])-Conductor.song_time_ms)/ARROW_FLIGHT_MS
 						if shot["state"]=="pending" and u>=0. and u<=1. and arrow_origins[i].is_finite():
@@ -300,9 +297,12 @@ func _slash(c: Vector2) -> void:
 		draw_circle(c+Vector2((k-(left-1)*0.5)*13,52),3,Color(SILVER,_ink))
 
 func _enemy(kind: String) -> void:
-	if spatial_world: return
 	var resolved := str(note_data["state"]) in ["completed", "missed"]
 	var opacity := _ink * (_hit if resolved else 1.0)
+	if fighter:
+		if not fighter.horse: fighter.paint(self,self,opacity)
+		return
+	if spatial_world: return
 	var ink := Color(Ink.BLACK, opacity * 0.83)
 	if valley and kind == "stone": return
 	var contact := Vector2.ZERO
@@ -313,9 +313,6 @@ func _enemy(kind: String) -> void:
 		var sample := progress * (trail_local_points.size() - 1)
 		var index := floori(sample)
 		contact = trail_local_points[index].lerp(trail_local_points[mini(index + 1, trail_local_points.size() - 1)], sample - index)
-	if fighter:
-		if not fighter.horse: fighter.paint(self,self,opacity)
-		return
 	if valley and kind != "stone":
 		match kind:
 			"straw":

@@ -161,7 +161,7 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 		for seam: Dictionary in document.get("seams",[]):
 			seams.append({"a":role_patches[seam["a_patch"]],"b":role_patches[seam["b_patch"]],"pairs":seam["pairs"]})
 
-func advance(ms: float) -> void:
+func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO) -> void:
 	var elapsed := (ms-previous_ms)*.001
 	var reset := elapsed<0. or elapsed>.25
 	if is_zero_approx(elapsed): return
@@ -176,7 +176,10 @@ func advance(ms: float) -> void:
 		patch["targets"] = targets
 		patch["transform"] = anchor.global_transform
 		# Moving both Verlet samples carries the cut with its wearer without adding velocity.
-		patch["transport"] = Vector3.ZERO if reset else (anchor.global_position-(patch["previous_anchor"] as Vector3))*(float(patch["follow"])/steps)
+		var hem_joints: Array[Node3D] = patch["hem_joints"]
+		var follow: float = patch["follow"]
+		if not hem_joints.is_empty(): follow-=.23*robe_release
+		patch["transport"] = Vector3.ZERO if reset else (anchor.global_position-(patch["previous_anchor"] as Vector3))*(follow/steps)
 		patch["previous_anchor"] = anchor.global_position
 		var guides := PackedVector3Array()
 		var drape := Basis(Vector3.UP,(patch["drape_frame"] as Node3D).global_rotation.y)
@@ -184,7 +187,6 @@ func advance(ms: float) -> void:
 			guides.append((support["node"] as Node3D).to_global(support["local"])+drape*(support["drop"] as Vector3))
 		# A rising knee carries its side of a long robe. The foot clears the
 		# rear vent while the opposite side still drags on the stone.
-		var hem_joints: Array[Node3D] = patch["hem_joints"]
 		if not hem_joints.is_empty():
 			var shifts := PackedVector3Array()
 			for k in hem_joints.size():
@@ -193,7 +195,13 @@ func advance(ms: float) -> void:
 			for i in guides.size():
 				var w := weights[i]
 				var carry := shifts[0]*w.x+shifts[1]*w.y+shifts[2]*w.z+shifts[3]*w.w
-				guides[i] += carry*Vector3(.86,.64,.86)
+				var drop: Vector3 = patch["supports"][i]["drop"]
+				# Roll out the length that was lying on the stone. Adjacent panels
+				# have the same field at the seam, including the painted facings.
+				var back := smoothstep(.14,.75,drop.z)*smoothstep(.26,.96,-drop.y)
+				var hanging := drop.rotated(Vector3.RIGHT,.62*back*robe_release)
+				guides[i] += drape*(hanging-drop)+robe_trail*smoothstep(.20,1.,-drop.y)
+				guides[i] += carry*Vector3(.77,.57,.77)
 		patch["guides"] = guides
 		if reset: patch["last_guides"] = guides
 		var collisions: Array = []
