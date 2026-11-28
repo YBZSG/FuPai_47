@@ -4,6 +4,7 @@ extends Node2D
 const SET := preload("res://scenes/gameplay/CreekSet.tscn")
 const DETAILS := preload("res://assets/world/creek_details.glb")
 const BANK_ART := preload("res://assets/art/creek_side_painting.png")
+const DEPTH_RENDER := preload("res://scenes/gameplay/DepthRendering.gd")
 const ROOF_PIN := Vector3(-8.20,5.449,-74.875)
 const PAINTED_PIN := Vector2(.535,.407)
 var painted_bank := Sprite2D.new()
@@ -61,9 +62,7 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		if float(span["a"])<last_ms: continue
 		if span["kind"] not in ["rock","ascent","pine"]: break
 		bank_end_ms = float(span["b"])
-	view.own_world_3d = true
-	view.msaa_3d = Viewport.MSAA_4X
-	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	DEPTH_RENDER.configure_view(view, Viewport.MSAA_4X)
 	add_child(view)
 	var world := SET.instantiate() as Node3D
 	view.add_child(world)
@@ -95,7 +94,9 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	atmosphere.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	atmosphere.ambient_light_color=Color("#a4b8bd")
 	atmosphere.ambient_light_energy=.12
-	atmosphere.glow_enabled=true
+	atmosphere.glow_enabled=not OS.has_feature("mobile")
+	if OS.has_feature("mobile"):
+		atmosphere.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	atmosphere.glow_intensity=.10
 	atmosphere.glow_hdr_threshold=1.15
 	var sunlight := DirectionalLight3D.new()
@@ -106,6 +107,9 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	sunlight.shadow_bias=.10
 	sunlight.shadow_normal_bias=2.
 	sunlight.directional_shadow_max_distance=60.
+	if OS.has_feature("mobile"):
+		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sunlight.directional_shadow_max_distance = 24.
 	daylight_sky.set_shader_parameter("sun_direction",sunlight.basis.z)
 	world.add_child(sunlight)
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
@@ -220,8 +224,8 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	for name3: String in ["ShaleBanks","EntrySpur","FarSpur"]:
 		cloth_ground.append(world.find_child(name3,true,false) as MeshInstance3D)
 	cloth.set_ground_surfaces(cloth_ground)
-	reflected.world_3d = view.find_world_3d()
 	reflected.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	reflected.world_3d = view.find_world_3d()
 	add_child(reflected)
 	reflected.add_child(mirror)
 	mirror.cull_mask = 1
@@ -230,7 +234,12 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	water = (world.get_node("Stream") as MeshInstance3D).material_override as ShaderMaterial
 	water.set_shader_parameter("pigment",preload("res://assets/art/creek_water_pigment.png"))
 	water.set_shader_parameter("stones",stones)
-	water.set_shader_parameter("reflection",reflected.get_texture())
+	water.set_shader_parameter("painted_reflection",OS.has_feature("mobile"))
+	if OS.has_feature("mobile"):
+		water.set_shader_parameter("reflected_banks",preload("res://assets/art/creek_reflected_banks.png"))
+		water.set_shader_parameter("reflection_interval",Vector2(first_ms-1450.,last_ms+1420.)*.001)
+	else:
+		water.set_shader_parameter("reflection",reflected.get_texture())
 	water.set_shader_parameter("side_paint",BANK_ART)
 	sun_washes.append_array([ink,bark,ridge,bank,costume])
 	print_material.shader = preload("res://scenes/gameplay/CreekPrint.gdshader")
@@ -286,7 +295,8 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	var painted := smootherstep(last_ms+210.,last_ms+1420.,ms) if ashore else 0.
 	var live := scenery > .001 and painted<1.
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
-	reflected.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
+	if not OS.has_feature("mobile"):
+		reflected.render_target_update_mode = SubViewport.UPDATE_ALWAYS if live else SubViewport.UPDATE_DISABLED
 	paper.visible = live
 	paper.z_index = -2 if ashore else 0
 	painted_bank.visible = painted*bank_wash>.001
@@ -298,10 +308,10 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	figure.visible = actors_visible
 	duel.visible = actors_visible and not duel.contacts.is_empty()
 	costume.set_shader_parameter("leaving",coverage if ashore else 1.)
-	var pixels := get_window().size
+	var pixels := DEPTH_RENDER.viewport_size(get_window().size, get_window().size.x)
 	if view.size != pixels:
 		view.size = pixels
-		reflected.size = Vector2i(maxi(128,pixels.x/2),maxi(80,pixels.y/2))
+		if not OS.has_feature("mobile"): reflected.size = Vector2i(maxi(128,pixels.x/2),maxi(80,pixels.y/2))
 	paper.position = area.position
 	paper.scale = area.size/Vector2(pixels)
 	print_material.set_shader_parameter("reveal",scenery)
@@ -387,7 +397,6 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 		var impulse := (1.-exp(-seconds*170.))*exp(-seconds*24.)*(1.-smoothstep(150.,220.,hit_age))*strength
 		camera.position+=camera.basis*(Vector3(.035*sin(seconds*70.),.026*sin(seconds*91.),.075)*impulse)
 		camera.fov-=.95*impulse
-	mirror.fov = camera.fov
 	if painted_bank.visible:
 		# The stone pavilion is the registration point in the side-view underdrawing.
 		var roof := camera.unproject_position(ROOF_PIN)/Vector2(view.size)*area.size
@@ -401,9 +410,11 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 		(painted_bank.material as ShaderMaterial).set_shader_parameter("clock",ms*.001)
 	foot_screen = camera.unproject_position(foot)/Vector2(view.size)
 	traveler_2d_alpha = paper_visibility(foot_screen-Vector2(0,68./area.size.y))
-	var sight := -camera.basis.z
-	mirror.position = Vector3(camera.position.x,-.18-camera.position.y,camera.position.z)
-	mirror.look_at(mirror.position+Vector3(sight.x,-sight.y,sight.z))
+	if not OS.has_feature("mobile"):
+		var sight := -camera.basis.z
+		mirror.fov = camera.fov
+		mirror.position = Vector3(camera.position.x,-.18-camera.position.y,camera.position.z)
+		mirror.look_at(mirror.position+Vector3(sight.x,-sight.y,sight.z))
 	falls.set_shader_parameter("clock",ms*.001)
 	water.set_shader_parameter("clock",ms*.001)
 	ink.set_shader_parameter("foot",foot)

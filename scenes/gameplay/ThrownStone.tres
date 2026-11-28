@@ -1,0 +1,12 @@
+[gd_resource type="SphereMesh" format=3]
+
+[sub_resource type="StandardMaterial3D" id="Ink"]
+shading_mode = 0
+albedo_color = Color(0.254902, 0.262745, 0.227451, 1)
+
+[resource]
+material = SubResource("Ink")
+radius = 0.055
+height = 0.11
+radial_segments = 12
+rings = 5

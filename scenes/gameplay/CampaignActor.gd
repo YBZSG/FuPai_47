@@ -61,6 +61,8 @@ func build(kind: String) -> void:
 	var body := (FORMS[form] as PackedScene).instantiate() as Node3D
 	add_child(body)
 	pigment.shader=preload("res://scenes/gameplay/CampaignFigure.gdshader")
+	if form in ["traveler","knife"]:
+		pigment.shader=preload("res://scenes/gameplay/CampaignTailoredFigure.gdshader")
 	pigment.set_shader_parameter("wash",preload("res://assets/art/costume_brush_wash.png"))
 	for part: Node3D in body.find_children("*","Node3D",true,false):
 		var joint_name := str(part.name) if form in ["traveler","knife"] else str(part.name).get_slice("__",1)

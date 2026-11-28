@@ -15,6 +15,7 @@ var ground: PhysicsDirectSpaceState3D
 var ground_ray := PhysicsRayQueryParameters3D.new()
 var ground_ceiling := -INF
 var costume: ShaderMaterial
+var handheld := OS.has_feature("mobile")
 
 func set_ground_surfaces(surfaces: Array[MeshInstance3D]) -> void:
 	ground = surfaces[0].get_world_3d().direct_space_state
@@ -166,8 +167,14 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 	var reset := elapsed<0. or elapsed>.25
 	if is_zero_approx(elapsed): return
 	previous_ms = ms
-	var steps := 1 if reset else maxi(1,ceili(elapsed*120.-.00001))
+	# Bound catch-up on phones while still sampling moving cuffs and knees
+	# between frames. The collision and sewing passes run on every substep.
+	var frequency := 90. if handheld else 120.
+	var steps := 1 if reset else maxi(1,ceili(elapsed*frequency-.00001))
+	if handheld: steps=mini(steps,3)
 	var dt := 1./120. if reset else elapsed/steps
+	if handheld: dt=minf(dt,1./30.)
+	var iterations := 1 if handheld else ITERATIONS
 	for patch: Dictionary in patches:
 		var anchor: Node3D = patch["anchor"]
 		var rest: PackedVector3Array = patch["rest"]
@@ -258,7 +265,7 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 			patch["positions"] = positions
 			patch["previous"] = previous
 			patch["dt"] = dt
-		for iteration in ITERATIONS:
+		for iteration in iterations:
 			for patch: Dictionary in patches:
 				var positions: PackedVector3Array = patch["positions"]
 				var weights: PackedFloat32Array = patch["weights"]
@@ -279,7 +286,7 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 						var ceiling := positions[lip].y+.025+.40*minf(0.,rest[i].y-rest[lip].y)
 						positions[i].y=minf(positions[i].y,ceiling)
 				patch["positions"] = positions
-				if iteration==2 or iteration==ITERATIONS-1: _collide(patch,false)
+				if iteration==2 or iteration==iterations-1: _collide(patch,false)
 			for seam: Dictionary in seams:
 				var a: Dictionary = seam["a"]
 				var b: Dictionary = seam["b"]

@@ -168,7 +168,20 @@ func _prepare_depth_view(start_ms: float) -> void:
 			var foot := terrain.curve.sample_baked(terrain.sample_distance(ms))
 			var corner := Vector2(foot.x - size.x * _get_camera_anchor_x(ms), terrain.ground_at(ms) + terrain.canopy_camera_offset(ms) - size.y * .65)
 			_place_depth_camera(ms, foot, Rect2(corner, size))
-			RenderingServer.force_draw(false)
+			if OS.has_feature("mobile") and _passage and ms == shots[0]:
+				# Setup runs before the scene tree sends its first transform updates.
+				# Prime the visible bank and lights from the actual entrance camera.
+				var view := _passage.world
+				view.get_camera_3d().force_update_transform()
+				for part: VisualInstance3D in view.find_children("*","VisualInstance3D",true,false):
+					if part.is_visible_in_tree(): part.force_update_transform()
+			if OS.has_feature("mobile") and ms == shots[-1]:
+				if creek:
+					CreekCrossing.DEPTH_RENDER.warm_first_strike(creek.camera, creek.figure, creek.joints["Dao"],
+						creek.joints["SheathedGrip"], creek.blade, Transform3D.IDENTITY, [])
+				else:
+					_passage.warm_combat()
+			else: RenderingServer.force_draw(false)
 		_place_depth_camera(start_ms, path_follow.position, Rect2(camera.position - size * .5, size))
 		return
 
@@ -471,7 +484,7 @@ func _draw() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 
 	var area := Rect2(cam_pos - vp * 0.5, vp)
-	if not _is_defeat_mask_active and not _chapter_paper:
+	if not _is_defeat_mask_active and not _chapter_paper and (not creek or creek.coverage < 1.):
 		var drift := Vector2(sin(path_follow.progress * 0.00007) * 18, 0)
 		var tone := Color.WHITE
 		var paper_rect := Rect2(area.position-Vector2(28,12)+drift,vp+Vector2(56,24))

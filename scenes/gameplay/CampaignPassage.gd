@@ -4,6 +4,8 @@ extends Node2D
 const ACTORS := 2
 const GROUND := 4
 const METRE := .01
+const DEPTH_RENDER := preload("res://scenes/gameplay/DepthRendering.gd")
+const THROWN_STONE := preload("res://scenes/gameplay/ThrownStone.tres")
 # Chart times. The last river crossing stays in depth through the boarding/child coda.
 const DEPTH_PHRASES := [[],
 	[Vector2(15500,35000),Vector2(65500,82500),Vector2(109500,124000)],
@@ -108,10 +110,8 @@ func configure(owner_stage: GameStage) -> void:
 	var route: Dictionary=(charts[chapter] as JSON).data if chapter<4 else (preload("res://assets/world/campaign/harbour_path.json") as JSON).data
 	route_samples=route["samples"]
 	route_step=float(route["step"])
-	world.own_world_3d=true
-	world.msaa_3d=Viewport.MSAA_4X if chapter in [1,2,3] else Viewport.MSAA_2X
-	if chapter>=4: world.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
-	world.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	DEPTH_RENDER.configure_view(world, Viewport.MSAA_4X if chapter in [1,2,3] else Viewport.MSAA_2X)
+	if chapter>=4 and not OS.has_feature("mobile"): world.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
 	add_child(world)
 	world.add_child(lens)
 	world.add_child(bind_glint)
@@ -130,24 +130,26 @@ func configure(owner_stage: GameStage) -> void:
 		bind_glint.mesh=sparkle
 		var glint_ink := ShaderMaterial.new()
 		glint_ink.shader=preload("res://scenes/gameplay/BladeGlint.gdshader")
-		bind_glint.material_override=glint_ink
+		sparkle.material=glint_ink
 		bind_glint.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lens.current=true
 	lens.far=180.
 	if chapter==2: lens.far=240.
-	var contour := MeshInstance3D.new()
-	var page := QuadMesh.new()
-	page.size=Vector2(2.,2.)
-	contour.mesh=page
-	contour.layers=4
-	contour.extra_cull_margin=16384.
-	contour.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var contour_ink := ShaderMaterial.new()
-	contour_ink.shader=preload("res://scenes/gameplay/CampaignContour.gdshader")
-	# Draw after opaque geometry, before water and sword ribbons. Reflection excludes layer 4.
-	contour_ink.render_priority=-120
-	contour.material_override=contour_ink
-	lens.add_child(contour)
+	# The final ink print already outlines the mobile image. Avoid copying the scene color and depth tiles.
+	if not OS.has_feature("mobile"):
+		var contour := MeshInstance3D.new()
+		var page := QuadMesh.new()
+		page.size=Vector2(2.,2.)
+		contour.mesh=page
+		contour.layers=4
+		contour.extra_cull_margin=16384.
+		contour.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var contour_ink := ShaderMaterial.new()
+		contour_ink.shader=preload("res://scenes/gameplay/CampaignContour.gdshader")
+		# Draw after opaque geometry, before water and sword ribbons. Reflection excludes layer 4.
+		contour_ink.render_priority=-120
+		contour.material_override=contour_ink
+		lens.add_child(contour)
 	var environment := WorldEnvironment.new()
 	var atmosphere := Environment.new()
 	atmosphere.background_mode=Environment.BG_SKY
@@ -176,7 +178,9 @@ func configure(owner_stage: GameStage) -> void:
 	atmosphere.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	atmosphere.ambient_light_energy=.19 if night else .13
 	atmosphere.ambient_light_color=Color("#8fa9c7" if night else "#8bafa5")
-	atmosphere.glow_enabled=true
+	atmosphere.glow_enabled=not OS.has_feature("mobile")
+	if OS.has_feature("mobile"):
+		atmosphere.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	atmosphere.glow_intensity=.10 if night else .12
 	atmosphere.glow_hdr_threshold=1.10
 	atmosphere.glow_bloom=0.
@@ -234,6 +238,9 @@ func configure(owner_stage: GameStage) -> void:
 		sunlight.light_energy=1.02 if night else 1.42
 	sunlight.shadow_enabled=true
 	sunlight.directional_shadow_max_distance=65.
+	if OS.has_feature("mobile"):
+		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sunlight.directional_shadow_max_distance = 24.
 	if chapter==2:
 		sunlight.rotation_degrees=Vector3(-28.,103.,0.)
 		sunlight.light_color=Color("#ffebd7")
@@ -243,14 +250,18 @@ func configure(owner_stage: GameStage) -> void:
 		sunlight.shadow_normal_bias=2.0
 	daylight_sky.set_shader_parameter("sun_direction",sunlight.basis.z)
 	world.add_child(sunlight)
-	reflection.world_3d=world.find_world_3d()
 	reflection.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	reflection.world_3d=world.find_world_3d()
 	add_child(reflection)
 	reflection.add_child(mirror)
 	mirror.cull_mask=1
 	mirror.far=lens.far
 	water_ink.shader=preload("res://scenes/gameplay/CampaignWater.gdshader")
-	water_ink.set_shader_parameter("reflection",reflection.get_texture())
+	water_ink.set_shader_parameter("painted_reflection",OS.has_feature("mobile"))
+	if OS.has_feature("mobile"):
+		water_ink.set_shader_parameter("bank_paint",stage._chapter_paper.texture)
+	else:
+		water_ink.set_shader_parameter("reflection",reflection.get_texture())
 	water_ink.set_shader_parameter("wash",preload("res://assets/art/creek_water_pigment.png"))
 	water_ink.set_shader_parameter("moonlit",chapter==5)
 	var scenery := (SETS[chapter] as PackedScene).instantiate() as Node3D
@@ -458,6 +469,12 @@ func stop() -> void:
 	stage.player.modulate.a=1.
 	stage.player.scale=Vector2.ONE
 
+func warm_combat() -> void:
+	var effects: Array[Mesh] = [THROWN_STONE]
+	if bind_glint.mesh: effects.append(bind_glint.mesh)
+	DEPTH_RENDER.warm_first_strike(lens, hero, hero.rig["SwordGrip"], hero.rig["SheathedGrip"],
+		hero.blade, hero.global_transform.affine_inverse(), effects)
+
 func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	if not running: return
 	bind_glint.hide()
@@ -477,15 +494,17 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	(printing.material as ShaderMaterial).set_shader_parameter("reveal",coverage)
 	var ending := chapter>=4 and ms>=117830.
 	world.render_target_update_mode=SubViewport.UPDATE_ALWAYS if printing.visible else SubViewport.UPDATE_DISABLED
-	reflection.render_target_update_mode=SubViewport.UPDATE_ALWAYS if printing.visible and (chapter==1 or chapter>=4) else SubViewport.UPDATE_DISABLED
+	if not OS.has_feature("mobile"):
+		reflection.render_target_update_mode=SubViewport.UPDATE_ALWAYS if printing.visible and (chapter==1 or chapter>=4) else SubViewport.UPDATE_DISABLED
 	stage._chapter_paper.visible=coverage<1.
 	stage.terrain.visible=coverage<1.
 	stage.player.visible=cast_mix<1.
 	stage.player.modulate.a=1.-cast_mix
 	hero.visible=cast_visible
-	var actual := Vector2(stage.get_window().size)
-	world.size=Vector2i((actual*minf(1.,1600./actual.x)).round())
-	reflection.size=Vector2i(maxi(128,world.size.x/2),maxi(80,world.size.y/2))
+	var pixels := DEPTH_RENDER.viewport_size(stage.get_window().size,1600)
+	if world.size != pixels:
+		world.size=pixels
+		if not OS.has_feature("mobile"): reflection.size=Vector2i(maxi(128,pixels.x/2),maxi(80,pixels.y/2))
 	printing.position=rect.position
 	printing.scale=rect.size/Vector2(world.size)
 	hero.position=point(foot)
@@ -603,10 +622,11 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	stage.player.position=project_point(hero.position)-foot if stage.player.visible else Vector2.ZERO
 	stage.player.scale=Vector2.ONE*lerpf(1.,project_point(hero.position).distance_to(project_point(hero.position+Vector3.UP))*METRE,orbit_mix)
 	if mounted: mounted.pose(ms)
-	mirror.fov=lens.fov
-	var sight := -lens.basis.z
-	mirror.position=Vector3(lens.position.x,(-21. if chapter>=4 else -21.2)-lens.position.y,lens.position.z)
-	mirror.look_at(mirror.position+Vector3(sight.x,-sight.y,sight.z))
+	if not OS.has_feature("mobile"):
+		mirror.fov=lens.fov
+		var sight := -lens.basis.z
+		mirror.position=Vector3(lens.position.x,(-21. if chapter>=4 else -21.2)-lens.position.y,lens.position.z)
+		mirror.look_at(mirror.position+Vector3(sight.x,-sight.y,sight.z))
 	water_ink.set_shader_parameter("clock",ms*.001)
 	if chapter!=3:
 		var contacts := PackedVector4Array([Vector4(hero.position.x,hero.position.y,hero.position.z,1.-stage.terrain.flight_at(ms))])
@@ -963,14 +983,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 				if flying:
 					if not projectiles.has(key):
 						var pebble := MeshInstance3D.new()
-						var pebble_mesh := SphereMesh.new()
-						pebble_mesh.radius=.055
-						pebble_mesh.height=.11
-						pebble.mesh=pebble_mesh
-						var ink := StandardMaterial3D.new()
-						ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-						ink.albedo_color=Color("#41433a")
-						pebble.material_override=ink
+						pebble.mesh=THROWN_STONE
 						world.add_child(pebble)
 						projectiles[key]=pebble
 						projectile_origins[key]=actor.rig["StoneHeld" if actor.form=="thrower" else "WristR"].global_position
