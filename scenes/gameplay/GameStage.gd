@@ -66,6 +66,10 @@ func _ready() -> void:
 	_init_sfx()
 	_connect_signals()
 	if endless_range==Vector2.ZERO: chapter_index=GameManager.chapter
+	var figure_ink := ShaderMaterial.new()
+	figure_ink.shader = preload("res://scenes/gameplay/PaperFigure.gdshader")
+	figure_ink.set_shader_parameter("night", chapter_index in [3,5])
+	player.material = figure_ink
 	_chart_data = Campaign.chart(Campaign.path_for(chapter_index) if endless_range!=Vector2.ZERO else GameManager.current_chart_path)
 	_valley = _chart_data["song_id"] == "valley"
 	_backdrop = Ink.landscape(Campaign.PLATES[chapter_index])
@@ -124,6 +128,7 @@ func _ready() -> void:
 		_combat_ink.z_index = 21
 		add_child(_combat_ink)
 		_sage = ValleyDuel.new()
+		_sage.material = figure_ink
 		_sage.z_index = 17
 		add_child(_sage)
 		_sage.configure(terrain, _chart_data["notes"])

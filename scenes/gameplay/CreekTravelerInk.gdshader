@@ -1,6 +1,7 @@
 shader_type spatial;
 uniform float light_blend = 0.;
 render_mode cull_disabled, specular_disabled;
+#include "res://scenes/gameplay/InkFields.gdshaderinc"
 #include "res://scenes/gameplay/CreekGroundContact.gdshaderinc"
 
 // UVs wrap the painted garment from seam to seam, and run cuff to shoulder.
@@ -94,9 +95,9 @@ void fragment() {
 	// Cloth grain stays quieter than the geometry's large light and dark planes.
 	float dye = mix(1.,1.008-.10*pooled_ink+.015*loaded-.025*seam,garment*(1.-painted));
 	vec3 color = base*dye*mix(vec3(1.09,1.035,.95),vec3(.61,.64,.61),shadow);
-	float edge = 1.-smoothstep(.025,.075+.025*pooled_ink,abs(dot(normalize(NORMAL),VIEW)));
+	float facing = abs(dot(normalize(NORMAL),VIEW));
 	float charcoal=1.-smoothstep(.018,.075,max(base.r,max(base.g,base.b)));
-	ALBEDO = mix(color,color*vec3(.48,.55,.52),edge*garment);
+	ALBEDO = color;
 	ALBEDO *= 1.-.40*charcoal;
 	if (folding_fan) {
 		float original = dot(base,vec3(.28,.59,.13));
@@ -105,6 +106,7 @@ void fragment() {
 		vec3 silk = mix(vec3(.32,.335,.277),vec3(.58,.60,.51),smoothstep(.23,.72,wash_line));
 		ALBEDO = mix(vec3(.034,.038,.032),silk,leaf)*mix(.89,1.,1.-shadow);
 	}
+	ALBEDO *= mix(vec3(1.0),vec3(.32,.43,.40),ink_contour(facing)*.92);
 	EMISSION=ALBEDO*(1.-light_blend*.69);
 	ALBEDO*=light_blend;
 }

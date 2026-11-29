@@ -5,8 +5,10 @@ const SET := preload("res://scenes/gameplay/CreekSet.tscn")
 const DETAILS := preload("res://assets/world/creek_details.glb")
 const BANK_ART := preload("res://assets/art/creek_side_painting.png")
 const DEPTH_RENDER := preload("res://scenes/gameplay/DepthRendering.gd")
+const WATER_SURFACE := preload("res://scenes/gameplay/WaterSurface.gd")
 const ROOF_PIN := Vector3(-8.20,5.449,-74.875)
 const PAINTED_PIN := Vector2(.535,.407)
+const WATERLINE_SAMPLES := 24
 var painted_bank := Sprite2D.new()
 var terrain: RouteTerrain
 var landings := PackedVector2Array()
@@ -40,6 +42,7 @@ var wrist_skin: Array[MeshInstance3D] = []
 var ink := ShaderMaterial.new()
 var falls := ShaderMaterial.new()
 var water: ShaderMaterial
+var _water_surface: WATER_SURFACE
 var foot := Vector3.ZERO
 var heading := 0.0
 var blade := ImmediateMesh.new()
@@ -186,6 +189,8 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	(world.get_node("RootCollars") as MeshInstance3D).material_override = ridge
 	falls.shader = preload("res://scenes/gameplay/CreekFall.gdshader")
 	(world.find_child("SpringCascade",true,false) as MeshInstance3D).material_override = falls
+	var stream := world.get_node("Stream") as MeshInstance3D
+	var water_level := stream.global_position.y
 	for profile: Array in preload("res://assets/art/creek_rocks.json").data["wash_bounds"]:
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://scenes/gameplay/CreekShale.gdshader")
@@ -193,10 +198,14 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		var stripes := PackedVector3Array()
 		for v: Array in profile: stripes.append(Vector3(v[0],v[1],v[2]))
 		paint.set_shader_parameter("bounds",stripes)
+		paint.set_shader_parameter("water_level",water_level)
 		shale.append(paint)
 		sun_washes.append(paint)
+	var waterline_radii := PackedFloat32Array()
 	for i in stones.size():
-		(world.find_child("Stone%02d"%i,true,false) as MeshInstance3D).material_override = shale[i%shale.size()]
+		var stone := world.find_child("Stone%02d"%i,true,false) as MeshInstance3D
+		stone.material_override = shale[i%shale.size()]
+		waterline_radii.append_array(_waterline_radii(stone,water_level))
 	var bank := shale[0].duplicate() as ShaderMaterial
 	bank.set_shader_parameter("bank",true)
 	(world.find_child("ShaleBanks",true,false) as MeshInstance3D).material_override = bank
@@ -231,9 +240,11 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	mirror.cull_mask = 1
 	mirror.far = camera.far
 	mirror.fov = camera.fov
-	water = (world.get_node("Stream") as MeshInstance3D).material_override as ShaderMaterial
+	water = stream.material_override as ShaderMaterial
+	water.set_shader_parameter("sun_direction",sunlight.basis.z)
 	water.set_shader_parameter("pigment",preload("res://assets/art/creek_water_pigment.png"))
 	water.set_shader_parameter("stones",stones)
+	water.set_shader_parameter("waterline_radii",waterline_radii)
 	water.set_shader_parameter("painted_reflection",OS.has_feature("mobile"))
 	if OS.has_feature("mobile"):
 		water.set_shader_parameter("reflected_banks",preload("res://assets/art/creek_reflected_banks.png"))
@@ -241,6 +252,9 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	else:
 		water.set_shader_parameter("reflection",reflected.get_texture())
 	water.set_shader_parameter("side_paint",BANK_ART)
+	_water_surface = WATER_SURFACE.new(stream, Rect2(-7.,-82.,14.,103.), .46)
+	GameManager.water_quality_changed.connect(_update_water_quality)
+	_update_water_quality()
 	sun_washes.append_array([ink,bark,ridge,bank,costume])
 	print_material.shader = preload("res://scenes/gameplay/CreekPrint.gdshader")
 	print_material.set_shader_parameter("pigment_grade",true)
@@ -260,6 +274,37 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	painted_bank.material = paper_ink
 	painted_bank.hide()
 	add_child(painted_bank)
+
+func _update_water_quality() -> void:
+	_water_surface.set_geometric(GameManager.uses_geometric_water())
+
+
+func _waterline_radii(stone: MeshInstance3D, water_level: float) -> PackedFloat32Array:
+	# Slice the visible mesh at the water plane. Each radial sample stores its outermost crossing.
+	var vertices := stone.mesh.get_faces()
+	var transform := stone.global_transform
+	var center := stone.global_position
+	var segments := PackedVector2Array()
+	var extent := 0.0
+	for i in range(0,vertices.size(),3):
+		for edge in 3:
+			var a := transform * vertices[i+edge]
+			var b := transform * vertices[i+(edge+1)%3]
+			if (a.y<water_level)==(b.y<water_level): continue
+			var point := a.lerp(b,(water_level-a.y)/(b.y-a.y))-center
+			var crossing := Vector2(point.x,point.z)
+			extent = maxf(extent,crossing.length())
+			segments.append(crossing)
+	var radii := PackedFloat32Array()
+	for sample in WATERLINE_SAMPLES:
+		var ray := Vector2.from_angle(TAU*sample/WATERLINE_SAMPLES)*(extent+.01)
+		var radius := 0.0
+		for i in range(0,segments.size(),2):
+			var crossing: Variant = Geometry2D.segment_intersects_segment(Vector2.ZERO,ray,segments[i],segments[i+1])
+			if crossing is Vector2:
+				radius = maxf(radius,(crossing as Vector2).length())
+		radii.append(radius)
+	return radii
 
 func _slot(x: float) -> float:
 	return clampf((x-landings[0].x)/(landings[1].x-landings[0].x),0,stones.size()-1)

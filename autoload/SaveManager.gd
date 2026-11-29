@@ -61,6 +61,10 @@ func load_data() -> void:
 		GameManager.difficulty = diff_int as GameManager.Difficulty
 	if data.has("auto_fever"):
 		GameManager.auto_fever = bool(data["auto_fever"])
+	var saved_water_quality: Variant = data.get("water_quality", GameManager.WaterQuality.AUTO)
+	GameManager.water_quality = GameManager.WaterQuality.AUTO
+	if saved_water_quality in [GameManager.WaterQuality.AUTO, GameManager.WaterQuality.LIGHT, GameManager.WaterQuality.HIGH]:
+		GameManager.water_quality = int(saved_water_quality) as GameManager.WaterQuality
 	if data.has("audio_offset_ms"):
 		GameManager.audio_offset_ms = clampf(float(data["audio_offset_ms"]), -200.0, 200.0)
 	if data.has("best_scores") and typeof(data["best_scores"]) == TYPE_DICTIONARY:
@@ -75,6 +79,7 @@ func save_data() -> void:
 		"reached": reached,
 		"difficulty": int(GameManager.difficulty),
 		"auto_fever": GameManager.auto_fever,
+		"water_quality": int(GameManager.water_quality),
 		"audio_offset_ms": GameManager.audio_offset_ms,
 		"best_scores": best_scores,
 	}

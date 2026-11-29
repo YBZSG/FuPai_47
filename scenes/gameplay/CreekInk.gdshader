@@ -23,13 +23,13 @@ void fragment() {
 	vec3 base=COLOR.rgb;
 	vec3 ink=base*mix(vec3(.43,.49,.48),vec3(.99,1.,.95),band);
 	ink*=.94+.09*light;
-	float grain=figure ? .12 : .63;
+	float grain=figure ? .12 : .39;
 	ink*=1.+grain*(bloom-.54);
 	if (!figure) {
 		float slope=1.-abs(n.y);
 		float stone_line=place.y*.65+sin(place.z*.32+place.x*.15)*.61+1.9*bloom;
 		float ledge=smoothstep(.57,.78,fract(stone_line))*(1.-smoothstep(.82,.98,fract(stone_line)));
-		ink*=1.-.34*ledge*smoothstep(.12,.65,slope);
+		ink*=1.-.24*ledge*smoothstep(.12,.65,slope);
 		float distant=length(CAMERA_POSITION_WORLD-place);
 		float air=1.-exp(-pow(max(0.,distant-14.)*.0106,1.32));
 		float shade=(1.-smoothstep(.18,.82,length((place.xz-foot.xz)*vec2(1.,1.45))))*exp(-max(foot.y-place.y,0.)*1.7);

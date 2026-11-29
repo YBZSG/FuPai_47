@@ -5,6 +5,7 @@ const ACTORS := 2
 const GROUND := 4
 const METRE := .01
 const DEPTH_RENDER := preload("res://scenes/gameplay/DepthRendering.gd")
+const WATER_SURFACE := preload("res://scenes/gameplay/WaterSurface.gd")
 const THROWN_STONE := preload("res://scenes/gameplay/ThrownStone.tres")
 # Chart times. The last river crossing stays in depth through the boarding/child coda.
 const DEPTH_PHRASES := [[],
@@ -46,6 +47,7 @@ var running := true
 var reflection := SubViewport.new()
 var mirror := Camera3D.new()
 var water_ink := ShaderMaterial.new()
+var _water_surface: WATER_SURFACE
 var route_samples: Array = []
 var route_step := .10
 var night_lamps: Array[Vector4] = []
@@ -328,6 +330,10 @@ func configure(owner_stage: GameStage) -> void:
 		if kind=="Water" and (chapter==1 or chapter>=4):
 			part.material_override=water_ink
 			part.layers=2
+			_water_surface = WATER_SURFACE.new(part, Rect2(-28.,-168.,575.,216.), 1.8)
+	if _water_surface:
+		GameManager.water_quality_changed.connect(_update_water_quality)
+		_update_water_quality()
 	world.add_child(hero)
 	hero.build("traveler")
 	hero.rotation.y=-PI*.5
@@ -363,6 +369,9 @@ func configure(owner_stage: GameStage) -> void:
 	printing.material=ink_print
 	add_child(printing)
 	stage._bursts.hide()
+
+func _update_water_quality() -> void:
+	_water_surface.set_geometric(GameManager.uses_geometric_water())
 
 func _attach_silk(support: MeshInstance3D, model: PackedScene, boat: bool) -> void:
 	var bounds := support.global_transform*support.get_aabb()

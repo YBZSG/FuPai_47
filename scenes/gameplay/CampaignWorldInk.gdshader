@@ -86,7 +86,7 @@ void fragment(){
 			float grain=dot(painted,vec3(.27,.56,.17));
 			float center=kind==6. ? .65 : timber ? .12 : kind==5. ? .24 : .29;
 			float relief=clamp(grain/center,.45,1.65);
-			float strength=kind==6. ? .30 : timber ? .38 : kind==8. ? .10 : kind==3. ? .20 : .30;
+			float strength=kind==6. ? .15 : timber ? .38 : kind==8. ? .10 : kind==3. ? .20 : .30;
 			if(directional_wash && timber)strength=.20;
 			pigment*=mix(1.,relief,strength);
 			pigment=mix(pigment,painted*mix(.55,1.,level),kind==6. ? .04 : .08);
@@ -107,11 +107,7 @@ void fragment(){
 			stone*=mix(.88,1.03,value)*(1.-joint*.22);
 			pigment=mix(pigment,stone,paving*.82);
 		}
-		// Wide pigment deposits, fixed to the surface, keep most paper quiet.
-		float wet=texture(wash,place.xz*.045+place.yy*.019).r;
-		float deposit=1.-smoothstep(.20,.49,wet);
-		pigment*=mix(.93,1.025,smoothstep(.20,.80,value));
-		pigment*=1.-deposit*.10;
+		pigment*=mix(.975,1.018,smoothstep(.20,.80,value));
 		pigment*=1.-edge*.12;
 		if(directional_wash && (kind==3. || (kind==8. && COLOR.r-COLOR.g<=.025))){
 			float mineral=dot(pigment,vec3(.27,.56,.17));
@@ -163,11 +159,6 @@ void fragment(){
 		moon*=1.-edge*.30;
 		float haze=1.-exp(-max(0.,depth-14.)*.018);
 		moon=mix(moon,mist.rgb,haze*.65);
-		for(int i=0;i<lamp_count;i++){
-			float reach=length(place-lamps[i].xyz)/lamps[i].w;
-			float spill=pow(max(0.,1.-reach),2.);
-			moon+=vec3(.23,.105,.025)*spill;
-		}
 		if(kind==8.){
 			float contact=exp(-dot((place.xz-hero_foot.xz)*vec2(1.4,2.4),(place.xz-hero_foot.xz)*vec2(1.4,2.4))*1.4);
 			moon*=1.-contact*.30*(1.-smoothstep(.06,.45,abs(place.y-hero_foot.y)));
@@ -215,7 +206,7 @@ void fragment(){
 			vec2 brush_uv=vec2(place.x*.19+place.z*.12,place.y*.20+place.z*.14);
 			vec3 brush=tile(brush_uv,kind==4. ? vec2(1.,0.) : vec2(1.,1.));
 			float grain=clamp(dot(brush,vec3(.27,.56,.17))*3.7,.42,1.45);
-			umber*=mix(.74,1.12,grain);
+			umber*=mix(.86,1.08,grain);
 			ALBEDO=mix(ALBEDO,umber,.55);
 			EMISSION+=umber*.32;
 		}
@@ -233,6 +224,18 @@ void fragment(){
 		pigment*=night>.5 ? vec3(.53,.62,.81) : vec3(1.04,1.,.92);
 		ALBEDO=mix(ALBEDO,pigment,.58);
 		EMISSION=mix(EMISSION,pigment*(night>.5 ? .52 : .32),.72);
+	}
+	if (night>.5 && !distant && kind!=2. && kind!=9.) {
+		float lamplight = 0.0;
+		for (int i=0; i<lamp_count; i++) {
+			vec3 to_lamp = lamps[i].xyz-place;
+			float distance_squared = dot(to_lamp,to_lamp);
+			float radius = lamps[i].w;
+			float pool = 1.0-smoothstep(.045,.88,distance_squared/(radius*radius));
+			float facing = max(0.0,dot(to_lamp,n)*inversesqrt(max(distance_squared,.01)));
+			lamplight = max(lamplight,pool*(.33+.67*facing));
+		}
+		EMISSION += vec3(.14,.066,.021)*lamplight;
 	}
 	ROUGHNESS=kind==1. ? .27 : .91;
 	SPECULAR=kind==1. ? .60 : .12;

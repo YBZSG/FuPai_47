@@ -7,12 +7,15 @@ enum Difficulty {
 	STANDARD, ## 侠士（标准）
 	HARDCORE, ## 斗士（硬核）
 }
+enum WaterQuality { AUTO, LIGHT, HIGH }
 
 signal difficulty_changed(new_difficulty: Difficulty)
 signal auto_fever_changed(enabled: bool)
+signal water_quality_changed
 
 var difficulty: Difficulty = Difficulty.STANDARD
 var auto_fever: bool = true
+var water_quality: WaterQuality = WaterQuality.AUTO
 var audio_offset_ms: float = 0.0
 var next_intro: int = -1
 var chapter: int = 0
@@ -101,6 +104,21 @@ func set_auto_fever(enabled: bool) -> void:
 	auto_fever = enabled
 	auto_fever_changed.emit(auto_fever)
 	SaveManager.save_data()
+
+
+func uses_geometric_water() -> bool:
+	return water_quality == WaterQuality.HIGH or (water_quality == WaterQuality.AUTO and not OS.has_feature("mobile"))
+
+
+func water_quality_caption() -> String:
+	var level := "高" if uses_geometric_water() else "轻量"
+	return "水面画质　自动（%s）" % level if water_quality == WaterQuality.AUTO else "水面画质　%s" % level
+
+
+func cycle_water_quality() -> void:
+	water_quality = ((int(water_quality) + 1) % WaterQuality.size()) as WaterQuality
+	SaveManager.save_data()
+	water_quality_changed.emit()
 
 
 func restart_stage() -> void:

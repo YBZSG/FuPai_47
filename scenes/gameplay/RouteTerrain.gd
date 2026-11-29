@@ -16,14 +16,14 @@ const BANK_FACES := preload("res://assets/art/campaign/bank_faces.png")
 const ROAD_SURFACES := preload("res://assets/art/campaign/road_surfaces.png")
 var chapter_style := -1
 # 取图集实测的冠顶和根颈，单位为对应区域内的像素。
-const FRAMES := [Rect2(12,103,615,461),Rect2(645,30,664,539),Rect2(26,612,534,566),Rect2(577,646,732,529)]
-const CROWNS := [Vector2(265,16),Vector2(287,17),Vector2(397,18),Vector2(343,16)]
-const ARCHER_PERCH_X := [304.,320.,403.,387.]
+const FRAMES := [Rect2(12,103,615,461),Rect2(645,30,664,539),Rect2(26,612,557,566),Rect2(592,646,761,529)]
+const CROWNS := [Vector2(265,16),Vector2(287,17),Vector2(397,18),Vector2(372,16)]
+const ARCHER_PERCH_X := [304.,320.,403.,416.]
 # 鞋底范围内每九像素取一次树冠轮廓，留三像素压入松针。
 const PERCH_SURFACES := [
 	[10.,9.,10.,11.,14.,17.,18.,18.,19.,23.,28.], [14.,11.,10.,10.,14.,16.,24.,26.,28.,38.,61.],
 	[20.,21.,22.,20.,16.,12.,12.,13.,19.,19.,19.], [14.,16.,17.,13.,10.,9.,14.,28.,33.,37.,41.]]
-const ROOTS := [Vector2(287,442),Vector2(317,519),Vector2(160,546),Vector2(265,505)]
+const ROOTS := [Vector2(287,442),Vector2(317,519),Vector2(160,546),Vector2(294,505)]
 var ink_valley := false
 var soil := PackedVector2Array()
 var grove: Array[Dictionary] = []
@@ -217,6 +217,26 @@ func _plant_landscape() -> void:
 				grove.append({"root":middle,"variant":(i+1)%4,"scale":0.22+0.09*(i%3),"landing":Vector2.INF})
 	soil.append(pins[-1])
 	soil.append(pins[-1]+Vector2(1800,0))
+	var pine_ink: ShaderMaterial
+	if ink_valley:
+		pine_ink = ShaderMaterial.new()
+		pine_ink.shader = preload("res://scenes/gameplay/ValleyPine.gdshader")
+	for tree: Dictionary in grove:
+		var kind := int(tree["variant"])
+		var factor := float(tree["scale"])
+		var root_pos: Vector2 = tree["root"]
+		var pine := Sprite2D.new()
+		pine.texture = TREES
+		pine.centered = false
+		pine.region_enabled = true
+		pine.region_rect = FRAMES[kind]
+		pine.region_filter_clip_enabled = true
+		pine.position = root_pos + Vector2(0,12) - Vector2(ROOTS[kind])*factor
+		pine.scale = Vector2.ONE * factor
+		pine.self_modulate.a = 1.0 if tree["landing"] != Vector2.INF else 0.65
+		pine.material = pine_ink
+		pine.show_behind_parent = true
+		add_child(pine)
 	if ink_valley:
 		var moss_cover := PackedFloat32Array()
 		for i in range(soil.size()-1):
@@ -348,14 +368,6 @@ func _draw() -> void:
 		draw_set_transform_matrix(axes)
 		draw_texture_rect_region(UNDERSTORY,Rect2(-size*Vector2(0.5,0.82),size),region,Color("#eee6cdda"))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	for tree: Dictionary in grove:
-		var root_pos: Vector2 = tree["root"]
-		if root_pos.x < left or root_pos.x > right: continue
-		var kind := int(tree["variant"])
-		var factor := float(tree["scale"])
-		var at := root_pos + Vector2(0,12) - Vector2(ROOTS[kind])*factor
-		var tint := Color.WHITE if tree["landing"] != Vector2.INF else Color(1,1,1,0.65)
-		draw_texture_rect_region(TREES,Rect2(at,FRAMES[kind].size*factor),FRAMES[kind],tint)
 	for id: int in bamboo:
 		var plant := bamboo[id]
 		var x := Vector2(plant["root"]).x
@@ -381,7 +393,7 @@ func _draw() -> void:
 		if ink_valley:
 			for j in range(uv.size()):
 				uv[j].x *= 0.48
-			draw_polygon(poly,PackedColorArray([Color("#adb6aa"),Color("#adb6aa"),Color("#e7dfcb"),Color("#e7dfcb")]),uv,ROCK_WASH)
+			draw_polygon(poly,PackedColorArray([Color("#b5b8a2"),Color("#b5b8a2"),Color("#e7dfcb"),Color("#e7dfcb")]),uv,ROCK_WASH)
 			if moss_ledges[i]:
 				draw_mesh(moss_ledges[i],MOSS_LEDGE)
 		elif chapter_style>0:
@@ -600,8 +612,8 @@ func _make_ledge(index: int, moss_cover: PackedFloat32Array) -> ArrayMesh:
 		var from_right := lerpf(end_cover,cover,smoothstep(0,taper,b.x-p.x))
 		var opacity := minf(from_left,from_right) * smoothstep(0.0,0.43,absf(sin(PI*u)))
 		var tint := Color(Color("#dde0ca"), opacity*0.91)
-		points.append_array(PackedVector2Array([p+Vector2(0,-64), p+Vector2(0,9), p+Vector2(0,77)]))
-		uvs.append_array(PackedVector2Array([Vector2(u,0.08), Vector2(u,0.45), Vector2(u,0.80)]))
+		points.append_array(PackedVector2Array([p+Vector2(0,-64), p+Vector2(0,9), p+Vector2(0,140)]))
+		uvs.append_array(PackedVector2Array([Vector2(u,0.08), Vector2(u,0.45), Vector2(u,0.90)]))
 		colors.append_array(PackedColorArray([tint,tint,Color(tint,0)]))
 		if i < segments:
 			for row in range(2):

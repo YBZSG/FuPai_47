@@ -192,6 +192,8 @@ func _settings() -> void:
 	_page("演奏设置")
 	_action("难度　%s" % GameManager.get_difficulty_name(), func() -> void: GameManager.cycle_difficulty(); _settings())
 	_action("斩意　%s" % ("自动" if GameManager.auto_fever else "手动"), func() -> void: GameManager.set_auto_fever(not GameManager.auto_fever); _settings())
+	var water_quality := _action(GameManager.water_quality_caption(), GameManager.cycle_water_quality)
+	water_quality.pressed.connect(func() -> void: water_quality.text = GameManager.water_quality_caption())
 	offset_text = _copy("音频偏移　%+d ms" % roundi(GameManager.audio_offset_ms))
 	var slider := HSlider.new()
 	slider.min_value = -200

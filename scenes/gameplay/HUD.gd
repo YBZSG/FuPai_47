@@ -116,6 +116,8 @@ func _build_ui() -> void:
 
 	# 左侧按钮区（暂停 / 难度 / 自动手动斩）
 	_pause_btn = _create_ink_button("暂停")
+	_pause_btn.add_theme_constant_override("outline_size",4)
+	_pause_btn.add_theme_color_override("font_outline_color",Color("#f6efdfdf"))
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	top_bar.add_child(_pause_btn)
 
@@ -176,7 +178,7 @@ func _build_ui() -> void:
 	_phrase_label.text = ""
 	_phrase_label.add_theme_font_size_override("font_size", 35)
 	_phrase_label.add_theme_font_override("font",Ink.BRUSH)
-	_phrase_label.add_theme_constant_override("outline_size",3)
+	_phrase_label.add_theme_constant_override("outline_size",5)
 	_phrase_label.add_theme_color_override("font_outline_color",Color("#f6efdfd0"))
 	_phrase_label.add_theme_color_override("font_color", Color(0.14, 0.14, 0.16, 0.9))
 	_phrase_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -293,6 +295,11 @@ func _build_ui() -> void:
 	p_vbox.add_child(settings_row)
 	_diff_btn.reparent(settings_row)
 	_fever_mode_btn.reparent(settings_row)
+	var water_quality := _create_ink_button(GameManager.water_quality_caption())
+	water_quality.pressed.connect(func() -> void:
+		GameManager.cycle_water_quality()
+		water_quality.text = GameManager.water_quality_caption())
+	settings_row.add_child(water_quality)
 	top_bar.move_child(_pause_btn,0)
 	_stage_label.reparent(p_vbox)
 	p_vbox.move_child(_stage_label,1)
@@ -615,6 +622,7 @@ func set_stage_title(title: String) -> void:
 			caption.add_theme_color_override("font_outline_color",Color("#203441c0"))
 			caption.add_theme_constant_override("outline_size",2)
 		_combo_label.add_theme_color_override("font_color",Color("#edba89"))
+		_pause_btn.add_theme_color_override("font_outline_color",Color("#203441e8"))
 		for state: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 			_pause_btn.add_theme_color_override(state,Color("#e8dfc7"))
 

@@ -1,3 +1,5 @@
+#include "res://scenes/gameplay/InkFields.gdshaderinc"
+
 uniform sampler2D wash : repeat_disable, filter_linear_mipmap;
 uniform float hit = 0.0;
 uniform float dissolve = 0.0;
@@ -74,8 +76,7 @@ void fragment(){
 	float shade=smoothstep(.13-aa,.13+aa,lit);
 	vec3 tone=mix(vec3(.37,.48,.49),vec3(1.12,1.10,.98),shade);
 	vec3 paint=base*tone*(1.-.10*pooled*cloth);
-	float rim=1.-smoothstep(.012,.065,abs(dot(normalize(NORMAL),VIEW)));
-	paint*=1.-rim*.32;
+
 	if(lantern.w>0.){
 		vec3 delta=lantern.xyz-world_place;
 		float falloff=1.-smoothstep(.35,lantern.w*1.35,length(delta));
@@ -83,6 +84,8 @@ void fragment(){
 		float lamplight=smoothstep(.05,.38,facing)*falloff;
 		paint+=lamplight*(base*vec3(.46,.23,.05)+vec3(.038,.017,.003));
 	}
+	float facing = abs(dot(normalize(NORMAL),VIEW));
+	paint *= mix(vec3(1.0),vec3(.39,.48,.46),ink_contour(facing)*.83);
 	ALBEDO=mix(paint,vec3(.94,.86,.65),hit);
 	ROUGHNESS=1.;
 }
