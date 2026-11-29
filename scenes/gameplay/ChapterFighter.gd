@@ -19,6 +19,15 @@ var painted := false
 var paper_root := Vector2.ZERO
 var paper_scale := 1.
 var paper_opacity := 1.
+var air := 0.
+var ascent := 0.
+var load_weight := 0.
+const COLUMNS := [-136.,-78.,-34.,0.,34.,78.,136.]
+const ROWS := [-214.,-149.,-107.,-71.,-35.,0.,10.]
+static var pose_grid := PackedVector2Array()
+static var faces := PackedInt32Array()
+var shape := PackedVector2Array()
+var coords := PackedVector2Array()
 var pebbles := PackedVector2Array()
 var attacks := PackedFloat64Array()
 
@@ -41,6 +50,16 @@ func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
 			for stroke: Dictionary in data["sub_hits"]: attacks.append(float(stroke["time_ms"]))
 		_:
 			attacks.append(float(data["time_ms"]))
+	if pose_grid.is_empty():
+		for row in ROWS.size():
+			for col in COLUMNS.size():
+				pose_grid.append(Vector2(COLUMNS[col],ROWS[row]))
+				if row==0 or col==0: continue
+				var n := row*COLUMNS.size()+col
+				var above := n-COLUMNS.size()
+				faces.append_array(PackedInt32Array([above-1,above,n,above-1,n,n-1]))
+	shape.resize(pose_grid.size())
+	coords.resize(pose_grid.size())
 
 func stroke_frame(ms: float) -> float:
 	var next := attacks.bsearch(ms)
@@ -85,8 +104,29 @@ func paint(canvas: Node2D,note: NoteObject,opacity: float) -> void:
 	var hit_age := ms-note.feedback_ms
 	var recoil := smoothstep(5.,85.,hit_age)*(1.-smoothstep(85.,280.,hit_age)) if note._grade!="miss" else 0.
 	var frame := Transform2D(.045*recoil,Vector2.ONE*paper_scale,0.,paper_root)
-	hand=frame*Vector2(palm[0],palm[1])
+	var rest := 1.-smoothstep(0.,17.,pose)*(1.-smoothstep(48.,56.,pose))
+	var breath := sin(ms*.00285+float(note.note_data["id"])*2.1)
+	var weight := Vector2(4.2*breath*rest+4.5*recoil,1.8*cos(ms*.0033)*rest+18.*load_weight)
+	var reaching := smoothstep(-.64,.60,-ascent)
+	hand=frame*paper_pose(Vector2(palm[0],palm[1]),weight,reaching)
 	canvas.draw_set_transform_matrix(frame)
-	var source := Rect2(Vector2(key%8,floori(key/8.))*CELL,CELL)
-	canvas.draw_texture_rect_region(STROKES[form],Rect2(-SOLES,CELL),source,Color(Color.WHITE,opacity*paper_opacity))
+	var sheet: Texture2D=STROKES[form]
+	var source := Vector2(key%8,floori(key/8.))*CELL
+	for i in pose_grid.size():
+		var p := pose_grid[i]
+		shape[i]=paper_pose(p,weight,reaching)
+		coords[i]=(source+(p+SOLES).clamp(Vector2.ONE*.5,CELL-Vector2.ONE*.5))/sheet.get_size()
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),faces,shape,
+		PackedColorArray([Color(Color.WHITE,opacity*paper_opacity)]),coords,PackedInt32Array(),PackedFloat32Array(),sheet.get_rid())
 	canvas.draw_set_transform(Vector2.ZERO)
+
+func paper_pose(p: Vector2,weight: Vector2,reaching: float) -> Vector2:
+	var trunk := smoothstep(0.,109.,-p.y)
+	var boot := 1.-smoothstep(5.,94.,-p.y)
+	var lead := 1.-smoothstep(-32.,26.,p.x)
+	var tuck := lerpf(18.+26.*reaching,43.-34.*reaching,lead)
+	var shift := weight*trunk
+	shift.y-=air*boot*tuck
+	shift.x+=air*boot*(-p.x*.27-13.*lead*reaching)
+	shift.x-=load_weight*9.*sin(PI*clampf(-p.y/109.,0.,1.))
+	return p+shift

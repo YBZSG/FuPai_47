@@ -11,6 +11,7 @@ from mathutils import Vector
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from night_geometry import NightGeometry
+from riverside import plant_clear_of_eaves,river_tree,market,mooring,quay_house,quay_lodge,eaves
 from build_sets import PROJECT, route
 
 spans = route(4)
@@ -59,6 +60,7 @@ def place(s,offset):
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version=0
 g=NightGeometry()
+g.groves=[]
 anchors={}
 def group(name,s):
     g.group=name
@@ -134,21 +136,42 @@ for index,s in enumerate(spans):
         group(f'OppositeBank_{index:02d}',None)
         end=spans[min(index+1,len(spans)-1)]['bx']
         strip('Earth',a,end,17.,39.,lambda t:water+1.35,lambda t:water-.85,'8c9a89')
+        # A continuous orchard bench rises behind the two rows of plaster houses.
+        strip('Earth',a,end,38.9,56.,lambda t:water+1.43+.23*math.sin(t*.063),lambda t:water-.85,'89957e')
         group(f'WaterVillage_{index:02d}',x)
         width=rng.uniform(4.2,7.2); depth=rng.uniform(3.6,5.0)
         hx=x+rng.uniform(-1.4,1.4);hy=22+rng.uniform(0,4);height=rng.uniform(2.8,4.6)
-        g.house(hx,hy,water+1.38,width,depth,height)
+        quay_house(g,hx,hy,water+1.38,width,depth,height)
         face=hy-depth/2-.08
         for side in (-1,1):
             g.window(hx+side*width*.29,face,water+3.,.86,1.06,(index//2+side)%3==0)
         if index%6==2:
-            g.roof(hx,face-.75,water+3.65,width*.91,1.8,.34)
+            eaves(g,hx,face-.75,water+3.65,width*.91,1.8,.34)
             for side in (-1,1):
                 g.beam('DarkWood',(hx+side*width*.39,face-1.36,water+1.35),
                        (hx+side*width*.39,face-1.36,water+3.64),.075)
             g.lantern(hx+width*.27,face-1.28,water+2.60)
         # The stone waterline and the little flights of washing steps join
         # the houses to the river. Both visits use these same footings.
+        # The banks between houses form a working waterfront rather than isolated facades.
+        bank_top=water+1.36
+        group(f'Quayside_{index:02d}',x)
+        clear_x=x+(end-x)*.47
+        adjoining=min(6.,max(3.6,(end-x)*.41))
+        if index%4==0:
+            market(g,clear_x,20.1,bank_top,adjoining,'a1815f' if index%8 else '687f79')
+            mooring(g,clear_x+adjoining*.62,18.1,bank_top)
+        else:
+            quay_house(g,clear_x,23.6,bank_top,adjoining,3.8,2.60)
+            market(g,clear_x,21.64,bank_top,adjoining*.88,'b29164')
+        river_tree(g,x-4.6,43.3+.9*math.sin(index),bank_top,index+2081,'hackberry',1.34)
+        river_tree(g,clear_x+adjoining*.52,27.7,bank_top,index+903,'willow',.99)
+        # Successive roofs rise toward the foot of the hills. Trees break their ridge lines.
+        quay_house(g,x-2.,35.7,bank_top,5.6+.44*(index%3),4.4,3.8)
+        if index%4==2: quay_house(g,clear_x-1.3,32.0,bank_top,5.,4.9,3.15)
+        for sx in (-1,1):
+            g.box('Wall',(clear_x+sx*adjoining*.41,28.3,bank_top+.64),(adjoining*.80,.28,1.28),'adae97')
+            eaves(g,clear_x+sx*adjoining*.41,28.3,bank_top+1.28,adjoining*.84,.64,.14)
         group(f'WashSteps_{index:02d}',x)
         for k in range(5):
             g.box('Stone',(x,16.98-k*.34,water+1.19-k*.23),(2.6+.16*k,.44,.35),'92958b')
@@ -160,8 +183,8 @@ for index,s in enumerate(spans):
         if index%6==2:
             g.boat(x-2.5,13.2,water-.12)
         group(f'WaterVillage_{index:02d}',x)
-        if index%6==0: g.house(x+5.,32.,water+1.38,5.2,4.2,3.)
-        if index%4==0: g.tree(x-4.,19.3,water+1.35,index+601,True)
+        if index%6==0: quay_house(g,x+5.,32.,water+1.38,5.2,4.2,3.)
+        if index%4==0: river_tree(g,x-4.,19.3,water+1.35,index+601,'willow',1.13)
     if not bridge and index%4==1:
         group(f'BoatBuilders_{index:02d}',x)
         g.boat(x,7.3,water-.12)
@@ -180,6 +203,7 @@ end=spans[-1]['bx'];z=level(end)
 group('FortApproach',None)
 strip('Floor',end,end+55,-2.3,2.3,level,lambda t:z-.23,'adae9e')
 strip('Stone',end,end+55,-8.,16.,lambda t:z-.24,lambda t:water-.9,'8f9889')
+strip('Stone',end-3.75,end,2.3,16.,lambda t:z-.24,lambda t:water-.9,'8f9889')
 strip('Earth',end+4,end+58,16.,45.,lambda t:z-.2,lambda t:water-.9,'98a18e')
 gateside=end+15
 group('FortParade',gateside)
@@ -190,13 +214,22 @@ for side in (-1,1):
     for k in range(10):
         g.box('Stone',(gateside+side*(3.64+k*.98),-1.5,top+.30),(.50,.58,.60),'9ba18e')
 g.house(gateside,0.,top,7.8,4.3,2.4,True)
-for i in range(5):
-    xx=end+3+i*5.8;yy=7.+4.*(i%2)
-    group(f'FortShore_{i}',xx)
-    g.house(xx,yy,z,4.6+float(i%2)*1.4,3.8,3.+.4*(i%3))
-    if i%2==0:g.tree(xx-2.7,yy+3.,z,i+71,True)
-    group(f'NightFire_shore_{i}',xx)
-    roof_fire(xx-.28*(i%2),yy,z+3.+.4*(i%3)+(.80 if i%2==0 else 1.12),3.8+.6*(i%3))
+# A raised street branches off the bridge. The first building is the ferry
+# office, with a real entrance under a timber porch; the fort wall crosses the
+# street at end+15 and keeps its own clear strip.
+shore_houses=[(.9,8.8,6.25,4.45,2.72,True),(8.4,13.8,4.15,4.1,4.05,False),
+              (22.4,12.55,5.55,4.3,3.20,False),(32.2,7.8,6.60,4.65,2.85,True)]
+group('ShoreLane',end)
+g.box('Stone',(end+16.1,6.0,z-.17),(38.6,8.2,.22),'8b9281')
+for start,stop in ((end-3.4,gateside-2.7),(gateside+2.7,end+35.4)):
+    g.box('Floor',((start+stop)*.5,4.09,z-.075),(stop-start,3.9,.11),'afb09d')
+for i,(offset,yy,w,d,h,porch) in enumerate(shore_houses):
+    xx=end+offset
+    group(f'FortShore_{i}',end)
+    quay_lodge(g,xx,yy,z-.06,w,d,h,porch)
+    if i!=1:river_tree(g,xx+1.4,22.2+i%3,z,i+71,'hackberry',.91)
+    group(f'NightFire_shore_{i}',end)
+    roof_fire(xx-w*.19,yy,z-.06+.36+h+.32*d+.10,2.75+.23*i)
 group('FortHorizon',end+32)
 g.mountain((end+54,16.,water-.65),(29.,32.,12.),1901)
 g.mountain((end+66,48.,water-.65),(37.,31.,18.),1902)
@@ -237,6 +270,18 @@ for n,sec in enumerate((24.,52.,114.)):
         group(f'NightFire_{n}_{k}',x)
         roof_fire(xx,yy,water+1.35+2.55+.80,2.85+.29*((n+k)%3))
 
+# Dress the approaching ferry and shore opening at the same landmarks in both visits.
+group('FerryFurniture',landing)
+for dx in (-.82,-.30,.20,.71):
+    vs=[]
+    for j in range(14):
+        a=math.pi*j/13
+        yy=-5.40+.68*math.cos(a); zz=water+.33+.68*math.sin(a)
+        vs.extend([(landing+dx-.028,yy,zz),(landing+dx+.028,yy,zz)])
+    g.mesh('Wicker',vs,[(j*2,j*2+1,j*2+3,j*2+2) for j in range(13)],'796045')
+for dx in (-.64,-.30):
+    g.beam('Wood',(landing+dx,-4.9,water+.30),(landing+dx-1.12,-4.27,water+.05),.029,'805f44')
+
 group('RiverSurface',None)
 g.mesh('Water',[(-500.,-480.,water),(890.,-480.,water),(890.,560.,water),(-500.,560.,water)],[(0,1,2,3)],'97aca1')
 mat=bpy.data.materials.new('水门 · 石青淡赭');mat.use_nodes=True
@@ -268,14 +313,16 @@ for name,(vs,fs,colors) in g.groups.items():
     uv=mesh.uv_layers.new(name='Brush')
     for face,color in zip(mesh.polygons,colors):
         rgba=tuple(int(color[i:i+2],16)/255. for i in (0,2,4))+(1.,)
-        face.use_smooth=kind=='Distant'
+        face.use_smooth=kind in ('Distant','Bark','TreeInk')
         for li in face.loop_indices:
             ink.data[li].color_srgb=rgba
             vi=mesh.loops[li].vertex_index;xx,yy,zz=vs[vi]
             if kind=='Fire': uv.data[li].uv=((0,0),(1,0),(1,1),(0,1))[vi%4]
-            elif kind=='Foliage': uv.data[li].uv=((0,1),(1,1),(1,0),(0,0))[vi%4]
+            elif kind in ('Foliage','WillowSpray','BroadSpray','PineSpray'): uv.data[li].uv=((0,1),(1,1),(1,0),(0,0))[vi%4]
             else: uv.data[li].uv=(xx*.31,(yy if abs(face.normal.z)>.55 else zz)*.28)
     if mesh.validate(): raise ValueError('Invalid mesh '+name)
+
+plant_clear_of_eaves(g,water)
 
 def node(name,xyz):
     obj=bpy.data.objects.new(name,None);bpy.context.collection.objects.link(obj);obj.location=xyz

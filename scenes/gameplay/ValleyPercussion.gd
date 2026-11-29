@@ -4,18 +4,19 @@ extends AudioStreamPlayer
 var grid: Dictionary
 var voices := {}
 var performance: AudioStreamPlaybackPolyphonic
+var _stroke_index: int = 0
 
 func _ready() -> void:
 	for voice: String in ["bamboo","skin","stone","bronze","rim"]:
 		voices[voice] = BeatGenerator.create_valley_percussion(voice)
 	var ensemble := AudioStreamPolyphonic.new()
-	ensemble.polyphony = 10
+	ensemble.polyphony = 16
 	stream = ensemble
 	play()
 	performance = get_stream_playback() as AudioStreamPlaybackPolyphonic
 
 func accompany(note: Dictionary, result: String, detail: String, kind: String, now: float) -> float:
-	if result == "miss" or detail == "完破弹列": return 0.0
+	if result == "miss" or detail == "完破弹列" or performance == null: return 0.0
 	var target := float(note["time_ms"])
 	var voice := "bamboo"
 	var gain := -5.0
@@ -64,5 +65,9 @@ func accompany(note: Dictionary, result: String, detail: String, kind: String, n
 	if kind == "note" and note["enemy_type"] == "archer_body":
 		performance.play_stream(voices["skin"],0,gain-6.5,.83)
 	if result == "good": gain -= 2.5
+	_stroke_index += 1
+	# Subtle left/right drumstick asymmetry on non-pitched percussion.
+	if voice != "stone":
+		tuning *= 0.989 if (_stroke_index % 2 == 0) else 1.011
 	performance.play_stream(voices[voice],0,gain,tuning)
 	return accent

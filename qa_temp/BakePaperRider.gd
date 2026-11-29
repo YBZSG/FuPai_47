@@ -8,6 +8,8 @@ func _ready() -> void:
 	GameManager.chapter=4
 	GameManager.current_chart_path=Campaign.path_for(4)
 	super()
+	Conductor.stop_song()
+	_sfx_player.stop()
 	set_process(false)
 	Conductor.set_process(false)
 	judge_engine.set_process(false)

@@ -6,6 +6,7 @@ const ZHAN := preload("res://assets/art/zhan_ink.svg")
 const SWIPE := preload("res://assets/art/menu_brush.png")
 const LEAF := preload("res://assets/art/album_leaf.png")
 static var ui_sounds := {}
+static var _ui_click_seq := 0
 const LANDSCAPES := preload("res://assets/art/landscapes.png")
 const TRAVELER := preload("res://assets/art/traveler_ink.png")
 const BLACK := Color("#26332e")
@@ -86,9 +87,11 @@ static func unfold(item: Control) -> void:
 
 static func sound(from: Node, kind: String) -> void:
 	if not ui_sounds.has(kind): ui_sounds[kind] = BeatGenerator.create_ui_sound(kind)
+	_ui_click_seq += 1
 	var voice := AudioStreamPlayer.new()
 	voice.stream = ui_sounds[kind]
-	voice.volume_db = -13.0
+	voice.volume_db = -12.5
+	voice.pitch_scale = 0.986 if (_ui_click_seq % 2 == 0) else 1.014
 	from.get_tree().root.add_child(voice)
 	voice.finished.connect(voice.queue_free)
 	voice.play()

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ba04x1gd1ay10"
-path="res://.godot/imported/reward_bamboo_print.png-869b39faf3c086fb6a72986ce709b0d7.ctex"
+uid="uid://bcf065r6rlxtb"
+path="res://.godot/imported/watchfire.svg-e48131d6314c46e5561831f68a31cd6c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/reward_bamboo_print.png"
-dest_files=["res://.godot/imported/reward_bamboo_print.png-869b39faf3c086fb6a72986ce709b0d7.ctex"]
+source_file="res://assets/art/seals/watchfire.svg"
+dest_files=["res://.godot/imported/watchfire.svg-e48131d6314c46e5561831f68a31cd6c.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

@@ -1,6 +1,8 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://g7x6nd5h6fr5"]
+
 [sub_resource type="SystemFont" id="Text"]
 font_names = PackedStringArray("KaiTi", "STKaiti", "Noto Serif CJK SC", "Songti SC", "Microsoft YaHei", "Noto Sans CJK SC")
+
 [resource]
 default_font = SubResource("Text")
 default_font_size = 25

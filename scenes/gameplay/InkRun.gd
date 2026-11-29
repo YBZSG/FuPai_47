@@ -144,6 +144,36 @@ static func torso_lean(phase: float,slope: float,drive: float) -> float:
 	var extension := .5+.5*cos((phase-.345)*TAU*2.)
 	return lerpf(-.035,.43+.065*extension,smoothstep(.04,.87,drive))+.015*cos(phase*TAU*2.)-slope*.78
 
+# The route lifts off at .08 and lands at .92. Positions are measured from
+# the path contact in drawing pixels. The near foot catches the landing.
+const LEAP_PHASE := [0., .045, .08, .21, .46, .70, .86, .92, .952, 1.]
+const LEAP_FEET: Array[Vector4] = [
+	Vector4(12,-3,-8,0), Vector4(14,-12,-12,0), Vector4(25,-29,-19,0),
+	Vector4(38,-47,-46,-16), Vector4(28,-50,-27,-45), Vector4(41,-30,-31,-34),
+	Vector4(33,-11,-39,-24), Vector4(25,0,-36,-19), Vector4(22,0,-24,-12), Vector4(7,0,0,-3)]
+# Hip height, trunk pitch, near and far boot pitch.
+const LEAP_BODY: Array[Vector4] = [
+	Vector4(-70,.32,0,.08), Vector4(-54,.50,-.07,.14), Vector4(-76,.31,-.15,.55),
+	Vector4(-77,.20,-.20,.68), Vector4(-70,.27,-.06,.50), Vector4(-74,.12,-.22,.38),
+	Vector4(-73,.08,-.22,.31), Vector4(-71,.16,-.12,.27), Vector4(-49,.53,0,.16), Vector4(-69,.30,0,.07)]
+const LEAP_ARMS: Array[Vector4] = [
+	Vector4(-.24,.54,.46,1.0), Vector4(-.62,.04,-.20,.46), Vector4(.66,1.48,-.67,.10),
+	Vector4(.93,1.68,-.70,.05), Vector4(.48,1.20,-.36,.48), Vector4(.22,.70,.62,1.21),
+	Vector4(.59,.85,.33,.67), Vector4(.66,1.02,.14,.39), Vector4(.25,1.22,-.55,.18), Vector4(-.19,.58,.38,.92)]
+
+static func leap_weight(p: float) -> float:
+	return smoothstep(0.,.044,p)*(1.-smoothstep(.965,1.,p))
+
+static func leap_key(p: float, keys: Array[Vector4]) -> Vector4:
+	var i := clampi(LEAP_PHASE.bsearch(p)-1,0,LEAP_PHASE.size()-2)
+	var prev := maxi(i-1,0)
+	var ahead := mini(i+2,keys.size()-1)
+	var width: float = LEAP_PHASE[i+1]-LEAP_PHASE[i]
+	var u := clampf((p-float(LEAP_PHASE[i]))/width,0.,1.)
+	var m0 := (keys[i+1]-keys[prev])*(width/float(LEAP_PHASE[i+1]-LEAP_PHASE[prev]))
+	var m1 := (keys[ahead]-keys[i])*(width/float(LEAP_PHASE[ahead]-LEAP_PHASE[i]))
+	return keys[i].lerp(keys[i+1],u*u*(3.-2.*u))+m0*(u*(1.-u)*(1.-u))-m1*(u*u*(1.-u))
+
 static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, drive: float, feet: PackedVector2Array,
 		cut: Vector4 = Vector4.ZERO, weight: float = 0., turn: float = 0., air: float = -1., advance: float = 0., push: float = 0.,
 		recoil: float = 0., kneel: float = 0.) -> void:
@@ -162,22 +192,15 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	var off_arm := arm_angles(other,drive)
 	var in_flight := 0.
 	if air>=0.:
-		# Blend limb positions, not the wrapped running clock. The trailing heel
-		# leaves later and the leading sole unfolds before weight returns to it.
-		in_flight = smoothstep(.04,.21,air)*(1.-smoothstep(.85,1.,air))
-		var tuck := sin(PI*smoothstep(.04,.91,air))
-		var reach := smoothstep(.43,.88,air)
-		var trail := sin(PI*smoothstep(.12,.99,air))
-		var gather := smoothstep(0.,.045,air)*(1.-smoothstep(.045,.15,air))
-		var absorb := smoothstep(.86,.95,air)*(1.-smoothstep(.95,1.,air))
-		near_foot=near_foot.lerp(Vector2(10.+15.*tuck+24.*reach,-7.-24.*tuck+5.*reach),in_flight)
-		far_foot=far_foot.lerp(Vector2(-31.+19.*reach+5.*trail,-7.-28.*trail),in_flight)
-		near_pitch=lerpf(near_pitch,.17*tuck-.19*reach,in_flight)
-		far_pitch=lerpf(far_pitch,.13+.26*trail-.12*reach,in_flight)
-		hip.y=lerpf(hip.y,-71.-4.*tuck+3.*reach,in_flight)+8.*gather+11.*absorb
-		lean=lerp_angle(lean,.22+.13*tuck-.10*reach,in_flight)+.06*gather+.09*absorb
-		arm=arm.lerp(Vector2(-.30+.49*reach,.34+.29*reach),in_flight)
-		off_arm=off_arm.lerp(Vector2(.41-.54*reach,.81-.39*reach),in_flight)
+		in_flight = leap_weight(air)
+		var body_key := leap_key(air,LEAP_BODY)
+		var arms := leap_key(air,LEAP_ARMS)
+		near_pitch=lerpf(near_pitch,body_key.z,in_flight)
+		far_pitch=lerpf(far_pitch,body_key.w,in_flight)
+		hip.y=lerpf(hip.y,body_key.x,in_flight)
+		lean=lerp_angle(lean,body_key.y,in_flight)
+		arm=arm.lerp(Vector2(arms.x,arms.y),in_flight)
+		off_arm=off_arm.lerp(Vector2(arms.z,arms.w),in_flight)
 	lean = lerp_angle(lean,deg_to_rad(cut.w),weight)
 	var pressure := sin(TAU*(phase*2.-.12))
 	lean=lerp_angle(lean,.39+.035*pressure,push)
@@ -207,6 +230,7 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	_leg(canvas,hip,near_foot,near_pitch,tint)
 	var belt := Vector2(230,250)
 	var hem_angle := lean*lerpf(1.,.32,sprint)+.06+.08*sin(phase*TAU*2.-.7)*(1.-in_flight)
+	if air>=0.: hem_angle-=.23*sin(TAU*clampf(air-.10,0.,1.))*in_flight
 	var hem := _placed(belt,body*belt,hem_angle,Vector2(.39,.35))
 	canvas.draw_mesh(pieces["hem"],PAINT,hem,tint)
 	canvas.draw_mesh(pieces["coat"],PAINT,body,tint)

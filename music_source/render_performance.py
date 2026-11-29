@@ -1,108 +1,247 @@
-"""Conform YuE2's five instrumental stems to the 60-bar game cue.
+"""Master a YuE2 performance against the chapter's playable score.
 
-python render_performance.py <cue_id> <instrumental_mix.flac>
-The argument is the sum of drums, bass, piano, guitar and other, at unity gain.
+Usage: python music_source/render_performance.py valley /path/to/YuE2/data/media
+Only the five instrumental stems in the studio's media folder are used.
 """
-from pathlib import Path
+import argparse
+import json
+import re
 import subprocess
-import sys
+from bisect import bisect_right
+from pathlib import Path
 
 import numpy as np
-from scipy import signal
-from scipy.io import wavfile
-from scipy.ndimage import gaussian_filter1d
 
-NAME, SOURCE = sys.argv[1:]
-OUTPUT = Path(__file__).resolve().parent.parent / "assets" / "audio"
-RATE = 32000
-audio = np.frombuffer(subprocess.check_output(
-    ["ffmpeg","-v","error","-i",SOURCE,"-ar",str(RATE),"-ac","2","-f","f32le","-"]
-), np.float32).reshape(-1,2)
-mono = signal.resample_poly(audio.mean(axis=1),1,4)
-f,_,spectrum = signal.stft(mono,8000,nperseg=512,noverlap=472)
-log = np.log1p(np.abs(spectrum)*1800)
-def flux(low,high):
-    band = log[(f>=low)&(f<high)]
-    attacks = np.maximum(np.diff(band, axis=1, prepend=band[:,:1]),0).mean(axis=0)
-    return attacks/(np.percentile(attacks,90)+1e-6)
-energy = gaussian_filter1d(.48*flux(35,220)+.32*flux(220,1800)+.20*flux(1800,3900),1.8)
-energy = np.maximum(energy-gaussian_filter1d(energy,45),0)
-centered = energy-energy.mean()
-corr = signal.correlate(centered,centered,method="fft")[len(energy)-1:] / np.arange(len(energy),0,-1)
-period = max(range(75,140), key=lambda i:(corr[i]+.8*corr[2*i]+.45*corr[4*i])*(1-.15*abs(np.log(i/100))))
-lags = np.arange(round(period*.84),round(period*1.17)+1)
-cost = 36*np.log(lags/period)**2
-merit = energy/(np.percentile(energy,90)+1e-6)
-score = np.zeros(len(energy))
-previous = np.full(len(energy),-1,int)
-for i in range(lags[-1],len(energy)):
-    candidates = score[i-lags]-cost
-    k = int(candidates.argmax())
-    score[i] = merit[i]+candidates[k]
-    previous[i] = i-lags[k]
-i = len(energy)-lags[-1]+int(score[-lags[-1]:].argmax())
-beats = []
-while i>=0:
-    beats.append(i/200)
-    i = previous[i]
-beats.reverse()
-first = max(range(min(8,len(beats)-8)),key=lambda i:sum(energy[round(beats[j]*200)] for j in range(i,min(i+32,len(beats)),4)))
-bars = (len(beats)-first-1)//4
-assert bars >= 8
-# Stretch continuous four-bar phrases, keeping instrument articulation and dynamics.
-# Adjacent cuts share the same source beat. Tail overlaps soften reprises.
-def phrase(start,count):
-    a = round(beats[first+start*4]*RATE)
-    b = round(beats[first+(start+count)*4]*RATE)
-    n = count*RATE*2
-    overlap = 640
-    ratio = (b-a)/n
-    source = audio[a:min(len(audio),b+round(RATE*.35))]
-    raw = subprocess.check_output(["ffmpeg","-v","error","-f","f32le","-ar",str(RATE),"-ac","2","-i","-",
-        "-af",f"rubberband=tempo={ratio}:transients=crisp:window=long,apad,atrim=end_sample={n+overlap}",
-        "-f","f32le","-"],input=source.tobytes())
-    return np.frombuffer(raw,np.float32).reshape(-1,2).copy()
+RATE = 48000
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+STEMS = ("drums", "bass", "guitar", "piano", "other")
+# The creek opens up to half time. In the two river chapters, the daytime
+# rowing pulse and the clipped night procession have different dynamics.
+DRUM_LEVEL = {
+    "valley":    (.66, .86, .77, .39, .77, .92, 1.00, .55),
+    "bridge":    (.70, .79, .84, .91, .87, 1.00, .92, .64),
+    "stockade":  (.72, .84, .88, .72, .80, .98, 1.00, .65),
+    "lantern":   (.58, .72, .80, .92, .59, .94, 1.00, .50),
+    "watergate": (.55, .67, .70, .68, .75, .96, .91, .40),
+    "beacons":   (.59, .68, .82, .66, .82, .96, .76, .53),
+}
+# Principal articulation, pitch of the final open string, and stereo spread.
+PALETTE = {
+    "valley": ("wood", 62, .24), "bridge": ("wire", 55, .32),
+    "stockade": ("wood", 50, .18), "lantern": ("wire", 57, .48),
+    "watergate": ("silk", 53, .32), "beacons": ("skin", 50, .19),
+}
 
-blocks = bars//4
-arrangement = list(range(min(14,blocks)))
-while len(arrangement)<14:
-    interior = list(range(1,max(2,blocks-1))) if blocks>=3 else list(range(blocks))
-    arrangement.extend(interior[:14-len(arrangement)])
-starts = [i*4 for i in arrangement[:14]]+[bars-4]
-mix = np.zeros((RATE*120+640,2),np.float32)
-for index,start in enumerate(starts):
-    segment = phrase(start,4)
-    if index:
-        segment[:640] *= np.linspace(0,1,640)[:,None]
-    segment[-640:] *= np.linspace(1,0,640)[:,None]
-    at = index*8*RATE
-    mix[at:at+len(segment)]+=segment
-mix = mix[:RATE*120]
-if NAME == "valley":
-    # 隐士先示范银斩，随后以同一段器乐重奏金斩。保留切口的短交叠。
-    replay = mix[80*RATE:96*RATE].copy()
-    fade = np.linspace(0, 1, 640)[:,None]
-    replay[:640] = mix[96*RATE:96*RATE+640] * (1-fade) + replay[:640]*fade
-    replay[-640:] = replay[-640:] * (1-fade) + mix[112*RATE-640:112*RATE]*fade
-    mix[96*RATE:112*RATE] = replay
-    mix[115*RATE:118*RATE] *= np.linspace(1, 0, 3*RATE)[:,None]
-    mix[118*RATE:] = 0
-mix *= .83/max(.01,np.abs(mix).max())
-# Quiet footwork cues retain the first prototype's one-two-rest-four articulation.
-for beat in range(240):
-    if beat%4==2: continue
-    t = np.arange(round(.2*RATE))/RATE
-    drum = np.sin(2*np.pi*(57*t+1.1*(1-np.exp(-34*t))))*np.exp(-22*t)
-    at = beat*RATE//2
-    mix[at:at+len(t)] += (drum*(.074 if beat%4==0 else .047))[:,None]
-mix[-RATE:] *= np.linspace(1,0,RATE)[:,None]
-mix *= .92/max(.92,np.abs(mix).max())
-pcm = np.int16(mix*32767)
-subprocess.run(["ffmpeg","-v","error","-y","-f","s16le","-ar",str(RATE),"-ac","2","-i","-",
-    "-c:a","libvorbis","-q:a","6","-metadata","artist=YuE2 Studio","-metadata","title="+NAME,
-    str(OUTPUT/f"{NAME}.ogg")],input=pcm.tobytes(),check=True)
-clip = signal.resample_poly(mix[32*RATE:48*RATE].mean(axis=1),1,2)
-clip[:96]*=np.linspace(0,1,96)
-clip[-96:]*=np.linspace(1,0,96)
-wavfile.write(OUTPUT/f"{NAME}_phrase.wav",16000,np.int16(clip*32767))
-print(NAME,"source seconds",round(len(audio)/RATE,2),"measured pulse",round(12000/period,1),"bars",bars,"-> 60 bars / 120 s")
+
+def melody_from_abc(path):
+    # All six scores use single lines in 1/32, with accidentals in the key signature.
+    scale = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+    keys = {"D": {"F": 1, "C": 1}, "G": {"F": 1}, "Dm": {"B": -1},
+            "Am": {}, "F": {"B": -1}}
+    times, pitches = [], []
+    cursor = 0
+    instrument = False
+    for line in path.read_text(encoding="utf8").splitlines():
+        if line.startswith("K:"):
+            alterations = keys[line[2:]]
+        elif line.startswith("V:"):
+            instrument = line.strip() == "V: Ins"
+        elif instrument and not line.startswith("%"):
+            for letter, octave, length in re.findall(r"([A-Ga-gz])([,']*)(\d+)", line):
+                if letter != "z":
+                    note = letter.upper()
+                    pitch = 60 + scale[note] + alterations.get(note, 0)
+                    pitch += 12 * (letter.islower() + octave.count("'") - octave.count(","))
+                    times.append(cursor)
+                    pitches.append(pitch)
+                cursor += int(length)
+    return np.asarray(times), pitches, cursor
+
+
+def read_stem(path):
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "2",
+                                   "-ar", str(RATE), "-f", "f32le", "-"])
+    return np.frombuffer(raw, "<f4").reshape(-1, 2)
+
+
+def render(chapter, media, output):
+    chart = json.loads((ROOT / "data/charts" / f"{chapter}.json").read_text("utf8"))
+    take = json.loads((HERE / "recordings.json").read_text("utf8"))[chapter]
+    phrases = chart["phrases"]
+    end = phrases[-1]["end_ms"] / 1000
+    quarter = 60 / chart["bpm"]
+    unit = quarter / 8
+    starts, pitches, units = melody_from_abc(HERE / f"{chapter}.abc")
+    if abs(units * unit - end) > .00001:
+        raise ValueError(f"{chapter}: score lasts {units * unit}s, chapter lasts {end}s")
+    size = round(end * RATE)
+    mix = np.zeros((size, 2), np.float32)
+    offset = round(take["downbeat_ms"] * RATE / 1000)
+    section_times = np.array([p["start_ms"] / 1000 for p in phrases])
+    tick = np.arange(round(end * 100) + 1) / 100
+    # Automation moves into each new phrase over a quarter, without cutting a take.
+    change = np.r_[0., np.column_stack((section_times[1:] - quarter, section_times[1:])).ravel()]
+    values = np.asarray(DRUM_LEVEL[chapter])
+    drums = np.interp(tick, change, np.r_[values[0], np.column_stack((values[:-1], values[1:])).ravel()])
+    final_action = chart["notes"][-1]["time_ms"] / 1000
+    coda = end - 4 * quarter
+    # The last input resolves into an open fifth. Leave the live decay under it.
+    tail_points = [0, final_action, coda + .30, end - .24, end]
+    backing = np.interp(tick, tail_points, [1, 1, .61, .24, 0])
+    if chapter == "valley":
+        # This performance starts a new swell at the very end of its final note.
+        backing *= np.interp(tick, [0, coda, coda + .85, end], [1, 1, .42, .08])
+    for stem in STEMS:
+        track = read_stem(media / f"{take['song_id']}-{stem}.wav")[offset:offset + size]
+        if len(track) < round(coda * RATE):
+            raise ValueError(f"{chapter}/{stem} ends before the final measure")
+        stem_gain = {"drums": drums, "bass": .91}.get(stem, 1.)
+        level = backing * stem_gain
+        if chapter == "valley" and stem == "other":
+            # On the approach to the second fan exchange, the stones answer alone.
+            level *= np.interp(tick, [0, 55, 55.5, 56.85, 57.5, end], [1, 1, 0, 0, 1, 1])
+        if chapter in ("valley", "beacons") and stem == "drums":
+            rest_start = section_times[6 if chapter == "beacons" else 7]
+            phase = (tick / quarter) % 4
+            breath = np.interp(phase, [0, 1.84, 2.00, 2.84, 3.00, 4], [1, 1, .20, .20, 1, 1])
+            level = level * np.where((tick >= rest_start) & (tick < coda), breath, 1)
+        gain = np.interp(np.arange(len(track)), tick * RATE, level).astype(np.float32)
+        mix[:len(track)] += track * gain[:, None]
+
+    principal, tonic, width = PALETTE[chapter]
+    rng = np.random.default_rng(113 + list(PALETTE).index(chapter))
+    def pitch_at(sec):
+        return pitches[max(0, bisect_right(starts, sec / unit + 1e-6) - 1)]
+
+    def play(sec, voice, midi, gain, pan=0., length=0.):
+        # Modal strings, skin and wood add the written attacks that the free
+        # YuE2 performance glosses over. Different strike positions vary the colour.
+        if voice in ("wire", "silk", "ring"):
+            life = length or (.60 if voice == "wire" else .88)
+            t = np.arange(round(RATE * life)) / RATE
+            f = 440 * 2 ** ((midi - 69) / 12)
+            decay = (.23 if voice == "wire" else .34) if not length else length * .46
+            point = rng.uniform(.19, .27)
+            strike = np.zeros_like(t)
+            for h in range(1, 9):
+                bend = .00012 if voice == "wire" else .000045
+                freq = f * h * (1 + bend * (h*h - 1))
+                weight = np.sin(np.pi * point * h) / h ** 1.18
+                strike += weight * np.exp(-t * (1 + .18 * (h-1)) / decay) * np.sin(2*np.pi*freq*t)
+            strike *= 1 - np.exp(-t * 520)
+        elif voice == "skin":
+            life = .39
+            t = np.arange(round(RATE * life)) / RATE
+            f = 95 * 2 ** ((midi % 5 - 2) / 20)
+            phase = 2*np.pi*(f*t + .68*(1-np.exp(-t*41)))
+            strike = np.sin(phase)*np.exp(-t*13) + .34*np.sin(phase*1.58)*np.exp(-t*29)
+            strike += .11*np.sin(phase*2.24)*np.exp(-t*40)
+            strike *= 1-np.exp(-t*860)
+        else:
+            stone = voice == "stone"
+            life = .52 if stone else .16
+            t = np.arange(round(RATE * life)) / RATE
+            f = 440 * 2 ** ((midi-69)/12) if stone else 760 * 2**((midi%7-3)/16)
+            if voice == "rim":
+                f *= 2.35
+            ratios = (1,2.69,4.18) if stone else (1,1.56,2.82)
+            losses = (6,12,19) if stone else (32,56,92)
+            strike = sum(w*np.sin(2*np.pi*f*r*t)*np.exp(-t*loss)
+                         for w,r,loss in zip((1,.46,.25),ratios,losses))
+            strike *= 1-np.exp(-t*950)
+        noise_count = round(.023 * RATE)
+        noise = rng.standard_normal(noise_count)
+        strike[:noise_count] += np.diff(noise, prepend=noise[0]) * .065 * np.exp(-t[:noise_count]*247)
+        strike[-min(320,len(t)):] *= np.linspace(1,0,min(320,len(t)))
+        sample = (strike / np.max(np.abs(strike)) * gain).astype(np.float32)
+        stereo = np.sqrt(1 + np.array([-pan, pan], np.float32))
+        at = round(sec*RATE)
+        count = min(len(sample), size-at)
+        mix[at:at+count] += sample[:count,None] * stereo
+        # Early room reflection on the opposite side keeps the overdub in the ensemble.
+        at += round(.041*RATE)
+        count = min(len(sample), size-at)
+        if count > 0:
+            mix[at:at+count] += .105 * sample[:count,None] * stereo[::-1]
+
+    # Expose the home motif immediately, especially during the valley's bowed pickup.
+    for beat, degree in [(0,0),(1,7),(3,12)]:
+        play(beat*quarter, "silk" if chapter!="stockade" else "wood", tonic+degree,
+             (.22 if chapter=="valley" else .104) * (1 if beat==0 else .71), width*.35*(-1)**beat)
+    if chapter == "valley":
+        for sec, pan in [(55.5, -.27), (56.5, .24)]:
+            play(sec, "silk", pitch_at(sec), .18, pan)
+    for note in chart["notes"]:
+        sec = note["time_ms"] / 1000
+        kind = note["type"]
+        pan = width * (1 if note.get("dir") in ("right","up") else -1)
+        pitch = pitch_at(sec)
+        voice = principal
+        if note["enemy_type"] == "stone":
+            voice = "stone"
+        if kind == "note":
+            play(sec, voice, pitch, .19 if sec < coda else .13, pan)
+            if note.get("opponent") == "fan_master" or sec == final_action:
+                play(sec, "skin", tonic, .23)
+        elif kind == "hold":
+            release = sec + note["duration_ms"]/1000
+            play(sec, "silk", pitch, .21, pan, release-sec)
+            play(release, "wood", pitch_at(release), .17, -pan)
+        elif kind == "parry":
+            offsets = note.get("volley_offsets_ms", np.linspace(0,note["duration_ms"],4))
+            for i, ms in enumerate(offsets):
+                play(sec+ms/1000, "wood", pitch+i, (.19,.135,.145,.20)[i], (-1)**i * width)
+        elif kind == "slash":
+            hits = {s["offset_ms"] for s in note["sub_hits"]}
+            for offset_ms in sorted(hits | set(note.get("roll_offsets_ms",[]) if sec >= section_times[6] else [])):
+                at = sec + offset_ms/1000
+                strong = offset_ms in hits
+                if strong:
+                    articulation, gain = "wire", .225 if offset_ms == max(hits) else .195
+                elif offset_ms % round(quarter * 500):
+                    articulation, gain = "rim", .165
+                else:
+                    articulation, gain = "wood", .073
+                play(at, articulation, pitch_at(at), gain, width*(1 if at/quarter % 2<1 else -1))
+
+    # Let the final downbeat speak and ring in the two seconds of the closing gesture.
+    for delay, interval, strength, pan in [(0,0,.29,-.17),(.021,7,.17,.22),(.046,12,.13,.09)]:
+        play(coda+delay,"ring",tonic+interval,strength,pan,end-coda-delay+.08)
+    mix[:192] *= np.linspace(0,1,192)[:,None]
+    mix[-round(.055*RATE):] *= np.linspace(1,0,round(.055*RATE))[:,None]
+
+    source = ["ffmpeg","-hide_banner","-nostats","-f","f32le","-ar",str(RATE),"-ac","2","-i","-"]
+    pcm = mix.astype("<f4",copy=False).tobytes()
+    analysis = subprocess.run(source+["-af","loudnorm=print_format=json","-f","null","-"],
+                              input=pcm, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+    log = analysis.stderr.decode()
+    measured, _ = json.JSONDecoder().raw_decode(log[log.rindex("{"):])
+    gain_db = -17.5 - float(measured["input_i"])
+    # Compensated lookahead preserves the chart clock. Vorbis carries the precise end granule.
+    master = f"volume={gain_db:.3f}dB,alimiter=limit=0.82:attack=4:release=65:level=0:latency=1,atrim=end_sample={size}"
+    output.mkdir(parents=True, exist_ok=True)
+    dest = output / f"{chapter}.ogg"
+    subprocess.run(source+["-loglevel","error","-y","-af",master,"-c:a","libvorbis","-q:a","6",
+                           "-metadata","artist=YuE2 Studio / 符拍","-metadata","title="+take["title"],str(dest)],
+                   input=pcm,check=True)
+    # Keep the project's short rehearsal exports cut from the same mastered performance.
+    phrase = phrases[2]
+    first_frame = round(phrase["start_ms"] * RATE / 1000)
+    last_frame = round(phrase["end_ms"] * RATE / 1000)
+    clip_frames = round((phrase["end_ms"] - phrase["start_ms"]) * 16000 / 1000)
+    clip_filter = (f"atrim=start_sample={first_frame}:end_sample={last_frame},asetpts=N/SR/TB,"
+                   f"aresample=16000,afade=t=in:ns=96,afade=t=out:ss={clip_frames-96}:ns=96")
+    subprocess.run(["ffmpeg","-v","error","-y","-i",str(dest),"-af",
+                    clip_filter,
+                    "-ar","16000","-ac","1","-c:a","pcm_s16le",str(output/f"{chapter}_phrase.wav")],check=True)
+    print(f"{chapter}: {size} frames, mix gain {gain_db:+.2f} dB", flush=True)
+
+
+if __name__ == "__main__":
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument("chapter",choices=PALETTE)
+    args.add_argument("media",type=Path)
+    args.add_argument("--output",type=Path,default=ROOT/"assets/audio")
+    opt=args.parse_args()
+    render(opt.chapter,opt.media,opt.output)

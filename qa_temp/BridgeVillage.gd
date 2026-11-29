@@ -69,7 +69,8 @@ func run() -> void:
 		var actor: CampaignActor=_passage.opponents[int(data["id"])]
 		var head := actor.rig["Head"].global_position+Vector3.UP*.15
 		var pixel := _passage.lens.unproject_position(head)
-		var inside := Rect2(Vector2(32,72),Vector2(_passage.world.size)-Vector2(64,104)).has_point(pixel) and not _passage.lens.is_position_behind(head)
+		var uv := pixel/Vector2(_passage.world.size)
+		var inside := Rect2(.025,.10,.95,.855).has_point(uv) and not _passage.lens.is_position_behind(head)
 		encounters+=1
 		if inside: framed+=1
 		else: print("ENEMY_OUT_OF_FRAME ",data["id"]," ",ms," ",pixel)
@@ -84,7 +85,12 @@ func run() -> void:
 		var head := _passage.hero.rig["Head"].global_position+Vector3.UP*.15
 		var obstruction := space.intersect_ray(PhysicsRayQueryParameters3D.create(_passage.lens.global_position,head,8))
 		check(obstruction.is_empty(),"hero head visible at %dms %s"%[ms,str(obstruction.get("position",""))])
-		check(_passage.cast_visible and _passage.printing.visible and not player.visible and not terrain.visible,"shared cast and landscape at %dms"%ms)
+		if ms in [18500.,23500.,32000.,71500.,79500.,116500.]:
+			check(_passage.cast_visible and _passage.printing.visible and not player.visible and not terrain.visible,"full-depth bridge or village at %dms"%ms)
+		elif ms in [15900.,63500.,111500.]:
+			check(_passage.printing.visible and terrain.visible,"both landscapes visible during the reveal at %dms"%ms)
+		else:
+			check(player.visible and terrain.visible and not _passage.printing.visible,"painted route between crossings at %dms"%ms)
 		if "--shots" in OS.get_cmdline_user_args():
 			for frame in 3: await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(OS.get_environment("BRIDGE_CAPTURE")+"/village_%06d.png"%int(ms))
@@ -98,11 +104,32 @@ func run() -> void:
 	_reset_notes(117000.)
 	sample(117400.)
 	var waiting := _passage.porters[0].position
+	var glance := _passage.porters[0].rig["Head"].quaternion
+	var basket := _passage.porters[0].rig["BasketR"].quaternion
+	sample(118550.)
+	check(_passage.porters[0].position.distance_to(waiting)<.001 and glance.angle_to(_passage.porters[0].rig["Head"].quaternion)>.045 and basket.angle_to(_passage.porters[0].rig["BasketR"].quaternion)>.007,"waiting carrier looks across the bridge and balances the load with both feet planted")
+	_reset_notes(117000.)
+	sample(117400.)
 	check(_passage.bridge_open_ms==INF,"grain carriers wait for the final successful strike")
 	judge_engine._on_swipe_detected(1,str(_note_nodes[96].note_data["dir"]),false,117500.)
 	sample(118900.)
 	check(_passage.bridge_open_ms<INF and _passage.porters[0].position.x>waiting.x+.5,"final musical strike releases the grain carriers")
+	var readable := true
+	for ms: float in [119050.,119400.,119750.]:
+		sample(ms)
+		for carrier in _passage.porters:
+			var head := carrier.rig["Head"].global_position
+			var eye := _passage.lens.global_position
+			var top := _passage.lens.unproject_position(head)/Vector2(_passage.world.size)
+			var toe := _passage.lens.unproject_position(carrier.position)/Vector2(_passage.world.size)
+			var frame := Rect2(.04,.08,.92,.84)
+			var block := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,head,8))
+			if not (frame.has_point(top) and frame.has_point(toe) and toe.y-top.y>.10 and block.is_empty()):
+				print("CARRIER_FRAME ",ms," head ",top," foot ",toe," obstacle ",block["collider"].get_parent().name if not block.is_empty() else "-")
+				readable=false
+	check(readable,"three moving carriers stay in the frame, clear of the buildings, from head to foot")
 	if "--shots" in OS.get_cmdline_user_args():
+		sample(118900.)
 		for frame in 3: await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("BRIDGE_CAPTURE")+"/village_118900.png")
 	_reset_notes(117000.)

@@ -2,12 +2,12 @@ class_name CampaignActor
 extends Node3D
 
 const FORMS := {
-	"traveler": preload("res://assets/world/campaign/road_traveler.glb"),
+	"traveler": preload("res://assets/world/hunyuan/hero.glb"),
 	"thrower": preload("res://assets/world/campaign/thrower.glb"),
 	"pole": preload("res://assets/world/campaign/pole.glb"),
 	"captain": preload("res://assets/world/campaign/captain.glb"),
 	"knife": preload("res://assets/world/campaign/night_swordsman.glb"),
-	"general": preload("res://assets/world/campaign/harbour_general.glb"),
+	"general": preload("res://assets/world/hunyuan/rider.glb"),
 	"horse": preload("res://assets/world/campaign/harbour_horse.glb")
 }
 const SWORD_IDLE: Animation = preload("res://assets/world/campaign/sword_idle.tres")
@@ -18,7 +18,6 @@ var rig: Dictionary[String,Node3D] = {}
 var pigment := ShaderMaterial.new()
 var blade := ImmediateMesh.new()
 var strokes: Array[Dictionary] = []
-var cloth: CampaignCloth
 var tailored_cloth: CreekCloth
 var leg_skin: FigureSkin
 var sole_vertices := PackedVector3Array()
@@ -28,6 +27,7 @@ var retreat_ankles: Array[Basis] = []
 var retreat_phase := 0.
 var retreat_weight := 0.
 var lantern := Vector4.ZERO
+var lantern_fill := Vector4.ZERO
 
 func retreat_steps(ms: float,start_ms: float,cycle_ms: float,track: Callable) -> void:
 	# Plant in world space. Sampling the route at landing times also survives seeks.
@@ -64,26 +64,30 @@ func build(kind: String) -> void:
 	if form in ["traveler","knife"]:
 		pigment.shader=preload("res://scenes/gameplay/CampaignTailoredFigure.gdshader")
 	pigment.set_shader_parameter("wash",preload("res://assets/art/costume_brush_wash.png"))
+	if form in ["traveler","general"]:
+		pigment.set_shader_parameter("figure_colors",preload("res://assets/world/hunyuan/figures.png"))
 	for part: Node3D in body.find_children("*","Node3D",true,false):
 		var joint_name := str(part.name) if form in ["traveler","knife"] else str(part.name).get_slice("__",1)
 		rig[joint_name]=part
 		if part is MeshInstance3D: (part as MeshInstance3D).material_override=pigment
 	if form in ["traveler","knife"]:
 		for s: String in ["L","R"]: rig["Shoe"+s]=rig["Soft boot "+s]
-		leg_skin=FigureSkin.new(rig)
 		tailored_cloth=CreekCloth.new()
 		var pattern: JSON=preload("res://assets/world/campaign/road_cloth.json") if form=="traveler" else preload("res://assets/world/campaign/night_cloth.json")
 		tailored_cloth.configure([rig],[pattern.data],pigment)
+	leg_skin=FigureSkin.new(rig)
 	if form!="horse":
 		for side: String in ["L","R"]:
 			boots[side]=(rig["Shoe"+side] as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	if form=="traveler":
 		var shoe := rig["ShoeL"] as MeshInstance3D
 		var vertices: PackedVector3Array=shoe.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		for vertex: Vector3 in vertices: sole_vertices.append(shoe.transform*vertex)
-	if form in ["thrower","pole"]:
-		cloth=CampaignCloth.new()
-		cloth.build(self)
+		var profile := PackedVector2Array()
+		for vertex in vertices:
+			var local := shoe.transform*vertex
+			profile.append(Vector2(local.y,local.z))
+		for edge in Geometry2D.convex_hull(profile):
+			sole_vertices.append(Vector3(0.,edge.x,edge.y))
 	var trace := MeshInstance3D.new()
 	trace.mesh=blade
 	var ink := ShaderMaterial.new()
@@ -98,15 +102,13 @@ func set_page_opacity(weight: float) -> void:
 	if weight==page_opacity: return
 	page_opacity=weight
 	pigment.set_shader_parameter("page_opacity",weight)
-	if cloth:
-		for dye: ShaderMaterial in cloth.pigments: dye.set_shader_parameter("page_opacity",weight)
 
-func light_from_lantern(anchor: Vector4) -> void:
-	if lantern==anchor: return
+func light_from_lantern(anchor: Vector4, fill: Vector4) -> void:
+	if lantern==anchor and lantern_fill==fill: return
 	lantern=anchor
+	lantern_fill=fill
 	pigment.set_shader_parameter("lantern",anchor)
-	if cloth:
-		for dye: ShaderMaterial in cloth.pigments: dye.set_shader_parameter("lantern",anchor)
+	pigment.set_shader_parameter("lantern_fill",fill)
 
 func hero_pose(ms: float, actor: Player) -> void:
 	hero_body(ms,actor)
@@ -114,16 +116,19 @@ func hero_pose(ms: float, actor: Player) -> void:
 
 func finish_dressed_pose(ms: float) -> void:
 	leg_skin.follow_pose()
-	for side: String in ["L","R"]:
-		var forearm := rig["Wrist"+side].quaternion.inverse()
-		(rig["Anatomical hand "+side] as MeshInstance3D).set_instance_shader_parameter("forearm_rotation",Vector4(forearm.x,forearm.y,forearm.z,forearm.w))
+	if form=="knife":
+		for side: String in ["L","R"]:
+			var forearm := rig["Wrist"+side].quaternion.inverse()
+			(rig["Anatomical hand "+side] as MeshInstance3D).set_instance_shader_parameter("forearm_rotation",Vector4(forearm.x,forearm.y,forearm.z,forearm.w))
 	tailored_cloth.advance(ms)
 
 func hero_body(ms: float, actor: Player) -> void:
 	var phase := actor.stride_phase*.25
 	var cycle := phase*TAU
 	var air := actor.jump_phase
-	var flight := sin(PI*clampf(air,0.,1.)) if air>=0. else 0.
+	var flight := InkRun.leap_weight(air)
+	var jump_body := InkRun.leap_key(air,InkRun.LEAP_BODY) if air>=0. else Vector4.ZERO
+	var jump_arms := InkRun.leap_key(air,InkRun.LEAP_ARMS) if air>=0. else Vector4.ZERO
 	var drive := actor.run_drive
 	var weight := actor._cut_weight
 	var advance := actor.footwork_weight*(1.-flight)
@@ -132,10 +137,11 @@ func hero_body(ms: float, actor: Player) -> void:
 	var lean := -InkRun.torso_lean(fposmod(phase,1.),actor.ground_angle,drive)
 	# On the way up the trunk follows the push, then opens before the reaching foot.
 	var air_turn := sin(TAU*clampf(air,0.,1.))
-	lean=lerpf(lean,-.23-.10*air_turn,flight)
+	lean=lerpf(lean,-jump_body.y,flight)
 	lean=lerpf(lean,-deg_to_rad(cut.w),weight)
 	var twist := .11*sin(cycle)*(1.-weight)+.48*actor._cut_turn*sin((1.-actor._slash_alpha)*PI)*weight
-	rig["Pelvis"].position=Vector3(.014*sin(cycle),lerpf(.89,.84,drive)+.025*cos(2.*cycle)+.04*flight,0.)
+	rig["Pelvis"].position=Vector3(.014*sin(cycle),lerpf(.89,.84,drive)+.025*cos(2.*cycle),0.)
+	rig["Pelvis"].position.y=lerpf(rig["Pelvis"].position.y,.13-.0092*jump_body.x,flight)
 	rig["Pelvis"].position=rig["Pelvis"].position.lerp(Vector3(-.024*transfer,.817+.012*cos(actor.footwork_phase*TAU*2.),-.035),advance)
 	var pressure := sin(2.*cycle-.75)
 	lean=lerpf(lean,-.245-.034*pressure,actor.push_weight)
@@ -145,11 +151,9 @@ func hero_body(ms: float, actor: Player) -> void:
 	for side: float in [-1.,1.]:
 		var suffix := "L" if side<0. else "R"
 		var p := fposmod(phase+(.5 if side>0. else 0.),1.)
-		var sole := actor.run_feet[0 if side<0. else 1]
-		var descent := smoothstep(.50,.96,air)
-		var airborne := Vector2(lerpf(-8.,43.,descent),-37.+31.*descent) if side<0. else Vector2(-49.+30.*descent,-43.+33.*descent)
-		sole=sole.lerp(airborne,flight)
-		var pitch := -InkRun.shoe_pitch(p,drive)*(1.-flight)*.55
+		var foot_index := 0 if side<0. else 1
+		var sole := actor.jump_feet[foot_index] if air>=0. else actor.run_feet[foot_index]
+		var pitch := lerpf(-InkRun.shoe_pitch(p,drive)*.55,-(jump_body.z if side<0. else jump_body.w),flight)
 		pitch=lerpf(pitch,0.,advance)
 		var clearance := INF
 		var rolling := Basis(Vector3.RIGHT,pitch)
@@ -158,8 +162,10 @@ func hero_body(ms: float, actor: Player) -> void:
 		var run := InkRun.arm_angles(p,drive)
 		var shoulder := run.x-lean
 		var elbow := run.y-run.x
-		shoulder=lerpf(shoulder,.20-.22*side+.24*air_turn*side,flight)
-		elbow=lerpf(elbow,.78+.16*side+.14*air_turn,flight)
+		var upper := jump_arms.x if side>0. else jump_arms.z
+		var lower := jump_arms.y if side>0. else jump_arms.w
+		shoulder=lerpf(shoulder,upper-lean,flight)
+		elbow=lerpf(elbow,lower-upper,flight)
 		var wrist := -.20
 		if side>0.:
 			shoulder=lerp_angle(shoulder,deg_to_rad(cut.x)-lean,weight)
@@ -234,13 +240,12 @@ func enemy_pose(ms: float,note: NoteObject,air: float=0.,compression: float=0.,a
 	var recoil := smoothstep(0.,70.,hit_age)*(1.-smoothstep(120.,430.,hit_age)) if note._grade!="miss" else 0.
 	var push := 1. if data["type"]=="hold" and data["state"]=="active" else 0.
 	if form in ["thrower","pole"]:
-		bridge_body(ms,age,push,recoil,ms-previous_contact,air,compression,ascent)
+		bridge_body(ms,age,push,recoil,ms-previous_contact,air,compression,ascent,data["type"]=="parry",direction)
 		pigment.set_shader_parameter("hit",(1.-smoothstep(0.,75.,hit_age))*.13 if hit_age>=0. else 0.)
-		cloth.bridge_pose(ms,age,push,hit_age if note._grade!="miss" else INF,ms-previous_contact,air,self)
 		if form=="thrower": rig["StoneHeld"].visible=data["type"]=="parry" and age<0.
 		return
-	var breath := sin(ms*.004+float(data["id"]))
-	rig["Pelvis"].position=Vector3(0,.71-.035*prep+.018*breath-.13*compression+.045*air,-.06*strike+.07*recoil)
+	var breath := sin(ms*.0032+float(data["id"]))
+	rig["Pelvis"].position=Vector3(.027*breath-.04*strike+.035*recoil,.77-.045*prep+.012*breath-.13*compression+.045*air,.045*prep-.072*strike+.075*recoil)
 	rig["Torso"].rotation=Vector3(-.10+.12*prep-.27*strike+.30*recoil-.14*push-.18*air-.14*compression,.30*prep-.55*strike,.06*recoil)
 	if form=="captain":
 		rig["Pelvis"].position.y-=.045*prep+.065*strike
@@ -252,9 +257,10 @@ func enemy_pose(ms: float,note: NoteObject,air: float=0.,compression: float=0.,a
 		rig["Torso"].rotation.x+=.08*retreat_weight
 	for side: float in [-1.,1.]:
 		var s := "L" if side<0. else "R"
-		var step := Vector3(side*.16,.04,side*.33-.14*strike)
+		var step := Vector3(side*.15,.04,side*.23)
 		if not retreat_feet.is_empty(): step=retreat_feet[0 if side<0. else 1]
-		var folded := Vector3(side*.13,.23+.17*maxf(ascent,0.) if side<0. else .39,.37 if side<0. else -.31)
+		var descent := smoothstep(-.72,.55,-ascent)
+		var folded := Vector3(side*.13,lerpf(.37,.075,descent) if side<0. else lerpf(.19,.31,descent),lerpf(-.13,-.29,descent) if side<0. else .25)
 		step=step.lerp(folded,air)
 		CreekCrossing.place_boot(rig,s,step,-.22*air)
 		if not retreat_feet.is_empty() and air==0.: rig["Ankle"+s].global_basis=retreat_ankles[0 if side<0. else 1]
@@ -271,6 +277,7 @@ func enemy_pose(ms: float,note: NoteObject,air: float=0.,compression: float=0.,a
 		var delayed := captain_time(age)
 		var previous_delayed := captain_time(ms-previous_contact)
 		knife_stroke(ms,delayed,direction,recoil,air,push,previous_delayed,previous_direction)
+		leg_skin.follow_pose()
 	pigment.set_shader_parameter("hit",(1.-smoothstep(0.,75.,hit_age))*.13 if hit_age>=0. else 0.)
 	trail(ms,strike>.4 and form not in ["thrower","pole"],false)
 
@@ -280,7 +287,7 @@ func captain_time(age: float) -> float:
 	if age<0.: return lerpf(-165.,0.,(age+80.)/80.)
 	return age
 
-func bridge_body(ms: float,age: float,push: float,recoil: float,previous_age: float=INF,air: float=0.,compression: float=0.,ascent: float=0.) -> void:
+func bridge_body(ms: float,age: float,push: float,recoil: float,previous_age: float=INF,air: float=0.,compression: float=0.,ascent: float=0.,ranged := true,direction := "right") -> void:
 	var windup := smoothstep(-420.,-160.,age)*(1.-smoothstep(-150.,10.,age))
 	var release := smoothstep(-160.,0.,age)*(1.-smoothstep(80.,360.,age))
 	var follow := smoothstep(0.,100.,age)*(1.-smoothstep(160.,380.,age))
@@ -289,22 +296,26 @@ func bridge_body(ms: float,age: float,push: float,recoil: float,previous_age: fl
 		windup=lerpf(windup,smoothstep(-420.,-160.,previous_age)*(1.-smoothstep(-150.,10.,previous_age)),overlap)
 		release=lerpf(release,smoothstep(-160.,0.,previous_age)*(1.-smoothstep(80.,360.,previous_age)),overlap)
 		follow=lerpf(follow,smoothstep(0.,100.,previous_age)*(1.-smoothstep(160.,380.,previous_age)),overlap)
-	var breath := sin(ms*.003)*.006
-	rig["Pelvis"].position=Vector3(.02*windup-.025*release,.68-.025*windup-.045*push+breath,.05*windup-.045*release+.045*recoil)
+	var breath := sin(ms*.0031+float(note_id)*2.23)
+	var balance := sin(ms*.00195+float(note_id)*1.71)
+	var ready := .785 if form=="thrower" else .766
+	rig["Pelvis"].position=Vector3(.027*balance+.048*windup-.058*release+.036*recoil,ready-.048*windup-.050*push+.009*breath,.088*windup-.084*release+.072*recoil)
 	rig["Pelvis"].rotation=Vector3.ZERO
-	rig["Torso"].rotation=Vector3(-.08+.08*windup-.18*release+.20*recoil-.16*push,.42*windup-.47*release-.15*follow,0)
-	rig["Head"].rotation=Vector3(.03,-.18*windup+.20*release,0)
+	rig["Torso"].rotation=Vector3(-.07+.10*windup-.20*release+.21*recoil-.16*push,.14*balance+.46*windup-.51*release-.13*follow,-.035*balance+.07*windup-.075*release)
+	rig["Head"].rotation=Vector3(.035+.022*breath,-rig["Torso"].rotation.y*.68,-rig["Torso"].rotation.z*.64)
 	rig["Pelvis"].position.y+=.045*air-.13*compression
 	rig["Torso"].rotation.x-=.15*air+.13*compression
 	if not retreat_feet.is_empty():
-		rig["Pelvis"].position.y-=.04*retreat_weight
+		rig["Pelvis"].position.y-=.095*retreat_weight
 		rig["Pelvis"].position.x+=.025*sin(retreat_phase*TAU)*retreat_weight
 	for i in 2:
 		var side := -1. if i==0 else 1.
 		var suffix := "L" if i==0 else "R"
-		var foot := Vector3(side*.18,.04,side*.26)
+		var stagger := .19+.05*cos(float(note_id)*1.93) if form=="thrower" else .236
+		var foot := Vector3(side*(.181 if form=="thrower" else .194),.04,side*stagger)
 		if not retreat_feet.is_empty(): foot=retreat_feet[i]
-		var folded := Vector3(side*.14,.24+.14*maxf(ascent,0.) if i==0 else .38,.33 if i==0 else -.28)
+		var descent := smoothstep(-.72,.55,-ascent)
+		var folded := Vector3(side*.14,lerpf(.37,.08,descent) if i==0 else lerpf(.21,.33,descent),lerpf(-.12,-.28,descent) if i==0 else .25)
 		foot=foot.lerp(folded,air)
 		CreekCrossing.place_boot(rig,suffix,foot,0.)
 		rig["Ankle"+suffix].global_basis=global_basis if retreat_ankles.is_empty() or retreat_feet.is_empty() else retreat_ankles[i]
@@ -312,28 +323,77 @@ func bridge_body(ms: float,age: float,push: float,recoil: float,previous_age: fl
 		foot.y-=(floor_error if retreat_feet.is_empty() else minf(floor_error,0.))*(1.-air)
 		CreekCrossing.place_boot(rig,suffix,foot,0.)
 		rig["Ankle"+suffix].global_basis=global_basis if retreat_ankles.is_empty() or retreat_feet.is_empty() else retreat_ankles[i]
-		rig["Coat"+suffix].rotation=Vector3(-.10-.12*release,side*.04,side*.08)
+		rig["Coat"+suffix].rotation=Vector3(-.10-.20*follow-.28*air,side*(.04+.09*windup),side*(.08+.12*air))
 		rig["Ribbon"+suffix].rotation=Vector3(-.12*release,.06*sin(ms*.007+side),0)
 		rig["RibbonEnd"+suffix].rotation=Vector3(.08*sin(ms*.009+side),0,0)
 	if form=="thrower":
-		var hand := throw_hand(age).lerp(throw_hand(previous_age),overlap)
+		var hand: Vector3
+		var offhand := Vector3(-.215,.90,-.18).lerp(Vector3(-.27,1.06,-.37),windup)
+		if ranged:
+			hand=throw_hand(age).lerp(throw_hand(previous_age),overlap)
+		else:
+			var strike_goal := Vector3(.12,1.30,-.39) if direction=="up" else Vector3(.07,.99,-.39) if direction=="down" else Vector3(-.06,1.15,-.36) if direction=="left" else Vector3(.26,1.13,-.41)
+			hand=Vector3(.235,.91,-.13).lerp(Vector3(.30,1.12,.035),windup).lerp(strike_goal,release)
+			offhand=Vector3(-.19,1.10,-.20).lerp(Vector3(-.28,.88,.035),release)
+		hand+=Vector3(.019*balance,.012*breath,0.)*(1.-release)
 		hand=hand.lerp(Vector3(.22,1.18,-.21),recoil)
-		place_hand("R",hand)
-		rig["WristR"].global_basis=global_basis*Basis(Vector3.RIGHT,-.7*windup+.5*release)
-		place_hand("L",Vector3(-.27,.95,-.20).lerp(Vector3(-.39,1.12,.10),windup).lerp(Vector3(-.28,1.10,-.25),recoil))
+		place_hand("R",hand,Vector3(.23,-.52,.24))
+		place_hand("L",offhand.lerp(Vector3(-.22,1.17,-.21),recoil),Vector3(-.19,-.51,.20))
+		for s: String in ["L","R"]:
+			rig["Wrist"+s].global_basis=rig["Elbow"+s].global_basis*Basis(Vector3.RIGHT,-.18 if s=="L" else -.22+.26*release)
 	else:
 		var staff := rig["Pole"]
-		var axis := Vector3(-.62,.10,-.78).normalized()
-		axis=axis.slerp(Vector3(-.50,.61,-.62).normalized(),windup)
-		axis=axis.slerp(Vector3(-.23,-.09,-.97).normalized(),release*.65)
+		var axis := Vector3(-.95,.18+.14*balance,.14+.10*balance).normalized()
+		var high := .65 if direction=="down" else -.24 if direction=="up" else .33
+		axis=axis.slerp(Vector3(-.74,high,-.16).normalized(),windup)
+		axis=axis.slerp(Vector3(-.38,-.23 if direction=="down" else .35 if direction=="up" else -.07,-.91).normalized(),release)
 		axis=axis.slerp(Vector3(-.95,.08,-.30).normalized(),push)
-		staff.position=Vector3(.02,1.02,-.19)+Vector3(.05,.03,.16)*windup+Vector3(-.02,-.08,-.10)*release+Vector3(0,-.10,-.04)*push+Vector3(0,.08,.06)*recoil
+		staff.position=Vector3(.018,1.045+.023*breath,-.17)+Vector3(.056,.065,.12)*windup+Vector3(-.047,-.025,-.12)*release+Vector3(0,-.075,-.04)*push+Vector3(0,.08,.06)*recoil
 		staff.basis=Basis(Quaternion(Vector3.FORWARD,axis))
+		# Each palm rolls around the shaft towards its own forearm. Its centre
+		# stays at the grip, even when the forward elbow is above the rear one.
+		var centres := PackedVector3Array()
+		for suffix: String in ["L","R"]:
+			var station := .28 if suffix=="L" else -.28
+			var shoulder := to_local(rig["Shoulder"+suffix].global_position)
+			var pose := staff_grip(suffix,staff.position+axis*station,axis)
+			centres.append(shoulder+pose.basis*Vector3(0,-.098,-.018)-axis*station)
+		var left := centres[0]
+		var right := centres[1]
+		var span := left.distance_to(right)
+		var reach := rig["ElbowL"].position.length()+rig["WristL"].position.length()-.002
+		if maxf(staff.position.distance_to(left),staff.position.distance_to(right))>reach:
+			var far := left if staff.position.distance_squared_to(left)>staff.position.distance_squared_to(right) else right
+			var closest := far+(staff.position-far).limit_length(reach)
+			if maxf(closest.distance_to(left),closest.distance_to(right))>reach+.00001:
+				var mid := (left+right)*.5
+				var rim := (staff.position-mid).slide((right-left).normalized())
+				closest=mid+rim.limit_length(sqrt(maxf(0.,reach*reach-span*span*.25)))
+			staff.position=closest
 		for suffix: String in ["L","R"]:
 			var grip := staff.position+axis*(-.28 if suffix=="R" else .28)
-			var wrist := Basis(Vector3.UP,atan2(-axis.x,-axis.z))
-			place_hand(suffix,grip-wrist*Vector3(0,-.098,-.018))
-			rig["Wrist"+suffix].global_basis=global_basis*wrist
+			var pose := staff_grip(suffix,grip,axis)
+			var goal := grip-pose.basis*Vector3(0,-.098,-.018)
+			place_hand(suffix,goal,pose.origin-to_local(rig["Shoulder"+suffix].global_position))
+			rig["Wrist"+suffix].global_basis=global_basis*pose.basis
+	leg_skin.follow_pose()
+
+## The elbow lies on a circle around the shaft, one upper-arm length from
+## the shoulder. Taking the lower elbow solution keeps both wrists unbroken.
+func staff_grip(side: String,grip: Vector3,shaft: Vector3) -> Transform3D:
+	var shoulder := to_local(rig["Shoulder"+side].global_position)
+	var upper_length := rig["Elbow"+side].position.length()
+	var flex := clampf((grip-shoulder).dot(shaft)*1.3,-.45,.45)
+	var lever := Basis(Vector3.RIGHT,flex)*rig["Wrist"+side].position+Vector3(0,-.098,-.018)
+	var centre := grip-shaft*lever.dot(Vector3.FORWARD)
+	var span := centre-shoulder
+	var radial := span.slide(shaft)
+	var radius := lever.slide(Vector3.FORWARD).length()
+	var cosine := clampf((span.length_squared()+radius*radius-upper_length*upper_length)/(2.*radius*maxf(radial.length(),.0001)),-1.,1.)
+	var tangent := radial.normalized()
+	var fingers := tangent*cosine-shaft.cross(tangent)*sqrt(maxf(0.,1.-cosine*cosine))
+	var wrist := Basis.looking_at(shaft,-fingers)
+	return Transform3D(wrist,grip-wrist*lever)
 
 func throw_hand(age: float) -> Vector3:
 	var ready := Vector3(.29,.89,-.13)
@@ -347,7 +407,7 @@ func throw_hand(age: float) -> Vector3:
 func _knife_shape(age: float,direction: String) -> Array:
 	# Wrist positions and blade axes describe readable silhouettes in actor space.
 	var ready := Vector3(.265,.84,-.085)
-	var ready_axis := (Vector3(.16,-.94,-.28) if form=="knife" else Vector3(-.11,.94,-.32)).normalized()
+	var ready_axis := (Vector3(.16,-.81,-.55) if form=="knife" else Vector3(-.11,.94,-.32)).normalized()
 	var poses: Array
 	match direction:
 		"up": poses=[Vector3(.32,.72,-.10),Vector3(.16,1.22,-.43),Vector3(.05,1.49,-.23),Vector3(.12,-.78,-.62),Vector3(0,.76,-.65),Vector3(-.12,.96,-.25),-.25,.30]
@@ -393,30 +453,50 @@ func knife_stroke(ms: float,age: float,direction: String,recoil: float,air: floa
 	rig["Torso"].rotation.y=turn*(1.-recoil*.65)*(1.-push*.75)+.24*recoil
 	var shoulder := to_local(rig["ShoulderR"].global_position)
 	var motion := SWORD_IDLE.position_track_interpolate(0,t)
-	hand=hand.lerp(shoulder+Vector3(motion.x*.48,motion.y*.89,motion.z*.44-.11),idle)
+	hand=hand.lerp(shoulder+Vector3(motion.x*.48,motion.y*.89,motion.z*.33-.15),idle)
 	hand=hand.lerp(Vector3(.29,1.04,-.18),recoil*.70)
 	hand=hand.lerp(Vector3(.20,.94,-.25),push)
-	var pole := SWORD_IDLE.position_track_interpolate(1,t)
-	place_hand("R",hand,Vector3(.11,-.35,.12).lerp(pole,idle))
-	rig["WristR"].global_basis=global_basis*Basis(axis)*rig["SwordGrip"].basis.inverse()
+	aim_sword(hand,Basis(axis))
 	var other := SWORD_IDLE.position_track_interpolate(2,t)
-	var counterbalance := to_local(rig["ShoulderL"].global_position)+Vector3(other.x*.25,other.y*.82,other.z*.32+.10)
+	var counterbalance := to_local(rig["ShoulderL"].global_position)+Vector3(other.x*.25,other.y*.82-.080,other.z*.20-.105)
 	counterbalance+=Vector3(-.04*absf(turn),.08*air,-.09*turn)
 	counterbalance=counterbalance.lerp(Vector3(-.23,1.14,-.23),recoil*.8)
-	place_hand("L",counterbalance.lerp(Vector3(-.14,1.08,-.35),push),SWORD_IDLE.position_track_interpolate(3,t)*Vector3(.30,1.,1.))
-	rig["WristL"].global_basis=global_basis*Basis(Vector3.RIGHT,-.20+.85*push)
+	place_hand("L",counterbalance.lerp(Vector3(-.14,1.08,-.35),push),Vector3(-.30,-.18,.70))
+	rig["WristL"].basis=Basis(Vector3.RIGHT,-.09+.26*push)*Basis(Vector3.FORWARD,.10)
 	rig["Head"].global_basis=global_basis*Basis(Vector3.UP,-.10+.14*turn)*Basis(Vector3.RIGHT,-.025-.055*air+.095*recoil)
+
+## The chart fixes the blade direction. Let the elbow travel with the grip so
+## reaching a high or low guard never requires folding the palm back over the cuff.
+func aim_sword(hand_at: Vector3,blade_frame: Basis) -> void:
+	var upper := rig["ShoulderR"]
+	var forearm := rig["ElbowR"]
+	var wrist := rig["WristR"]
+	var shoulder_at := to_local(upper.global_position)
+	var reach := hand_at-shoulder_at-Vector3(.40,-.66,.43)*forearm.position.length()
+	reach/=sqrt(reach.length_squared()+.0144)
+	var palm := blade_frame*rig["SwordGrip"].basis.inverse()
+	var rest_axis := wrist.position.normalized()
+	var blade_axis := -blade_frame.z
+	var roll_from := (palm*rest_axis).slide(blade_axis).normalized()
+	var roll := atan2(blade_axis.cross(roll_from).dot(reach),1.16+roll_from.dot(reach))
+	palm=Basis(blade_axis,roll)*palm
+	var fore_dir := (palm*rest_axis+.42*reach).normalized()
+	var elbow_dir := hand_at-shoulder_at-fore_dir*wrist.position.length()
+	var outside := Vector3(.80,-.50,.32).normalized()
+	var clearance := elbow_dir.dot(outside)
+	elbow_dir=elbow_dir.slide(outside)+outside*(.085+.5*(clearance+sqrt(clearance*clearance+.0016)))
+	upper.global_basis=global_basis*Basis(Quaternion(forearm.position.normalized(),elbow_dir.normalized()))
+	forearm.global_basis=global_basis*Basis(Quaternion(palm*rest_axis,fore_dir))*palm
+	wrist.global_basis=global_basis*palm
 
 func meet_blade(contact: Vector3,weight: float) -> void:
 	var wrist := rig["WristR"]
-	var to_bind := contact-wrist.global_position
+	wrist.quaternion=wrist.quaternion.slerp(Quaternion.from_euler(Vector3(-.15,.10,.06)),weight)
 	var grip := rig["SwordGrip"]
-	var axis := -grip.basis.z.normalized()
-	var perpendicular := grip.position.slide(axis)
-	var along := sqrt(maxf(.0001,to_bind.length_squared()-perpendicular.length_squared()))
-	var point := wrist.global_basis*(perpendicular+axis*along)
-	var turn := Quaternion(point.normalized(),to_bind.normalized())
-	wrist.global_basis=Basis(Quaternion.IDENTITY.slerp(turn,weight))*wrist.global_basis
+	var shoulder := rig["ShoulderR"]
+	var depth := clampf(shoulder.global_position.distance_to(contact)-.22,.20,.61 if form=="knife" else .91)
+	FigureSkin.meet_contact(shoulder,rig["ElbowR"],grip.to_global(Vector3.FORWARD*depth),contact,
+		global_basis*Vector3(.76,-.70,.36),weight)
 
 func lowest_sole(side: String) -> Vector3:
 	var shoe := rig["Shoe"+side]
@@ -439,23 +519,9 @@ func settle_on_roof(space: PhysicsDirectSpaceState3D) -> void:
 	position.y+=correction
 
 func place_hand(suffix: String,target: Vector3,bend_hint: Vector3=Vector3.ZERO) -> void:
-	var upper := rig["Shoulder"+suffix]
-	var fore := rig["Elbow"+suffix]
-	var wrist := rig["Wrist"+suffix]
-	var shoulder := to_local(upper.global_position)
-	var delta := target-shoulder
-	var length_a := fore.position.length()
-	var length_b := wrist.position.length()
-	var reach := clampf(delta.length(),absf(length_a-length_b)+.001,length_a+length_b-.001)
-	var axis := delta.normalized()
 	var bend := Vector3(-1. if suffix=="L" else 1.,-.25,.15)
 	if bend_hint!=Vector3.ZERO: bend=bend_hint
-	bend=(bend-axis*bend.dot(axis)).normalized()
-	var along := (length_a*length_a+reach*reach-length_b*length_b)/(2.*reach)
-	var elbow := shoulder+axis*along+bend*sqrt(maxf(0.,length_a*length_a-along*along))
-	upper.global_basis=global_basis*Basis(Quaternion(fore.position.normalized(),(elbow-shoulder).normalized()))
-	fore.global_basis=global_basis*Basis(Quaternion(wrist.position.normalized(),(shoulder+axis*reach-elbow).normalized()))
-	wrist.global_basis=global_basis
+	FigureSkin.place_hand(self,rig,suffix,target,bend)
 
 func trail(ms: float,active: bool,gold: bool) -> void:
 	while not strokes.is_empty() and (ms<float(strokes[0]["ms"]) or ms-float(strokes[0]["ms"])>100.): strokes.pop_front()

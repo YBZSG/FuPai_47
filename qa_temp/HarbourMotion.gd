@@ -24,10 +24,26 @@ func inspect() -> void:
 	var cast := _passage.mounted
 	var horse := cast.horse
 	var rider := cast.rider
+	var skin := horse.rig["Legs"] as MeshInstance3D
+	var vertices: PackedVector3Array=skin.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var skeleton := horse.leg_skin.skeleton
+	for leg: String in CampaignRider.LEGS:
+		var gaps := PackedFloat32Array()
+		for joint: String in [leg,leg+"Shin",leg+"Hoof"]:
+			var bone := skeleton.find_bone("Cloth"+joint)
+			var joint_center := skin.to_local(skeleton.to_global(skeleton.get_bone_global_rest(bone).origin))
+			var gap := INF
+			for vertex in vertices:
+				gap=minf(gap,vertex.distance_to(joint_center))
+			gaps.append(gap)
+		check(gaps[0]<.18 and gaps[1]<.095 and gaps[2]<.075,"%s leg mesh fits shoulder/hip, knee and hoof: %.3f / %.3f / %.3f m"%[leg,gaps[0],gaps[1],gaps[2]])
 	var drift := 0.
 	var max_gap := 0.
 	var swing_peak := 0.
 	var planted := 0
+	var knee_forward := INF
+	var eye_forward := 1.
+	var iron_gap := 0.
 	var last_tip := Vector3.ZERO
 	var max_tip := 0.
 	var tip_ms := 0.
@@ -54,9 +70,15 @@ func inspect() -> void:
 		if not cast.visible:
 			faults+=1
 			break
-		var actual := rider.rig["Pelvis"].global_position
+		var actual := rider.rig["Pelvis"].global_position-horse.global_basis.y*CampaignRider.SEATED_HIP_HEIGHT
 		var seat := horse.rig["HorseBody"].to_global(Vector3(0,.395,.06))
 		max_gap=maxf(max_gap,actual.distance_to(seat))
+		eye_forward=minf(eye_forward,rider.rig["Head"].global_basis.z.dot(horse.global_basis.z))
+		for s: String in ["L","R"]:
+			var ankle:=rider.rig["Ankle"+s]
+			var knee:=rider.rig["Shin"+s]
+			knee_forward=minf(knee_forward,rider.to_local(ankle.global_position).z-rider.to_local(knee.global_position).z)
+			iron_gap=maxf(iron_gap,rider.rig["Stirrup"+s].global_position.distance_to(ankle.global_position))
 		for i in 4:
 			var p := fposmod(ms/period-CampaignRider.OFFSETS[i],1.)
 			var leg: String=CampaignRider.LEGS[i]
@@ -77,7 +99,9 @@ func inspect() -> void:
 		last_tip=tip
 	check(planted>550 and drift<.012,"trot stance samples %d, worst hoof displacement %.5f m"%[planted,drift])
 	check(swing_peak>.085 and swing_peak<.155,"swing clearance %.4f m"%swing_peak)
-	check(max_gap<.018,"maximum pelvis to saddle offset %.5f m through four accents"%max_gap)
+	check(max_gap<.018,"maximum seat contact drift %.5f m through four accents"%max_gap)
+	check(knee_forward>.14 and iron_gap<.002,"rider knees lead heels by %.3f m or more; stirrup slip %.5f m"%[knee_forward,iron_gap])
+	check(eye_forward>.70,"helmet and eyes follow the ride through every strike, forward dot %.3f"%eye_forward)
 	check(max_tip<.30,"peak blade tip travel per 1/120 s %.4f m at %.1f ms"%[max_tip,tip_ms])
 	var last := cast.marks[-1]
 	last._grade="perfect"

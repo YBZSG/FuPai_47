@@ -185,7 +185,27 @@ func _entry(i: int) -> void:
 	bg.texture = Ink.landscape(Campaign.PLATES[i])
 	_copy(Campaign.ENTRIES[i][1])
 	if i < SaveManager.cleared:
-		_copy("已藏符印　%s\n本章最高分　%d" % [Campaign.REWARDS[i], int(SaveManager.best_scores.get(Campaign.IDS[i], 0))])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation",22)
+		sheet.add_child(row)
+		var seal := TextureRect.new()
+		seal.texture = Campaign.seal_prints[i]
+		seal.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		seal.custom_minimum_size = Vector2(104,104)
+		seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(seal)
+		var legend := VBoxContainer.new()
+		legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		legend.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(legend)
+		var name_label := Ink.label(Campaign.REWARDS[i],34)
+		name_label.add_theme_font_override("font",Ink.BRUSH)
+		legend.add_child(name_label)
+		var detail := Ink.label(Campaign.REWARD_DETAILS[i],23,Ink.SOFT)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		legend.add_child(detail)
+		_copy("本章最高分　%d" % int(SaveManager.best_scores.get(Campaign.IDS[i], 0)))
 	_action("返回见闻录", _journal)
 
 func _settings() -> void:

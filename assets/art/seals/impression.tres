@@ -1,0 +1,30 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="SealInk"]
+code = "shader_type canvas_item;
+varying vec2 sheet;
+varying float pressure;
+void vertex() {
+	sheet = VERTEX;
+	pressure = COLOR.a;
+}
+void fragment() {
+	// Each drawing is square, including the three cells in the ability strip.
+	vec2 p = sheet * (2.0 * TEXTURE_PIXEL_SIZE.y);
+	float worn = .012*sin(37.0*p.x + 4.0*p.y) + .013*sin(29.0*p.y - 7.0*p.x);
+	float edge = max(abs(p.x), abs(p.y)) + worn;
+	vec2 uv = UV + .14*p*vec2(TEXTURE_PIXEL_SIZE.x/TEXTURE_PIXEL_SIZE.y, 1.0);
+	vec4 art = texture(TEXTURE, uv);
+	float value = dot(art.rgb, vec3(.30,.59,.11));
+	float carving = art.a * (.33 + .67*smoothstep(.08,.71,value)) * (1.0-smoothstep(.76,.82,edge));
+	float rule = 1.0-smoothstep(.014,.037,abs(edge-.84));
+	float grain = .5 + .5*sin(27.0*p.x - 37.0*p.y)*sin(19.0*p.y + 33.0*p.x);
+	vec3 red = mix(vec3(.51,.16,.115), vec3(.67,.25,.16), grain*.72);
+	vec3 paper = vec3(.99,.91,.72);
+	vec3 print_color = mix(red,paper,max(carving,rule*.80));
+	print_color = mix(print_color,paper,smoothstep(.92,.95,edge));
+	COLOR = vec4(print_color,(1.0-smoothstep(.945,.985,edge))*pressure);
+}"
+
+[resource]
+shader = SubResource("SealInk")

@@ -1,5 +1,7 @@
 shader_type sky;
 
+global uniform float beat_pulse;
+
 uniform sampler2D cloud_pigment : source_color,repeat_enable,filter_linear_mipmap;
 uniform vec3 sun_direction = vec3(.97,.174,-.17);
 uniform float clock = 0.;
@@ -23,8 +25,10 @@ void sky(){
 	float distance=length(EYEDIR-sun);
 	vec3 sky=mix(horizon.rgb,zenith.rgb,smoothstep(-.035,.48,height));
 	vec3 gold=mix(vec3(1.,.77,.40),vec3(.52,.68,.83),night);
-	sky+=gold*(.20*exp(-distance*5.)+.16*exp(-distance*17.))*mix(1.,.25,night);
-	float angle=atan(EYEDIR.x,-EYEDIR.z)/TAU;
+	float pulse=1.0+.11*beat_pulse;
+	sky+=gold*(.20*exp(-distance*5.)+.16*exp(-distance*17.))*mix(1.,.28,night)*pulse;
+	float horiz_len2 = EYEDIR.x*EYEDIR.x + EYEDIR.z*EYEDIR.z;
+	float angle = horiz_len2 > 1e-8 ? atan(EYEDIR.x,-EYEDIR.z)/TAU : 0.0;
 	vec4 cloud=bank(vec2(angle*3.2+clock*.0007,.86-height*3.1));
 	float warmth=.32*exp(-distance*3.5);
 	vec3 pigment=mix(cloud.rgb*vec3(.90,.98,1.02),cloud.rgb*vec3(1.09,1.03,.91),warmth);
@@ -46,5 +50,9 @@ void sky(){
 		sky=mix(sky,distant,ridge.a*.54);
 	}
 	float disc=1.-smoothstep(.019,.023,distance);
-	COLOR=mix(sky,mix(vec3(1.65,1.30,.81),vec3(.92,.94,1.04),night),disc*(1.-cloud.a*.53));
+	vec3 final_sky=mix(sky,mix(vec3(1.65,1.30,.81),vec3(.92,.94,1.04),night),disc*(1.-cloud.a*.53));
+	// Subtle TPDF dither to prevent 8-bit sky gradient banding.
+	float n1=fract(52.9829189*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
+	float n2=fract(52.9829189*fract(dot(floor(FRAGCOORD.xy)+vec2(17.,31.),vec2(.06711056,.00583715))));
+	COLOR=max(final_sky+vec3((n1-n2)*(1.0/255.0)),vec3(0.0));
 }

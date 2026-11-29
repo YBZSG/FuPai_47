@@ -49,6 +49,14 @@ func _ready() -> void:
 			2: excerpts=[Vector2(15600.,20100.),Vector2(40600.,42800.)]
 			4: excerpts=[Vector2(59100.,62300.)]
 			5: excerpts=[Vector2(73750.,79050.),Vector2(115480.,118850.)]
+	if "--cast-review" in OS.get_cmdline_user_args():
+		match GameManager.chapter:
+			0: excerpts=[Vector2(8150.,9600.),Vector2(52100.,54800.),Vector2(65400.,68700.)]
+			1: excerpts=[Vector2(70700.,73300.),Vector2(115850.,119850.)]
+			2: excerpts=[Vector2(18180.,20700.),Vector2(83200.,85800.)]
+			3: excerpts=[Vector2(31100.,34050.),Vector2(63300.,66000.)]
+			4: excerpts=[Vector2(66700.,68700.),Vector2(117850.,119980.)]
+			5: excerpts=[Vector2(116100.,119980.)]
 	if "--night-orbit-review" in OS.get_cmdline_user_args():
 		excerpts=[Vector2(27500.,42500.)]
 	if "--night-complete-review" in OS.get_cmdline_user_args():
@@ -147,13 +155,22 @@ func _strike(dir: String, ms: float) -> void:
 	else: judge_engine._on_swipe_detected(1,dir,false,ms)
 
 
+func _finish_recording() -> void:
+	set_process(false)
+	Conductor.stop_song()
+	_sfx_player.stop()
+	if _valley: _accompaniment.stop()
+	await get_tree().create_timer(.18).timeout
+	get_tree().quit()
+
+
 func _process(delta: float) -> void:
 	super(delta)
 	if recording_coda and _stage_cleared:
 		coda_elapsed+=delta
 		if coda_elapsed>=.80:
 			print("CAPTURED 1 gameplay excerpts through chapter ",GameManager.chapter+1," clear, score ",judge_engine.score)
-			get_tree().quit()
+			_finish_recording()
 		return
 	if not capturing or not Conductor.is_playing: return
 	var ms := Conductor.song_time_ms
@@ -183,7 +200,7 @@ func _process(delta: float) -> void:
 				performance_frames.sort()
 				print("CHAPTER_PERFORMANCE samples=",performance_frames.size()," mean_fps=",performance_frames.size()*1000./total," p95_ms=",performance_frames[int(performance_frames.size()*.95)]," max_ms=",performance_frames[-1])
 			print("CAPTURED ", excerpts.size(), " gameplay excerpts")
-			get_tree().quit()
+			_finish_recording()
 			capturing = false
 		else:
 			_start_excerpt()

@@ -1,0 +1,25 @@
+{
+  "decoded_frames": 720,
+  "fps": 60.0,
+  "duration_s": 12.0,
+  "resolution": [
+    1440,
+    840
+  ],
+  "minimum_outer_margin_px": 22,
+  "max_centroid_step_px": 2.1894579883053367,
+  "comparison_timestamps_s": [
+    0.0,
+    1.883,
+    3.7,
+    4.967,
+    6.2,
+    7.617,
+    8.517,
+    9.05,
+    9.317,
+    9.567,
+    9.917,
+    11.833
+  ]
+}

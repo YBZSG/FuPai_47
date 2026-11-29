@@ -31,10 +31,10 @@ func has_art(chapter_reward: int) -> bool:
 
 
 func get_perfect_window_ms() -> float:
-	return _base_perfect_window() + (10.0 if has_art(3) else 0.0)
+	return get_base_perfect_window_ms() + (10.0 if has_art(3) else 0.0)
 
 
-func _base_perfect_window() -> float:
+func get_base_perfect_window_ms() -> float:
 	match difficulty:
 		Difficulty.STORY:
 			return 90.0

@@ -5,143 +5,72 @@ L:1/32
 Q:1/4=120
 V: Vocal clef=treble name="Vocal Melody" snm="Vocal"
 V: Ins clef=treble name="Ins Melody" snm="Inst."
-K:G
+K:Dm
 % intro
 V: Vocal
-z16"Em"z16|"Em"z32|"Em"z32|"Em"z32|
+"Dm"z32|"Dm"z32|"Bb"z32|"C"z32|
 V: Ins
-Z|z8b4b2z16z2|z16d'8e'8|b4a4g8e16-|
+z4D8F4A8z8|D8A8G8F8|z4D8F4A8c8|A12G4D16|
 V: Vocal
-"Em"z32|"Em"z32|"Em"z32|"Em"z32|
+"Dm"z32|"F"z32|"Gm"z32|"Dm"z32|
 V: Ins
-e16g8a8-|a8b4a4g4e4d8-|d16z16|Z|
-V: Vocal
-"Em"z32|"Em"z32|"Em"z32|"Em"z32|
-V: Ins
-Z|e4e2e2e4d4e4g4e4d4|e4e2e2e4d4e4b4a4g4|e4e2e2e4d4e4g4e4d4|
-V: Vocal
-"Em"z32|"Em"z32|"Em"z32|"Em"z32|
-V: Ins
-e4e2e2e4d4e4b4a4g4|e'8b'8a'8g'8|e'8b'8a'8g'8|e'16z16|
-V: Vocal
-"Em"z32|"Em"z32|"Em"z32|"Em"z32|
-V: Ins
-Z|e4z4e4d4e4g4e4d4|e4e2z2e4d4e4b4a4g4|e8e4d4e4g4e4d4|
-V: Vocal
-"Em"z32|"C"z32|"C"z32|"Am"z32|
-V: Ins
-e4e2z2e4d4e4b4a4g4|e8b8a8g8|e8b8a8g8|a16-a4g2z2e2z6|
-V: Vocal
-"Bm"z32|"Bm"z32|
-V: Ins
-B16d16|e32|
+z4D8F4A8z8|D8A8c8A8|z4F8G4A8d8|A8G8D16|
 % verse
 V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
+"Dm"z32|"Dm"z32|"Gm"z32|"Am"z32|
 V: Ins
-e4z4e4d4e4g4e4d4|e8b8a8g4e4|e4z4e4d4e4g4e4d4|e8b8a8g4e4|
+z4D8A4z4G8F4|A8z4F4D16|z4G8A4z4c8d4|c8A8G16|
 V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
+"Dm"z32|"F"z32|"Gm"z32|"A"z32|
 V: Ins
-e8z4a2z16z2|a2z8z2a2z6b2b2a4g4|e8e4d4e4g4e4d4|e8b8a8g4e4|
+z4D8A4z4G8F4|A8z4c4d16|z4G8c4z4d8f4|d8c8A16|
+% prechorus
 V: Vocal
-"C"z32|"C"z32|"Am"z32|"Bm"z32|
+"Dm"z32|"F"z32|"Gm"z32|"C"z32|
 V: Ins
-e4z4e4d4e4g4e4d4|e8b8a8g4e4|e8z4a2z16z2|b2z16z2b2b2a4g4|
+D8A4c4d4c4A8|F8z8G8A8|G8d4f4d4c4A8|c8G8D16|
 V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
+"Dm"z32|"F"z32|"Bb"z32|"A"z32|
 V: Ins
-e8b8a8g8|e8b8a8g8|e32-|e16z16|
-V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
-V: Ins
-e8b8a8g8|e8b8a8g8|e32-|e16z16|
+D8A4c4d4c4A8|F8z8A8c8|G8d4f4g4f4d8|c8A8G16|
 % interlude
 V: Vocal
-"Em"z32|"Em"z32|"Em"z32|"Em"z32|
+"Dm"z32|"Dm"z32|"Gm"z32|"Dm"z32|
 V: Ins
-e'4z4e'4d'4e'4g'4e'4d'4|e'8b'8a'8g'8|e'32|Z|
+D16z4F8G4|A8F8D8z8|G16z4A8c4|A8G8D16|
 V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
+"Dm"z32|"F"z32|"Bb"z32|"A"z32|
 V: Ins
-e8b8a8g8|e8b8a8g8|e16z4d4e4g4|a16z4b4a4g4|
-V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
-V: Ins
-e16z4d4e4g4|a16b8d'8|e'32-|e'32|
+D16z4F8G4|A8c8F8z8|G16z4c8d4|A8G8F16|
 % verse
 V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
+"Dm"z32|"Gm"z32|"Dm"z32|"F"z32|
 V: Ins
-e8b8a8g8|e8b8a8g8|e8b8a8g8|e8b8a8g4e2z2|
+z4A12F8D8|z4G12A8c8|z4d12c8A8|G8z4F4D16|
 V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
+"Dm"z32|"Gm"z32|"Bb"z32|"A"z32|
 V: Ins
-e8z24|a2z16z2b2b2a4g4|e8b8a8g8|e8b8a8g4e4|
+z4A12F8D8|z4G12B8d8|z4f12d8c8|A8z4G4D16|
+% chorus
 V: Vocal
-"C"z32|"C"z32|"Am"z32|"Bm"z32|
+"Dm"z32|"F"z32|"Gm"z32|"Am"z32|
 V: Ins
-e8b8a8g8|e8b8a8g4e4|e8z24|b16z4b2b2a4g4|
+A12d4f8d8|z4c12A8F8|G8d8f8g8|z4f8d4c8A8|
 V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
+"Dm"z32|"F"z32|"Bb"z32|"A"z32|
 V: Ins
-e8b8a8g8|e8b8a8g4e4|e8b8a8g8|e8b8a8g4e4|
+A12d4f8d8|z4A12c8d8|G8c8d8f8|z4d8c4A16|
+% chorus
 V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
+"Dm"z32|"F"z32|"Gm"z32|"C"z32|
 V: Ins
-e8z24|a2z16z2b2b2a4g4|e8b8a8g8|e8b8a8g4e4|
+z4d8A4z4f8d4|c8A8F8z8|z4g8d4z4f8d4|c8z4A4G16|
 V: Vocal
-"C"z32|"C"z32|"Am"z32|"Bm"z32|
+"Dm"z32|"F"z32|"Bb"z32|"A"z32|
 V: Ins
-e8b8a8g8|e8b8a8g4e4|e8z24|b16z4b2b2a4g4|
-V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
-V: Ins
-e8b8a8g8|e8b8a8g4e4|e8b8a8g8|e8b8a8g4e4|
-V: Vocal
-"Am"z32|"Bm"z32|
-V: Ins
-e8z24|b16z4b2b2a4g4|
-% interlude
-V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
-V: Ins
-e8b8a8g8|e8b8a8g8|e32|z16z4b2b2a4g4|
-V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
-V: Ins
-e8b8a8g8|e8b8a8g8|e32-|e16z4b2b2a4g4|
-V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
-V: Ins
-e8b8a8g8|e8b8a8g8|e16z4d4e4g4|a16z4b4a4g4|
-V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
-V: Ins
-e16z4d4e4g4|a16b8d'8|e'32-|e'32|
-% verse
-V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
-V: Ins
-e8b8a8g8|e8b8a8g4e4|e8b8a8g8|e8b8a8g4e4|
-V: Vocal
-"Am"z32|"Am"z32|"Em"z32|"Em"z32|
-V: Ins
-e8z4a2z16z2|a2z8z2a2z6b2b2a4g4|e8b8a8g8|e8b8a8g4e4|
-V: Vocal
-"C"z32|"C"z32|"Am"z32|"Bm"z32|
-V: Ins
-e8b8a8g8|e8b8a8g4e4|e8z24|b16z4b2b2a4g4|
-V: Vocal
-"Em"z32|"Em"z32|"C"z32|"C"z32|
-V: Ins
-e8b8a8g8|e8b8a8g4e4|e8b8a8g8|e8b8a8g4e4|
-V: Vocal
-"Am"z32|"Bm"z32|
-V: Ins
-e8z24|b16z4b2b2a4g4|
+z4d8A4z4f8d4|c8d8A8z8|z4g8f4z4d8c4|A8z4G4D16|
 % outro
 V: Vocal
-"Em"z32|"Em"z32|"Em"z32|"Em"z32|
+"Dm"z32|"Bb"z32|"A"z32|"Dm"z32|
 V: Ins
-e4e2e2e4d4e4g4e4d4|e4e2e2e4d4e4b4a4g4|e4e2e2e4d4e4g4e4d4|e4z24z4|
+z4D8F4A8c8|d12A4F16|D8F8z8A8|D32|

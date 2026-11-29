@@ -1,4 +1,4 @@
-[gd_resource type="SphereMesh" format=3]
+[gd_resource type="SphereMesh" format=3 uid="uid://dfq16ahlp237u"]
 
 [sub_resource type="StandardMaterial3D" id="Ink"]
 shading_mode = 0

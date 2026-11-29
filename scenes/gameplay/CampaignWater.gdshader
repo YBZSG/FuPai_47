@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,world_vertex_coords;
 #include "res://scenes/gameplay/InkFields.gdshaderinc"
+global uniform float beat_pulse;
+global uniform float fever_blend;
 uniform sampler2D reflection : source_color,filter_linear,repeat_disable;
 uniform bool painted_reflection=false;
 uniform sampler2D bank_paint : source_color,filter_linear_mipmap,repeat_disable;
@@ -30,7 +32,7 @@ void fragment(){
 	vec4 waves = surface_wave + waterWaveD(p,clock*.32,vec2(.17,1.0),3.8,.019,2.6,footprint);
 	waves += waterWaveD(p,clock*.29,vec2(-.63,1.0),1.53,.004,2.6,footprint);
 	vec2 shift = waves.yz*vec2(.045,.063);
-	vec3 eye = normalize(CAMERA_POSITION_WORLD-place);
+	vec3 eye = safe_normalize(CAMERA_POSITION_WORLD-place);
 	vec3 normal = normalize(vec3(-waves.y,1.0,-waves.z));
 	vec3 reflected_eye = reflect(-eye,normal);
 	vec3 mirror;
@@ -41,23 +43,29 @@ void fragment(){
 		mirror=texture(reflection,clamp(vec2(SCREEN_UV.x,1.-SCREEN_UV.y)+shift,vec2(.002),vec2(.998))).rgb;
 	}
 	float fresnel = fresnelDielectric(max(dot(normal,eye),0.0),1.0,1.333);
-	float fade = 1.0-smoothstep(12.0,68.0,length(CAMERA_POSITION_WORLD-place));
+	float dist = length(CAMERA_POSITION_WORLD-place);
+	float fade = 1.0-smoothstep(12.0,68.0,dist);
 	float crest = ink_band(-waves.w,.10,.052)*fade;
 	vec3 water;
 	if (moonlit) {
 		water = mix(vec3(.033,.051,.093),mirror*vec3(.84,.89,1.0),.50+.24*fresnel);
-		water += vec3(.15,.20,.28)*crest*.065;
+		water += vec3(.15,.20,.28)*crest*.075;
+		float moon_dot = clamp(dot(reflected_eye, normalize(vec3(-.38, .42, -.82))), 0.0, 1.0);
+		float moon_glint = pow(moon_dot, 42.0) * (.45 + .55 * crest) + pow(moon_dot, 8.0) * .12;
+		water += mix(vec3(.34, .46, .62), vec3(.58, .48, .28), fever_blend * .45) * moon_glint * fade * (1.0 + .15 * beat_pulse);
 	} else {
 		vec3 refracted = refract(-eye,normal,1.0/1.333);
 		float path = (2.6+surface_wave.x)/max(-refracted.y,.25);
 		vec2 bed = p + path*refracted.xz;
 		vec3 dye = texture(wash,bed*vec2(.024,.043)).rgb;
+		float caustic = water_caustics(bed * .65, clock * .65, footprint) * fade * .42;
 		vec3 transmission = beerTransmittance(vec3(.25,.095,.075),path);
-		vec3 body = mix(vec3(.066,.206,.178),dye*vec3(.56,.68,.66),transmission);
+		vec3 body = mix(vec3(.066,.206,.178),dye*vec3(.56,.68,.66) + vec3(.11,.13,.09)*caustic,transmission);
 		water = mix(body,mirror,.21+.43*fresnel);
 		water = mix(water,vec3(.52,.58,.43),crest*.066);
-		float glint = pow(max(0.0,dot(reflected_eye,normalize(vec3(-.62,.34,-.70)))),54.0);
-		water += vec3(.24,.17,.087)*glint*(.39+.61*crest);
+		float sun_dot = clamp(dot(reflected_eye,normalize(vec3(-.62,.34,-.70))),0.0,1.0);
+		float glint = pow(sun_dot,54.0);
+		water += mix(vec3(.24,.17,.087), vec3(.34,.22,.085), fever_blend * .6) * glint * (.39+.61*crest) * (1.0+.14*beat_pulse);
 	}
-	ALBEDO=water;
+	ALBEDO = dither_tpdf(water, FRAGCOORD.xy);
 }

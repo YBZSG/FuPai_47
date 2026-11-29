@@ -10,6 +10,7 @@ sys.path.insert(0,str(P))
 from bridge_master import DetailedGeometry
 import build_sets as base
 import bridge_path
+from riverside import plant_clear_of_eaves,river_tree,wood,quay_house,eaves
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version=0
 route=base.route(1)
@@ -42,29 +43,11 @@ class Village(DetailedGeometry):
         self.mesh(kind,vs,fs)
 
     def stem(self,points,radii,color='384c47'):
-        vs=[];fs=[];n=10
-        for k,p in enumerate(points):
-            direction=(Vector(points[min(k+1,len(points)-1)])-Vector(points[max(0,k-1)])).normalized()
-            across=direction.cross(Vector((0,1,0))).normalized();other=direction.cross(across)
-            for j in range(n):
-                a=j*2*pi/n;r=radii[k]*(1+.06*sin(j*2.4+k*.7))
-                vs.append(tuple(Vector(p)+(across*cos(a)+other*sin(a))*r))
-                if k:fs.append(((k-1)*n+j,(k-1)*n+(j+1)%n,k*n+(j+1)%n,k*n+j))
-        self.mesh('DarkWood',vs,fs,color)
+        wood(self,points,radii,color,'DarkWood')
 
     def tree(self,x,y,z,seed,pine=False):
-        rng=random.Random(seed);h=4.7+rng.random()*2.2;lean=(-1 if seed%2 else 1)*(1.0+rng.random()*.8)
-        points=[(x,y,z),(x+.15*lean,y-.12,z+h*.28),(x+.35*lean,y+.10,z+h*.49),(x+.80*lean,y-.08,z+h*.70),(x+lean,y+.12,z+h*.88)]
-        self.stem(points,[.24,.20,.15,.095,.025])
-        for i in range(6):
-            a=i*2.36+rng.random()*.3;t=.40+i*.085
-            start=Vector((x+lean*(t-.2),y,z+h*t));end=start+Vector((cos(a)*(1.7-i*.11),sin(a)*(1.1-i*.06),.45))
-            self.stem([tuple(start),tuple(start.lerp(end,.55)+Vector((0,0,-.17))),tuple(end)],[.085,.046,.012])
-            for j in range(2):
-                crown=end+Vector((cos(a+1.2)*j*.65,sin(a+1.2)*j*.65,.16*j))
-                self.foliage(tuple(crown),2.5-i*.1,1.35,a*.21)
-        for i in range(3):
-            a=i*2.1;self.stem([(x,y,z+.18),(x+.7*cos(a),y+.6*sin(a),z+.03),(x+1.0*cos(a),y+.9*sin(a),z-.08)],[.10,.065,.005])
+        species='pine' if pine and seed%3 else 'willow' if seed%3==0 else 'hackberry'
+        river_tree(self,x,y,z,seed,species)
 
     def floor(self,a,b,near,far,color='a4aaa0'):
         n=max(1,ceil((b-a)/.8));vs=[];fs=[]
@@ -97,6 +80,7 @@ class Village(DetailedGeometry):
         self.mesh('Stone',vs,fs,'78867d')
 
 g=Village()
+g.groves=[]
 crossings=[(x_at(16),x_at(32)),(x_at(64),x_at(80))]
 roof_exits={s['bx']:s['bx']-s['ax'] for i,s in enumerate(route) if s['kind']=='roof' and (i+1==len(route) or route[i+1]['kind']!='roof')}
 crossings=[(a-roof_exits.get(a,0.)*.11-(.20 if a in roof_exits else 0.),b) for a,b in crossings]
@@ -177,16 +161,16 @@ for i,t in enumerate((3,7,18,22,27,35,43,52,57,65,72,78,86,91,99,105,114,119)):
     x=x_at(t);y=29.+(i%3)*5;z=water+1.4+(i%3)*.4;g.group=f'FarVillage_{i:02d}'
     g.rock((x,y,z-1.8),(9.,11.,2.),550+i,'Earth')
     w=5.2+(i%3)*1.4;h=2.8+(i%4)*.35
-    g.house(x,y,z,w,5.3,h,i%5==2)
+    quay_house(g,x,y,z,w,5.3,h,i%5==2)
     if i%3==0:
-        g.house(x+4.,y+3.5,z+.4,4.8,5.,2.5)
-        g.house(x-3.,y+7.5,z+2.0,6.1,5.3,3.6)
+        quay_house(g,x+4.,y+3.5,z+.4,4.8,5.,2.5)
+        quay_house(g,x-3.,y+7.5,z+2.0,6.1,5.3,3.6)
     elif i%3==1:
-        g.house(x+w*.61,y+2.,z,3.8,6.3,2.2)
+        quay_house(g,x+w*.61,y+2.,z,3.8,6.3,2.2)
         g.box('Wall',(x-3.6,y-3.0,z+.65),(3.2,.24,1.3),'b6b6a3')
-        g.roof(x-3.6,y-3.0,z+1.3,3.5,.65,.18)
+        eaves(g,x-3.6,y-3.0,z+1.3,3.5,.65,.18)
     else:
-        g.house(x-2.7,y+5.6,z+1.2,7.1,5.8,4.2)
+        quay_house(g,x-2.7,y+5.6,z+1.2,7.1,5.8,4.2)
     g.tree(x-4.5,y-1,z,1000+i,True)
 
 # Grain yard and the leader's compound use the same bags and a distinct gate landmark.
@@ -343,7 +327,7 @@ for name,(vs,fs,colors) in g.groups.items():
     source=source_vertices[name]
     kind=name.split('__')[1]
     for poly,color in zip(mesh.polygons,colors):
-        poly.use_smooth=name.endswith('__Distant')
+        poly.use_smooth=kind in ('Distant','TreeInk','Bark')
         rgba=tuple(int(color[k:k+2],16)/255 for k in (0,2,4))+(1,)
         face=tuple(poly.vertices)
         normal=(Vector(source[face[1]])-Vector(source[face[0]])).cross(Vector(source[face[2]])-Vector(source[face[0]]))
@@ -351,13 +335,22 @@ for name,(vs,fs,colors) in g.groups.items():
         for li in poly.loop_indices:
             ink.data[li].color_srgb=rgba
             vertex=mesh.loops[li].vertex_index
-            if kind=='Foliage':uv.data[li].uv=[(0,1),(1,1),(1,0),(0,0)][vertex%4]
+            if kind in ('Foliage','WillowSpray','BroadSpray','PineSpray'):uv.data[li].uv=[(0,1),(1,1),(1,0),(0,0)][vertex%4]
             else:
                 p=source[vertex]
                 across=p[0] if axis!=0 else p[1]
                 along=p[2] if axis!=2 else p[1]
                 scale=(.22,.26) if kind=='Wall' else (.38,.33) if kind in ('Wood','DarkWood') else (.32,.32)
                 uv.data[li].uv=(across*scale[0],along*scale[1])
+# The two packs share the same bend and camera. Include the opposite pack's
+# built surfaces before planting the village, then export the authored packs separately.
+import bridge_banks
+bank_surfaces=bridge_banks.make_objects(supports_only=True)
+plant_clear_of_eaves(g,water)
+for obj in bank_surfaces:
+    mesh=obj.data
+    bpy.data.objects.remove(obj,do_unlink=True)
+    bpy.data.meshes.remove(mesh)
 bpy.context.scene.name='桥头行 · 两岸村落与连檐'
 bpy.ops.wm.save_as_mainfile(filepath=str(P/'桥头_完整村落.blend'),compress=True)
 bpy.ops.export_scene.gltf(filepath=str(base.PROJECT/'assets/world/campaign/bridge_village.glb'),export_vertex_color='ACTIVE',export_active_vertex_color_when_no_material=True,export_materials='NONE',export_animations=False)

@@ -1,5 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "res://scenes/gameplay/InkFields.gdshaderinc"
+#include "LanternWash.gdshaderinc"
+global uniform float beat_pulse;
+global uniform float fever_blend;
 uniform sampler2D wash : repeat_enable,filter_linear_mipmap;
 uniform sampler2D architecture : source_color,repeat_disable,filter_linear_mipmap_anisotropic;
 uniform sampler2D masonry : source_color,repeat_enable,filter_linear_mipmap_anisotropic;
@@ -25,37 +29,40 @@ uniform vec3 hero_foot = vec3(0.);
 uniform sampler2D mural : source_color,filter_linear_mipmap,repeat_disable;
 varying vec3 place;
 varying vec3 face;
-vec3 linear_pigment(vec3 srgb){return pow((srgb+.055)/1.055,vec3(2.4));}
+vec3 linear_pigment(vec3 srgb){return pow((max(srgb,vec3(0.0))+.055)/1.055,vec3(2.4));}
 vec3 tile(vec2 uv,vec2 slot){
 	vec2 inside=clamp(warm_wash ? 1.-abs(fract(uv*.5)*2.-1.) : fract(uv),vec2(.005),vec2(.995));
 	return texture(architecture,(inside+slot)*.5).rgb;
 }
-void vertex(){place=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;face=normalize(MODEL_NORMAL_MATRIX*NORMAL);}
+void vertex(){place=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;face=safe_normalize(MODEL_NORMAL_MATRIX*NORMAL);}
 void fragment(){
+	// Compute screen-space footprints unconditionally outside non-uniform branches (shader-art-coding rule).
+	vec2 uv_fw = fwidth(UV);
+	vec2 xz_fw = fwidth(place.xz);
 	if(follow_fog && !warm_wash && (distant || kind==2. || (kind>=4. && kind<=7.) || kind==9.) && dot(place,interior_plane.xyz)>interior_plane.w)discard;
-	vec3 n=normalize(face);
-	vec3 weights=pow(abs(n),vec3(5.));weights/=weights.x+weights.y+weights.z;
+	vec3 n=safe_normalize(face);
+	vec3 weights=pow(abs(n),vec3(5.));weights/=max(weights.x+weights.y+weights.z,0.0001);
 	float value=texture(wash,place.xy*.115).r*weights.z+texture(wash,place.zy*.115).r*weights.x+texture(wash,place.xz*.095).r*weights.y;
 	float key=dot(n,normalize(vec3(-.3,.8,.4)));
 	float shade=1.-smoothstep(-.08,.16,key+.15*(value-.5));
 	vec3 ink=COLOR.rgb*(1.-.12*shade);
-	if(kind>=4.){
+	if(!distant && !warm_wash && kind>=4.){
 		vec2 slot=kind==4. ? vec2(1.,0.) : kind==5. ? vec2(0.,1.) : kind==6. ? vec2(0.,0.) : vec2(1.,1.);
 		float scale=kind==5. ? .72 : kind==6. ? .21 : .46;
 		vec3 painted=tile(place.xy*scale,slot)*weights.z+tile(place.zy*scale,slot)*weights.x+tile(place.xz*scale,slot)*weights.y;
 		ink=mix(ink,painted,kind==6. ? .09 : .24);
 	}
 	ink*=mix(.90,1.04,smoothstep(.16,.84,value));
-	if(kind==3.){
+	if(!distant && kind==3.){
 		float stratum=texture(wash,vec2(place.x*.061+place.y*.027,place.y*.16+place.z*.04)).r;
 		ink*=mix(.81,1.10,smoothstep(.14,.83,stratum));
 	}
-	if(kind==4.){
+	if(!distant && kind==4.){
 		float grain=texture(wash,vec2(place.x*.15+place.z*.11,place.y*.025)).r;
 		ink*=mix(.90,1.06,smoothstep(.12,.86,grain));
 	}
 	if(kind==8.)ink=COLOR.rgb*mix(.83,1.08,smoothstep(.15,.85,value));
-	float edge=1.-smoothstep(.02,.09,abs(dot(normalize(NORMAL),VIEW)));
+	float edge=1.-smoothstep(.02,.09,abs(dot(safe_normalize(NORMAL),VIEW)));
 	ink*=1.-.22*edge;
 	if(kind==1.){
 		float wet=texture(wash,vec2(place.x*.045,place.z*.055+TIME*.004)).r;
@@ -99,28 +106,41 @@ void fragment(){
 			vec2 cell=fract(stones);
 			vec2 margin=min(cell,1.-cell);
 			float seam=min(margin.x,margin.y)+(value-.5)*.025;
-			float aa=fwidth(seam);
+			float aa=max(uv_fw.x*3.,uv_fw.y*4.4);
 			float joint=1.-smoothstep(.012-aa,.035+aa,seam);
 			float paving=1.-smoothstep(.34,.67,abs(1.-UV.y));
-			float slab=sin(dot(floor(stones),vec2(1.7,2.9)))*.5+.5;
+			float slab=hash12(floor(stones));
 			vec3 stone=mix(linear_pigment(vec3(.61,.66,.61)),linear_pigment(vec3(.83,.80,.67)),.35+.35*slab);
 			stone*=mix(.88,1.03,value)*(1.-joint*.22);
 			pigment=mix(pigment,stone,paving*.82);
 		}
 		pigment*=mix(.975,1.018,smoothstep(.20,.80,value));
 		pigment*=1.-edge*.12;
+		if(kind==10.){
+			vec2 bank_uv=vec2(place.x*.082+place.z*.057,place.y*.112+place.z*.048);
+			vec3 brush_rock=texture(cliff_paint,bank_uv).rgb;
+			float pool=dot(brush_rock,vec3(.27,.56,.17));
+			float turf=smoothstep(.63,.93,n.y)*smoothstep(-10.45,-8.8,place.y);
+			vec3 bed=mix(linear_pigment(vec3(.28,.36,.34)),linear_pigment(vec3(.73,.71,.58)),smoothstep(.055,.41,pool));
+			vec3 moss=mix(linear_pigment(vec3(.34,.42,.35)),linear_pigment(vec3(.60,.64,.49)),smoothstep(.24,.77,value));
+			pigment=mix(bed,moss,turf*.83)*mix(.85,1.02,level);
+		}
 		if(directional_wash && (kind==3. || (kind==8. && COLOR.r-COLOR.g<=.025))){
 			float mineral=dot(pigment,vec3(.27,.56,.17));
 			pigment=mix(pigment,mineral*vec3(1.03,1.04,.98),.58);
 		}
-		float veil=1.-exp(-max(0.,length(place-CAMERA_POSITION_WORLD)-(directional_wash ? 38. : 27.))*(directional_wash ? .007 : .012));
-		pigment=mix(pigment,paper,veil*.68);
+		float cam_dist = length(place-CAMERA_POSITION_WORLD);
+		float veil=1.-exp(-max(0.,cam_dist-(directional_wash ? 38. : 27.))*(directional_wash ? .007 : .012));
+		// Height-banded Xuan-paper valley mist: softly veils lower slopes & piers while ridges break cleanly above.
+		float mist_drift = .78 + .22 * sin(place.x * .085 + place.z * .065 + TIME * .14);
+		float low_veil = exp(-pow((place.y - 1.4) / 4.8, 2.0)) * smoothstep(14.0, 48.0, cam_dist) * mist_drift * .24;
+		pigment=mix(pigment,paper,clamp(veil*.66+low_veil, 0.0, .82));
 		if(distant){
 			float strata=texture(wash,vec2(place.x*.032+place.z*.019+place.y*.022,place.y*.080)).r;
 			float fold=smoothstep(-.15,.44,n.x*.9+n.z*.36+strata*.68-.30);
 			vec3 mountain=mix(linear_pigment(vec3(.34,.47,.47)),linear_pigment(vec3(.63,.69,.61)),fold);
-			float low_mist=1.-smoothstep(-8.,12.,place.y);
-			pigment=mix(mountain,paper,clamp(.06+veil*.37+low_mist*.18,0.,.71));
+			float low_mist=(1.-smoothstep(-6.,13.,place.y)) * mist_drift;
+			pigment=mix(mountain,paper,clamp(.06+veil*.35+low_mist*.24,0.,.76));
 		}
 		if(kind==7. && abs(n.y)<.55){
 			vec2 course=vec2(dot(place.xz,abs(n.zx))*.135,-place.y*.33);
@@ -149,11 +169,12 @@ void fragment(){
 			slab.x+=.5*mod(floor(slab.y),2.);
 			vec2 lip=min(fract(slab),1.-fract(slab));
 			float edge_distance=min(lip.x,lip.y);
-			float joint=1.-smoothstep(.012,.030+fwidth(edge_distance),edge_distance);
+			float slab_fw=max(xz_fw.x*.80,xz_fw.y*1.45);
+			float joint=1.-smoothstep(.012,.030+slab_fw,edge_distance);
 			float wet=texture(wash,place.xz*.13).r;
 			float paving=step(.7,abs(n.y));
 			moon=vec3(dot(COLOR.rgb,vec3(.27,.56,.17)))*vec3(.55,.60,.64)*mix(.87,1.11,wet);
-			moon*=1.-joint*paving*.27;
+			moon*=1.-joint*paving*.05;
 		}
 		if(kind==3. && !distant)moon=COLOR.rgb*vec3(.36,.44,.50)*mix(.96,1.03,value);
 		moon*=1.-edge*.30;
@@ -178,9 +199,12 @@ void fragment(){
 		float mineral=dot(rock,vec3(.27,.56,.17));
 		vec3 stone=night>.5 ? mix(linear_pigment(vec3(.19,.25,.35)),mist.rgb,mineral) :
 			mix(linear_pigment(stockade ? vec3(.36,.35,.32) : vec3(.30,.40,.38)),mist.rgb,mineral);
-		float air=1.-exp(-length(place-CAMERA_POSITION_WORLD)*.008);
+		float far_dist = length(place-CAMERA_POSITION_WORLD);
+		float air=1.-exp(-far_dist*.008);
+		// Keep upper mountain silhouettes dark & legible while veiling the foot of the ridge in drifting mist.
+		float foot_mist = exp(-pow((place.y - 1.0) / 6.5, 2.0)) * (.78 + .22 * sin(place.x * .06 + place.z * .05 + TIME * .11)) * .28;
 		ALBEDO=vec3(0.);
-		EMISSION=mix(stone*(.72+.30*smoothstep(-.24,.42,key)),mist.rgb,.12+.34*air);
+		EMISSION=mix(stone*(.72+.30*smoothstep(-.24,.42,key)),mist.rgb,clamp(.10+.32*air+foot_mist,0.0,.78));
 	}else if(night>.5){
 		// Indigo shadows keep the limewash and arch stones distinct at night.
 		vec3 slate=linear_pigment(vec3(.26,.31,.40));
@@ -218,7 +242,7 @@ void fragment(){
 		vec3 pigment=texture(road_paint,vec2(surface.x,row+.009+.232*(1.-abs(fract(surface.y*.5)*2.-1.)))).rgb;
 		if(planks){
 			float seam=abs(fract(UV.x*8.1)-.5);
-			float edge_soft=fwidth(seam)+.012;
+			float edge_soft=uv_fw.x*8.1+.012;
 			pigment=tile(UV*vec2(.46,1.45),vec2(1.,0.))*(.78+.22*smoothstep(.008,edge_soft+.023,seam));
 		}
 		pigment*=night>.5 ? vec3(.53,.62,.81) : vec3(1.04,1.,.92);
@@ -226,17 +250,27 @@ void fragment(){
 		EMISSION=mix(EMISSION,pigment*(night>.5 ? .52 : .32),.72);
 	}
 	if (night>.5 && !distant && kind!=2. && kind!=9.) {
-		float lamplight = 0.0;
+		float lamplight=0.;
+		float glints=0.;
+		bool floor_surface=kind==8.;
+		bool paving=floor_surface && n.y>.72;
+		vec3 wash_normal=floor_surface ? vec3(0.,1.,0.) : n;
+		vec3 reflected_eye=reflect(-safe_normalize(CAMERA_POSITION_WORLD-place),n);
 		for (int i=0; i<lamp_count; i++) {
-			vec3 to_lamp = lamps[i].xyz-place;
-			float distance_squared = dot(to_lamp,to_lamp);
-			float radius = lamps[i].w;
-			float pool = 1.0-smoothstep(.045,.88,distance_squared/(radius*radius));
-			float facing = max(0.0,dot(to_lamp,n)*inversesqrt(max(distance_squared,.01)));
-			lamplight = max(lamplight,pool*(.33+.67*facing));
+			float pool=lantern_wash(place,wash_normal,lamps[i]);
+			lamplight=max(lamplight,pool);
+			if (paving) {
+				float catch_light=pow(clamp(dot(reflected_eye,safe_normalize(lamps[i].xyz-place)),0.,1.),18.);
+				glints=max(glints,pool*catch_light);
+			}
 		}
-		EMISSION += vec3(.14,.066,.021)*lamplight;
+		float wall_pool=smoothstep(.14,.90,lamplight)*.76;
+		float wash_weight=(floor_surface ? lamplight : wall_pool)*(.92+.07*beat_pulse)*mix(.82,1.05,value);
+		ALBEDO*=mix(vec3(1.),vec3(1.11,.88,.63),wash_weight);
+		EMISSION=mix(EMISSION,EMISSION*vec3(1.12,.93,.69)+vec3(.40,.144,.034),wash_weight*(floor_surface ? .84 : .88));
+		EMISSION+=vec3(.21,.087,.025)*glints*smoothstep(.30,.76,value);
 	}
+	EMISSION = dither_tpdf(EMISSION, FRAGCOORD.xy);
 	ROUGHNESS=kind==1. ? .27 : .91;
 	SPECULAR=kind==1. ? .60 : .12;
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "CreekSideInk.gdshaderinc"
 
 uniform sampler2D wash : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float light_blend = 0.;
@@ -19,7 +20,7 @@ void fragment() {
 	float pigment=texture(wash,place.xy*.42).g*weights.z
 		+texture(wash,place.zy*.42).g*weights.x
 		+texture(wash,place.xz*.42).g*weights.y;
-	float lit=smoothstep(-.15,.25,dot(n,normalize(vec3(-.54,.80,.30))));
+	float lit=smoothstep(-.15,.25,dot(n,CREEK_KEY));
 	vec3 color=COLOR.rgb*mix(vec3(.53,.64,.64),vec3(1.12,1.08,.95),lit);
 	if(mineral) {
 		float deposit=smoothstep(.055,.53,pigment);
@@ -29,7 +30,7 @@ void fragment() {
 	float edge=1.-smoothstep(.025,.11,abs(dot(normalize(NORMAL),VIEW)));
 	color*=1.-edge*.16;
 	float distance=length(CAMERA_POSITION_WORLD-place);
-	float air=1.-exp(-pow(max(0.,distance-14.)*.0106,1.32));
+	float air=creek_veil(distance,place.y);
 	ALBEDO=mix(color,mist.rgb,air*.85);
 	EMISSION=ALBEDO*(1.-light_blend*.82);
 	ALBEDO*=light_blend;

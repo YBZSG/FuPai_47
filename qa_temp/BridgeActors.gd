@@ -2,7 +2,7 @@ extends Node3D
 
 var actors: Array[CampaignActor] = []
 var notes: Array[NoteObject] = []
-var camera := Camera3D.new()
+var camera: Camera3D
 var frame := 0
 var faults := 0
 
@@ -30,6 +30,7 @@ func _ready() -> void:
 	env.environment.background_mode=Environment.BG_COLOR
 	env.environment.background_color=Color("ded8c4")
 	add_child(env)
+	camera=Camera3D.new()
 	add_child(camera)
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	camera.size=4.25
@@ -114,6 +115,16 @@ func verify() -> void:
 			for i in feet.size(): foot_slip=maxf(foot_slip,feet[i].distance_to(old_feet[i]))
 		old_feet=feet
 	check(grip_error<.002,"both palms stay on pole: %.6fm %s"%[grip_error,grip_at])
+	var rod := actors[1]
+	var peak_bend := 0.
+	for direction: String in ["left","right","up","down"]:
+		for tick in range(1500,3100,5):
+			rod.bridge_body(tick,tick-2400.,0.,0.,INF,0.,0.,0.,false,direction)
+			for suffix: String in ["L","R"]:
+				var wrist := rod.rig["Wrist"+suffix]
+				var fore := wrist.global_position-rod.rig["Elbow"+suffix].global_position
+				peak_bend=maxf(peak_bend,rad_to_deg(fore.angle_to(-wrist.global_basis.y)))
+	check(peak_bend<55.,"neither wrist reverses during a directional pole strike: %.2f degrees"%peak_bend)
 	check(penetration<.003,"soles remain above ground: %.6fm"%penetration)
 	check(foot_slip<.001,"planted feet: %.6fm per 4ms"%foot_slip)
 	check(hand_jump<.035,"three consecutive throws recover continuously: %.6fm per 4ms"%hand_jump)

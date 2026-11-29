@@ -46,6 +46,9 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 	for role in rigs.size():
 		var rig: Dictionary = rigs[role]
 		var document: Dictionary = documents[role]
+		var whole_figure := rig.get("InkFigure") as MeshInstance3D
+		if whole_figure:
+			whole_figure.set_instance_shader_parameter("pattern_start",float(row_start))
 		var role_patches := {}
 		var capsules := {}
 		for capsule: Dictionary in document["colliders"]:
@@ -141,11 +144,12 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 					slack = lerpf(.065,.35,depth)
 				supports.append({"node":support,"local":local,"drop":hanging_offset,"slack":slack})
 			var region := Vector4(.5/WIDTH,(row_start+.5)/height,float(cols-1)/WIDTH,float(rows-1)/height)
-			for name: String in source["parts"]:
-				var part := rig[name] as MeshInstance3D
-				part.set_instance_shader_parameter("cloth_region",region)
-				if hem: part.set_instance_shader_parameter("hem_contact",true)
-				for shape in part.get_blend_shape_count(): part.set_blend_shape_value(shape,0.)
+			if not whole_figure:
+				for name: String in source["parts"]:
+					var part := rig[name] as MeshInstance3D
+					part.set_instance_shader_parameter("cloth_region",region)
+					if hem: part.set_instance_shader_parameter("hem_contact",true)
+					for shape in part.get_blend_shape_count(): part.set_blend_shape_value(shape,0.)
 			patches.append({"name":str(role)+"/"+str(source["name"]),"anchor":anchor,
 				"rest":rest,"positions":PackedVector3Array(),"previous":PackedVector3Array(),
 				"weights":weights,"free":free,"links":links,"colliders":collisions,"pins":pins,"cols":cols,"row_start":row_start,

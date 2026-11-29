@@ -74,8 +74,17 @@ func set_time(ms: float) -> void:
 		else: recoil+=impacts[i].y*smoothstep(0.,65.,age)*(1.-smoothstep(80.,310.,age))
 	bow_progress = smoothstep(118160.,118720.,ms)
 	var step := position.x/(INK_SCALE*ValleyPuppet.SAGE_STRIDE)
+	var planted := Vector4.ZERO
+	if phase>=0.:
+		var span := terrain._span_at(at)
+		var launch := lerpf(span["a"],span["b"],.08)
+		var landing := lerpf(span["a"],span["b"],.92)
+		planted.x=(terrain.curve.sample_baked(terrain.sample_distance(launch)).x-position.x)/INK_SCALE
+		planted.y=(terrain.curve.sample_baked(terrain.sample_distance(landing)).x-position.x)/INK_SCALE
+		planted.z=(terrain.ground_at(launch)-terrain.ground_at(at))/INK_SCALE
+		planted.w=(terrain.ground_at(landing)-terrain.ground_at(at))/INK_SCALE
 	puppet.sage_pose(ms,step,phase,prep*(1.-bow_progress),cast*(1.-bow_progress),
-		minf(recoil,1.38)*(1.-bow_progress),bow_progress,mix_low)
+		minf(recoil,1.38)*(1.-bow_progress),bow_progress,mix_low,planted)
 	if bow_progress>0.:
 		# Both paintings share the moving hands, head and planted shoes throughout the bow.
 		var support := ValleyPuppet.FOOT_L if fposmod(step,1.)<.5 else ValleyPuppet.FOOT_R

@@ -1,0 +1,56 @@
+{
+  "bones": 62,
+  "deform_bones": 59,
+  "separate_fingers": 10,
+  "finger_bones": 30,
+  "skin_vertices": 31988,
+  "max_influences": 4,
+  "max_weight_error": 2.220446049250313e-16,
+  "frames": {
+    "1": {
+      "edge_stretch_p99": 1.0,
+      "edge_stretch_p999": 1.0,
+      "edge_stretch_max": 1.0
+    },
+    "9": {
+      "edge_stretch_p99": 1.103,
+      "edge_stretch_p999": 1.26,
+      "edge_stretch_max": 1.572
+    },
+    "14": {
+      "edge_stretch_p99": 1.118,
+      "edge_stretch_p999": 1.292,
+      "edge_stretch_max": 1.784
+    },
+    "19": {
+      "edge_stretch_p99": 1.367,
+      "edge_stretch_p999": 1.876,
+      "edge_stretch_max": 3.432
+    },
+    "24": {
+      "edge_stretch_p99": 1.312,
+      "edge_stretch_p999": 1.737,
+      "edge_stretch_max": 3.125
+    },
+    "30": {
+      "edge_stretch_p99": 1.099,
+      "edge_stretch_p999": 1.214,
+      "edge_stretch_max": 1.684
+    },
+    "38": {
+      "edge_stretch_p99": 1.228,
+      "edge_stretch_p999": 1.584,
+      "edge_stretch_max": 2.458
+    },
+    "44": {
+      "edge_stretch_p99": 1.09,
+      "edge_stretch_p999": 1.226,
+      "edge_stretch_max": 1.485
+    },
+    "49": {
+      "edge_stretch_p99": 1.0,
+      "edge_stretch_p999": 1.0,
+      "edge_stretch_max": 1.0
+    }
+  }
+}

@@ -66,6 +66,7 @@ var _defeat_emitted: bool = false
 var stride_phase := 0.0
 var run_drive := .72
 var run_feet := PackedVector2Array([InkRun.sole(0.),InkRun.sole(.5)])
+var jump_feet := PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
 var ground_angle := 0.0
 var _frenzy_step: int = 0
 var footwork_weight := 0.
@@ -94,6 +95,21 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y).lerp(
 			InkRun.advance_sole(fposmod(footwork_phase+.5*i,1.)),footwork_weight)
 
+	jump_phase=route.jump_phase_at(ms)
+	if jump_phase>=0.:
+		var keys := InkRun.leap_key(jump_phase,InkRun.LEAP_FEET)
+		var span := route._span_at(ms)
+		var now_x := route.curve.sample_baked(dist).x
+		for i in 2:
+			var foot := Vector2(keys.x,keys.y) if i==0 else Vector2(keys.z,keys.w)
+			foot.y=minf(0.,foot.y)
+			var lock := smoothstep(.85,.92,jump_phase)*(1.-smoothstep(.966,1.,jump_phase)) if i==0 else smoothstep(0.,.045,jump_phase)*(1.-smoothstep(.08,.14,jump_phase))
+			if lock>0.:
+				var plant_ms := lerpf(span["a"],span["b"],.92 if i==0 else .08)
+				var mark := route.curve.sample_baked(route.sample_distance(plant_ms)).x
+				foot.x=lerpf(foot.x,mark-now_x+(25. if i==0 else -19.),lock)
+				foot.y+=lock*(route.ground_at(plant_ms)-route.ground_at(ms))
+			jump_feet[i]=run_feet[i].lerp(foot,InkRun.leap_weight(jump_phase))
 
 func reset() -> void:
 	state = ActionState.RUN
@@ -327,7 +343,7 @@ func _draw() -> void:
 	else:
 		var kneel := smoothstep(.10,.78,_defeat_progress) if state==ActionState.DEFEAT else 0.
 		var recoil := (1.-smoothstep(.02,.48,_defeat_progress)) if state==ActionState.DEFEAT else _hurt_flash
-		InkRun.paint(self,stride_phase*.25,ground_angle if not leaping else 0.,tint,run_drive,run_feet,
+		InkRun.paint(self,stride_phase*.25,ground_angle if not leaping else 0.,tint,run_drive,jump_feet if leaping else run_feet,
 			_cut_pose,_cut_weight,_cut_turn,jump_phase if leaping else -1.,footwork_weight,push_weight,recoil,kneel)
 	draw_set_transform(Vector2.ZERO)
 	# 挥击刀光

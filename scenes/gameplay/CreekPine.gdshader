@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+#include "CreekSideInk.gdshaderinc"
 uniform sampler2D branches : source_color,filter_linear_mipmap,repeat_disable;
 uniform vec4 mist : source_color=vec4(.88,.85,.74,1);
 uniform vec3 leaf_tint=vec3(1.);
@@ -19,6 +20,10 @@ void fragment(){
 	if(painted_clusters){
 		leaf=mix(vec3(.022,.052,.044),vec3(.072,.122,.088),smoothstep(.035,.21,tuft.g));
 		air=1.-exp(-max(0.,dist-24.)*.012);
+	}
+	if (!painted_clusters && !interior_camera) {
+		leaf*=vec3(.72,.86,.84);
+		air=creek_veil(dist,place.y);
 	}
 	ALBEDO=mix(leaf,mist.rgb,air*.78);
 	ALPHA=tuft.a;

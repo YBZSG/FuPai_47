@@ -9,11 +9,20 @@ const GOLD := Color("#de9b37")
 const IVORY := Color("#fff2ca")
 const EDGE := Color("#302d2b")
 const BRUSH := preload("res://assets/art/campaign/combat_brush_v1.png")
+const RIPPLE_SHADER := preload("res://scenes/gameplay/InkRipple.gdshader")
+var _ripple_layer: Node2D
 
 func _ready() -> void:
 	var ink := ShaderMaterial.new()
-	ink.shader=preload("res://scenes/gameplay/CombatBrush.gdshader")
-	material=ink
+	ink.shader = preload("res://scenes/gameplay/CombatBrush.gdshader")
+	material = ink
+	_ripple_layer = Node2D.new()
+	_ripple_layer.z_index = -1
+	var rmat := ShaderMaterial.new()
+	rmat.shader = RIPPLE_SHADER
+	_ripple_layer.material = rmat
+	_ripple_layer.draw.connect(_draw_ripples)
+	add_child(_ripple_layer)
 
 func strike(origin: Vector2, contact: Vector2, kind: String, dir: String, index: int, final_hit: bool, accent: float) -> void:
 	if strokes.size() >= 5: strokes.pop_front()
@@ -23,6 +32,7 @@ func strike(origin: Vector2, contact: Vector2, kind: String, dir: String, index:
 	strokes.append({"born":Conductor.song_time_ms,"origin":origin,"contact":contact,"axis":axis,
 		"kind":kind,"index":index,"final":finishing,"accent":accent,"life":(300.0 if finishing else (173.0 if kind=="frenzy" else 192.0))+48.0*accent})
 	queue_redraw()
+	if _ripple_layer != null: _ripple_layer.queue_redraw()
 
 func _process(_delta: float) -> void:
 	if strokes.is_empty() or Conductor.is_paused: return
@@ -31,6 +41,26 @@ func _process(_delta: float) -> void:
 		var age := now-float(strokes[i]["born"])
 		if age < 0 or age >= float(strokes[i]["life"]) or not Conductor.is_playing: strokes.remove_at(i)
 	queue_redraw()
+	if _ripple_layer != null: _ripple_layer.queue_redraw()
+
+func _draw_ripples() -> void:
+	for mark in strokes:
+		var t: float = clampf((Conductor.song_time_ms - float(mark["born"])) / float(mark["life"]), 0.002, 0.998)
+		var tip: Vector2 = mark["contact"]
+		var mode: String = mark["kind"]
+		var heavy: bool = mark["final"]
+		var accent: float = float(mark["accent"])
+		var radius: float = (52.0 if mode == "bamboo" else (138.0 if heavy else 86.0)) * lerpf(0.84, 1.18, accent)
+		var tint: Color = GOLD if mode == "frenzy" else (SILVER if mode in ["slash", "parry"] else (EDGE if mode == "bamboo" else RED))
+		var packed := Color(tint.r, tint.g, tint.b, t)
+		var pts := PackedVector2Array([
+			tip + Vector2(-radius, -radius),
+			tip + Vector2(radius, -radius),
+			tip + Vector2(radius, radius),
+			tip + Vector2(-radius, radius),
+		])
+		var uvs := PackedVector2Array([Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0)])
+		_ripple_layer.draw_primitive(pts, PackedColorArray([packed, packed, packed, packed]), uvs)
 
 func _draw() -> void:
 	for mark in strokes:

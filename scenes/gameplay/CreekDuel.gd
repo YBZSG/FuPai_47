@@ -1,6 +1,8 @@
 class_name CreekDuel
 extends Node3D
 
+signal fan_swept(point: Vector3, direction: Vector3, ms: float)
+
 ## One fan master crosses the river ahead of the player. His three exchanges
 ## come from the chart, with a landing and a return to guard between them.
 var joints: Dictionary[String,Node3D] = {}
@@ -13,6 +15,7 @@ var flash_mesh := ImmediateMesh.new()
 var fan: MeshInstance3D
 var fan_reach := 0.
 var body: Node3D
+var skin: FigureSkin
 var robe_release := 0.
 var robe_trail := Vector3.ZERO
 var perch_surfaces: Array[MeshInstance3D] = []
@@ -42,7 +45,13 @@ func configure(world: Node3D, stones: PackedVector3Array, first: float, last: fl
 	body = $Master
 	for node in body.find_children("*","Node3D",true,false):
 		joints[str(node.name)] = node
-		if node is MeshInstance3D: (node as MeshInstance3D).material_override = pigment
+		if node is MeshInstance3D:
+			var mesh := node as MeshInstance3D
+			mesh.material_override = pigment
+	skin=FigureSkin.new(joints)
+	var figure := joints["InkFigure"] as MeshInstance3D
+	figure.set_instance_shader_parameter(&"hem_contact",true)
+	figure.set_instance_shader_parameter(&"warm_robe",true)
 	fan = joints["PaperFan"]
 	fan_reach = -fan.mesh.get_aabb().position.z-.017
 	fan.scale = Vector3.ONE*1.06
@@ -77,10 +86,13 @@ func configure(world: Node3D, stones: PackedVector3Array, first: float, last: fl
 	visible = not contacts.is_empty()
 
 func register_hit(beat: float, ms: float) -> void:
-	if contacts.has(beat):
-		hit_beat = beat
-		hit_ms = ms
-		struck_at = impact
+	var form := contacts.find(beat)
+	if form<0: return
+	hit_beat = beat
+	hit_ms = ms
+	struck_at = impact
+	if form==1:
+		fan_swept.emit(struck_at,-fan.global_basis.z,ms)
 
 func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, camera: Camera3D) -> void:
 	if contacts.is_empty(): return
@@ -99,6 +111,7 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 	var pivot := 0.
 	var crouch := 0.
 	var perch_pin := 0.
+	var hop_phase := -1.
 	var pin_stone := stone
 	var launch := 0.
 	var lead := 1.
@@ -115,6 +128,7 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 		var s := a+2*k
 		var next := mini(s+2,b)
 		var t := hops-k
+		hop_phase=t
 		# Gather weight on the stone, travel only in flight, and absorb the landing.
 		var u := clampf((t-.18)/.66,0.,1.)
 		lead = 1. if (s-slots[0])%4==0 else -1.
@@ -174,12 +188,21 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 	var guard_pin := smoothstep(-800.,-520.,age) if age<=DEPART_MS else 0.
 	if guard_pin>perch_pin: pin_stone=stone
 	var plant := maxf(guard_pin,perch_pin)*(1.-bank_blend)
-	if plant>0.:
+	if plant>0. or hop_phase>=0.:
 		for side: float in [-1.,1.]:
 			var tail := "L" if side<0. else "R"
+			var foot_pin := plant
+			if hop_phase>=0. and guard_pin<perch_pin:
+				# Push on one stone, receive the next on the opposite foot.
+				# The trailing shoe follows only after the weight has transferred.
+				var leading := side*lead>0.
+				var release := 1.-smoothstep(.06 if leading else .16,.14 if leading else .23,hop_phase)
+				var receive := smoothstep(.75 if leading else .85,.85 if leading else .96,hop_phase)
+				foot_pin=maxf(release,receive)*(1.-bank_blend)
 			var sole := Vector3(side*.135,.055,side*.125).rotated(Vector3.UP,planted_yaw)
-			var ankle := joints["Ankle"+tail].global_position.lerp(perches[pin_stone]+sole,plant)
-			CreekCrossing.place_boot(joints,tail,body.to_local(ankle),0.)
+			if foot_pin>0.:
+				var ankle := joints["Ankle"+tail].global_position.lerp(perches[pin_stone]+sole,foot_pin)
+				CreekCrossing.place_boot(joints,tail,body.to_local(ankle),-.12*launch*(1.-foot_pin))
 	var guard := Vector3(.56+.05*wait+.42*travel+.13*launch,-.36-.14*retreat*travel,-.53-.13*travel)
 	joints["ShoulderR"].rotation = guard.lerp(READY_ARM[form],windup).lerp(STRIKE_ARM[form],cast).lerp(Vector3(1.27,-.48,-.77),recoil)*Vector3(1,-1,-1)
 	joints["ElbowR"].rotation = Vector3(.92+.33*windup-.72*hand_cast+.28*recoil,0.,-.14+.22*hand_cast)
@@ -206,6 +229,7 @@ func pose(ms: float, hero: Vector3, bank_target: Vector3, bank_blend: float, cam
 	joints["WristR"].global_basis = aim.rotated(sight,(guard_height*1.35+.16*windup-.20*recoil+.09*follow)*exchange_motion)*fan.basis.orthonormalized().inverse()
 	fan.set_blend_shape_value(0,lerpf(clampf(.70+.26*travel-.70*windup-.69*cast+.33*recoil,.015,.99),0.,repose))
 	impact = fan.to_global(Vector3(0,0,-fan_reach))
+	skin.follow_pose()
 	_flash(ms-hit_ms,camera)
 
 func _repose_arm(suffix: String, target: Vector3, pole: Vector3, weight: float) -> void:
@@ -227,27 +251,51 @@ func _repose_arm(suffix: String, target: Vector3, pole: Vector3, weight: float) 
 
 func _flash(age: float, camera: Camera3D) -> void:
 	flash_mesh.clear_surfaces()
-	if age<0. or age>=260.: return
-	var t := age/260.
-	var x := camera.global_basis.x
-	var y := camera.global_basis.y
+	if age<0. or age>=278.: return
 	var form := contacts.find(hit_beat)
 	var angle: float = [-.24,1.10,-1.02][form]
-	for stroke in 5:
-		var a: float = angle+[0.,PI,.18,1.30,-1.08][stroke]
-		var along := x*cos(a)+y*sin(a)
-		var normal := y*cos(a)-x*sin(a)
-		var length: float = (.58+1.12*sin(PI*t*.62))*[1.,.70,.88,.38,.30][stroke]*(1.15 if form==2 else 1.)
-		var width := .11 if stroke==0 else .050 if stroke==1 else .024
-		var color := Color("#253c3b") if stroke<2 else Color("#fff0cb") if stroke==2 else Color("#adc9c1")
-		flash_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for i in 10:
-			var u := i/9.
-			var center := struck_at+along*(.025+.21*t+u*length)+normal*(.065*u*u+.062*stroke*t)
-			var half_width := width*(1.-t)*sin(PI*pow(u,.68))
-			flash_mesh.surface_set_color(Color(color,(1.-t)*(1.-.30*u)))
-			flash_mesh.surface_set_uv(Vector2(u,0.))
-			flash_mesh.surface_add_vertex(center-normal*half_width)
-			flash_mesh.surface_set_uv(Vector2(u,1.))
-			flash_mesh.surface_add_vertex(center+normal*half_width)
-		flash_mesh.surface_end()
+	var along := camera.global_basis.x*cos(angle)+camera.global_basis.y*sin(angle)
+	var across := camera.global_basis.y*cos(angle)-camera.global_basis.x*sin(angle)
+	var point := struck_at + camera.global_basis.z*.043
+	match form:
+		0:
+			var flash := 1.-smoothstep(26.,105.,age)
+			if flash>0.:
+				_ink_stroke(point-along*.20,along,across,.65,.046*flash,.025,Color("#fff5d8",flash))
+				_ink_stroke(point-across*.12,across,-along,.25,.027*flash,0.,Color("#fffdf0",flash))
+		1:
+			var flash := 1.-smoothstep(24.,73.,age)
+			if flash>0.:
+				_ink_stroke(point-along*.23,along,across,.57,.050*flash,-.025,Color("#fff5d8",flash))
+			var breath := smoothstep(12.,45.,age)*(1.-smoothstep(115.,232.,age))
+			if breath>0.:
+				var reach := lerpf(.54,1.66,smoothstep(12.,153.,age))
+				_ink_stroke(point+along*.17,-along,across,reach,.103*breath,-.35,Color("#294b4d",.78*breath))
+				_ink_stroke(point+along*.17+across*.045,-along,across,reach*.94,.056*breath,-.33,Color("#eaf2d9",breath))
+		2:
+			var spark := 1.-smoothstep(38.,95.,age)
+			if spark>0.:
+				_ink_stroke(point-along*.32,along,across,.88,.080*spark,.055,Color("#fff1c2",spark))
+				_ink_stroke(point-across*.24,across,-along,.59,.066*spark,.065,Color("#fffbdf",spark))
+			var clash := smoothstep(11.,49.,age)*(1.-smoothstep(111.,221.,age))
+			if clash>0.:
+				var reach := lerpf(.73,1.60,smoothstep(17.,119.,age))
+				_ink_stroke(point-along*.27,along,across,reach,.117*clash,.19,Color("#293b3c",clash))
+				_ink_stroke(point-along*.25+across*.067,along,across,reach*.95,.066*clash,.18,Color("#fff0c9",clash))
+				_ink_stroke(point+across*.05,across,-along,reach*.46,.041*clash,.09,Color("#e7daba",.88*clash))
+			var stain := smoothstep(60.,126.,age)*(1.-smoothstep(162.,278.,age))
+			if stain>0.:
+				_ink_stroke(point+along*.18-across*.10,along,across,1.10,.075*stain,.22,Color("#466463",.58*stain))
+
+func _ink_stroke(point: Vector3, along: Vector3, across: Vector3, reach: float, width: float, bend: float, color: Color) -> void:
+	flash_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 10:
+		var u := i/9.
+		var center := point + along*(u*reach) + across*(bend*u*u)
+		var half_width := width*sin(PI*pow(u,.67))
+		flash_mesh.surface_set_color(Color(color,color.a*(1.-.26*u)))
+		flash_mesh.surface_set_uv(Vector2(u,0.))
+		flash_mesh.surface_add_vertex(center-across*half_width)
+		flash_mesh.surface_set_uv(Vector2(u,1.))
+		flash_mesh.surface_add_vertex(center+across*half_width)
+	flash_mesh.surface_end()

@@ -16,6 +16,7 @@ var _hit := 0.0
 var _grade := ""
 var _seal: Sprite2D
 var _seal_ink: ShaderMaterial
+var chapter_print: Texture2D
 var _impact_dir := Vector2.RIGHT
 var valley := false
 var cue_top_limit := -INF
@@ -49,17 +50,15 @@ func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array
 	route_point = world_pos
 	position = world_pos
 	trail_local_points = local_trail
-	if str(data["type"]) in ["note","hold","slash","frenzy"]:
-		_seal = Sprite2D.new()
-		_seal.texture = preload("res://assets/art/ink_circle.png")
-		_seal.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		_seal.show_behind_parent = true
-		_seal.position = Vector2(0,-72)
-		_seal.scale = Vector2.ONE * 110.0 / _seal.texture.get_width()
-		_seal_ink = ShaderMaterial.new()
-		_seal_ink.shader = preload("res://scenes/gameplay/InkCircle.gdshader")
-		_seal.material = _seal_ink
-		add_child(_seal)
+	_seal = Sprite2D.new()
+	_seal.texture = preload("res://assets/art/ink_circle.png")
+	_seal.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_seal.show_behind_parent = true
+	_seal_ink = ShaderMaterial.new()
+	_seal_ink.shader = preload("res://scenes/gameplay/InkCircle.gdshader")
+	_seal.material = _seal_ink
+	_seal.hide()
+	add_child(_seal)
 	hide()
 
 func cue_center() -> Vector2:
@@ -126,10 +125,25 @@ func _process(delta: float) -> void:
 				arrow_origins[i] = fan_source.fan_position()
 	if _seal:
 		_seal.position = cue_center()
-		_seal.scale = Vector2.ONE * (110.0 / _seal.texture.get_width()) * cue_scale
 		var kind := str(note_data["type"])
-		_seal.visible = not resolved and kind != "slash" and not bool(note_data["hold_body_done"])
-		if _seal.visible:
+		if resolved:
+			# A spent cue leaves a carved print. Active hold tails and slash arrows keep their shape.
+			_seal.visible = _hit > 0.0 and note_data["state"] == "completed" and _grade != "miss"
+			if _seal.visible:
+				if _seal.texture != chapter_print:
+					_seal.texture = chapter_print
+					_seal.material = preload("res://assets/art/seals/impression.tres")
+					_seal.show_behind_parent = false
+				var age := 1.0-_hit
+				var press := 1.0+.16*(1.0-smoothstep(0.,.24,age))
+				_seal.scale = Vector2.ONE*(70.*press*cue_scale/chapter_print.get_width())
+				_seal.position.y -= age*12.*cue_scale
+				_seal.rotation = -.085
+				_seal.modulate.a = (1.0-smoothstep(.30,.90,age))*cue_opacity
+		else:
+			_seal.visible = kind not in ["slash","parry"] and not bool(note_data["hold_body_done"])
+		if not resolved and _seal.visible:
+			_seal.scale = Vector2.ONE * (110.0 / _seal.texture.get_width()) * cue_scale
 			_seal.modulate.a = _ink * cue_opacity
 			_seal_ink.set_shader_parameter("pigment", OCHRE if kind == "frenzy" else CINNABAR)
 			_seal_ink.set_shader_parameter("progress", 0.26 + 0.74*(1.0 - _approach))
@@ -388,7 +402,7 @@ func update_archer_pose(ms: float, resolved: bool) -> void:
 	var struck: bool = resolved and _grade!="miss" and note_data["enemy_type"]=="archer_body"
 	var hurt := smoothstep(0.,92.,hit_age)*(1.-smoothstep(145.,360.,hit_age)) if struck else 0.
 	var side := -1. if _impact_dir.x<0. else 1.
-	archer.archer_pose(ms,minf(pull,1.),snap,duck,hurt,side)
+	archer.archer_pose(ms,minf(pull,1.),snap,duck,hurt,side,smoothstep(35.,320.,hit_age) if struck else 0.)
 	archer.arrow_ready = next<launches.size() and pull>=.25 and age>=75.
 
 func _draw_archer(resolved: bool) -> void:

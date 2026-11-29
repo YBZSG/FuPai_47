@@ -1,0 +1,56 @@
+{
+  "valley": {
+    "song_id": "01a227d2-8855-710c-ae91-8be69dd52664",
+    "title": "溪石答竹",
+    "style": "Instrumental Chinese wuxia chamber folk, nimble dizi answering dry pipa harmonics, guzheng bass strings and hand-struck bamboo, spacious stone drum half-time then dancing silk strings, memorable rising pentatonic refrain, intimate stereo, 120 BPM",
+    "downbeat_ms": 125,
+    "lm_seed": 41927,
+    "seed": 41928,
+    "master_song_id": "01a227eb-9748-77d3-9226-95d4d3a586e4"
+  },
+  "bridge": {
+    "song_id": "01a227d4-6f0e-72e5-ad65-207bcbd5218b",
+    "title": "青石过担",
+    "style": "Instrumental Jiangnan silk and bamboo street dance, bright yangqin hammered triplets and short sanxian plucks, bouncing double bass and wooden clappers, laughing flute answers, lilting offbeat accents and a warm homeward cadence, 120 BPM",
+    "downbeat_ms": 25,
+    "lm_seed": 42111,
+    "seed": 42112,
+    "master_song_id": "01a227eb-cd99-75e8-afe6-9eabfb7c4447"
+  },
+  "lantern": {
+    "song_id": "01a227de-e2d2-7176-bb23-b9d8dfd026a3",
+    "title": "回廊双影",
+    "style": "Instrumental chamber pizzicato chase, dry staccato liuqin and sanxian trading clipped three-note arpeggios across the stereo field, plucked bass and brush snare, flickering playful tension, tiny wooden room, 120 BPM",
+    "downbeat_ms": 150,
+    "lm_seed": 42903,
+    "seed": 42904,
+    "master_song_id": "01a227eb-cdf2-72f0-af24-cd93a22ceba1"
+  },
+  "watergate": {
+    "song_id": "01a227de-44ad-718e-b23e-b6065ebbee74",
+    "title": "水门欸乃",
+    "style": "Instrumental Chinese guzheng boat dance, springy fingerpicked zither and yangqin playing a rocking pentatonic tune, rounded ruan bass, hollow oar taps and small frame drums, sparkling riverside acoustics, 120 BPM",
+    "downbeat_ms": 55,
+    "lm_seed": 43331,
+    "seed": 43332,
+    "master_song_id": "01a227eb-ce2b-73dd-a2ad-59e8967c9ec1"
+  },
+  "beacons": {
+    "song_id": "01a227d6-d62c-7742-90c7-20073896e2d5",
+    "title": "为归人留灯",
+    "style": "Instrumental Chinese coastal processional, low bowed strings, ancient bronze bell and skin drums under a lonely dizi, three-strike pentatonic homecoming motif with a breath on beat three, cresting ensemble then resonant solitary pluck, 120 BPM",
+    "downbeat_ms": 145,
+    "lm_seed": 43807,
+    "seed": 43808,
+    "master_song_id": "01a227eb-ce59-7256-b550-748085d1697e"
+  },
+  "stockade": {
+    "song_id": "01a227d7-88b3-7526-8b24-53c3bf272a73",
+    "title": "迟落一槌",
+    "style": "Instrumental dark Chinese martial percussion chamber score, low ruan ostinato, gritty bowed erhu and hollow temple blocks, low tanggu struck after an eighth rest, tense staggered exchanges, open ringing drum skins, 120 BPM",
+    "downbeat_ms": 110,
+    "lm_seed": 42551,
+    "seed": 42552,
+    "master_song_id": "01a227eb-cdc6-700d-829a-362cfe2f9e54"
+  }
+}

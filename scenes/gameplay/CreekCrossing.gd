@@ -8,6 +8,8 @@ const DEPTH_RENDER := preload("res://scenes/gameplay/DepthRendering.gd")
 const WATER_SURFACE := preload("res://scenes/gameplay/WaterSurface.gd")
 const ROOF_PIN := Vector3(-8.20,5.449,-74.875)
 const PAINTED_PIN := Vector2(.535,.407)
+const ROOF_WATER_PIN := Vector3(ROOF_PIN.x,-.09,ROOF_PIN.z)
+const PAINTED_WATER_V := .605
 const WATERLINE_SAMPLES := 24
 var painted_bank := Sprite2D.new()
 var terrain: RouteTerrain
@@ -38,7 +40,6 @@ var cloth := CreekCloth.new()
 var joints: Dictionary[String,Node3D] = {}
 var leg_skin: FigureSkin
 var cutting_edge := PackedVector3Array()
-var wrist_skin: Array[MeshInstance3D] = []
 var ink := ShaderMaterial.new()
 var falls := ShaderMaterial.new()
 var water: ShaderMaterial
@@ -48,6 +49,7 @@ var heading := 0.0
 var blade := ImmediateMesh.new()
 var sweep: Array[Dictionary] = []
 var daylight_sky := ShaderMaterial.new()
+var direct_light_mix := .75
 var sun_washes: Array[ShaderMaterial] = []
 var mist_inks: Array[ShaderMaterial] = []
 
@@ -91,6 +93,8 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	(world.get_node("Daylight") as WorldEnvironment).environment=atmosphere
 	daylight_sky.shader=preload("res://scenes/gameplay/QingMoSky.gdshader")
 	daylight_sky.set_shader_parameter("cloud_pigment",preload("res://assets/art/campaign/qingmo_clouds_v1.png"))
+	daylight_sky.set_shader_parameter("horizon",Color("#eee1c5"))
+	daylight_sky.set_shader_parameter("zenith",Color("#92afad"))
 	var sky := Sky.new()
 	sky.sky_material=daylight_sky
 	atmosphere.sky=sky
@@ -104,8 +108,8 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	atmosphere.glow_hdr_threshold=1.15
 	var sunlight := DirectionalLight3D.new()
 	sunlight.rotation_degrees=Vector3(-14.,145.,0.)
-	sunlight.light_color=Color("#fff0d7")
-	sunlight.light_energy=1.85
+	sunlight.light_color=Color("#f7ebd1")
+	sunlight.light_energy=1.72
 	sunlight.shadow_enabled=true
 	sunlight.shadow_bias=.10
 	sunlight.shadow_normal_bias=2.
@@ -115,7 +119,10 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		sunlight.directional_shadow_max_distance = 24.
 	daylight_sky.set_shader_parameter("sun_direction",sunlight.basis.z)
 	world.add_child(sunlight)
-	if RenderingServer.get_current_rendering_method()=="forward_plus":
+	var renderer := RenderingServer.get_current_rendering_method()
+	# Preserve the painted fill in the OpenGL rendering path.
+	direct_light_mix = .50 if renderer=="gl_compatibility" else .75
+	if renderer=="forward_plus":
 		atmosphere.ssao_enabled=true
 		atmosphere.ssao_radius=.55
 		atmosphere.ssao_intensity=1.0
@@ -134,6 +141,23 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 			mist.material=mist_ink
 			mist_inks.append(mist_ink)
 			world.add_child(mist)
+	# Lightweight volumetric sunbeams filtering through the valley pines (works on PC & Android).
+	var ray_shader := preload("res://scenes/gameplay/InkGodRay.gdshader")
+	var ray_quad := QuadMesh.new()
+	ray_quad.size = Vector2(9.5, 18.0)
+	for shaft_z: float in [-18.0, -45.0, -72.0]:
+		var shaft := MeshInstance3D.new()
+		shaft.mesh = ray_quad
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shaft.position = Vector3(-5.2, 6.8, shaft_z)
+		shaft.rotation_degrees = Vector3(8.0, 26.0, -24.0)
+		var ray_mat := ShaderMaterial.new()
+		ray_mat.shader = ray_shader
+		ray_mat.set_shader_parameter("ray_color", Color("#fff0cf"))
+		ray_mat.set_shader_parameter("intensity", 0.13)
+		shaft.material_override = ray_mat
+		mist_inks.append(ray_mat)
+		world.add_child(shaft)
 	camera = world.get_node("Follow")
 	figure = world.get_node("Swordsman")
 	for node in figure.find_children("*","Node3D",true,false):
@@ -142,7 +166,8 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	# The sharp vertex is the lowest at each longitudinal section of the curved blade.
 	var sections := {}
 	var sword_mesh := joints["Dao"] as MeshInstance3D
-	var vertices: PackedVector3Array = sword_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var blade_arrays := sword_mesh.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = blade_arrays[Mesh.ARRAY_VERTEX]
 	for vertex in vertices:
 		var section := snappedf(-vertex.z,.001)
 		if not sections.has(section) or vertex.y < (sections[section] as Vector3).y:
@@ -150,8 +175,16 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	var depths := sections.keys()
 	depths.sort()
 	for depth: float in depths: cutting_edge.append(sections[depth])
-	for part in joints["WristR"].get_children():
-		if part.name in [&"Anatomical hand R",&"Wrapped bracer R"]: wrist_skin.append(part)
+	# Store the distance from the cutting edge in the blade's unused UVs.
+	var blade_uv := PackedVector2Array()
+	for vertex in vertices:
+		var edge: Vector3 = sections[snappedf(-vertex.z,.001)]
+		blade_uv.append(Vector2(vertex.y-edge.y,-vertex.z))
+	blade_arrays[Mesh.ARRAY_TEX_UV] = blade_uv
+	var edged_blade := ArrayMesh.new()
+	edged_blade.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,blade_arrays)
+	sword_mesh.mesh = edged_blade
+	sword_mesh.set_instance_shader_parameter(&"steel_blade",true)
 	for i in landings.size():
 		var rock := world.find_child("Stone%02d"%i,true,false) as Node3D
 		stones.append(rock.global_position)
@@ -220,6 +253,7 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	costume.set_shader_parameter("sun_direction",sunlight.basis.z)
 	costume.set_shader_parameter("wash",preload("res://assets/art/costume_brush_wash.png"))
 	costume.set_shader_parameter("costume_paint",preload("res://assets/world/creek_cloth/costume-paint.png"))
+	costume.set_shader_parameter("figure_colors",preload("res://assets/world/hunyuan/figures.png"))
 	for mesh: MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
 		mesh.material_override = costume
 	# Identity comes from the hat, red scarf and grey coat; 3D keeps its own adult proportions.
@@ -241,6 +275,8 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	mirror.far = camera.far
 	mirror.fov = camera.fov
 	water = stream.material_override as ShaderMaterial
+	duel.fan_swept.connect(func(point: Vector3, direction: Vector3, ms: float) -> void:
+		water.set_shader_parameter(&"fan_sweep",Vector4(point.x,point.z,ms*.001,atan2(direction.z,direction.x))))
 	water.set_shader_parameter("sun_direction",sunlight.basis.z)
 	water.set_shader_parameter("pigment",preload("res://assets/art/creek_water_pigment.png"))
 	water.set_shader_parameter("stones",stones)
@@ -361,7 +397,7 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	paper.scale = area.size/Vector2(pixels)
 	print_material.set_shader_parameter("reveal",scenery)
 	daylight_sky.set_shader_parameter("clock",ms*.001)
-	for wash: ShaderMaterial in sun_washes: wash.set_shader_parameter("light_blend",turn*.75)
+	for wash: ShaderMaterial in sun_washes: wash.set_shader_parameter("light_blend",turn*direct_light_mix)
 	for mist_ink: ShaderMaterial in mist_inks: mist_ink.set_shader_parameter("clock",ms*.001)
 	foot = to_world(p)
 	var bar := (ms-first_ms)/2000.0
@@ -443,16 +479,23 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 		camera.position+=camera.basis*(Vector3(.035*sin(seconds*70.),.026*sin(seconds*91.),.075)*impulse)
 		camera.fov-=.95*impulse
 	if painted_bank.visible:
-		# The stone pavilion is the registration point in the side-view underdrawing.
+		# Register the ridge and estimate magnification from its height above the water.
 		var roof := camera.unproject_position(ROOF_PIN)/Vector2(view.size)*area.size
-		var scale_y := area.size.y*30.7/(-camera.to_local(ROOF_PIN).z*2.*tan(deg_to_rad(camera.fov*.5)))
-		var size := Vector2(BANK_ART.get_size())*scale_y/BANK_ART.get_height()
-		size *= maxf(1.,maxf(area.size.x/size.x,area.size.y/size.y))
-		painted_bank.scale = size/BANK_ART.get_size()
-		var corner := (roof-size*PAINTED_PIN).clamp(area.size-size,Vector2.ZERO)
-		painted_bank.position = area.position+corner
-		painted_bank.self_modulate.a = painted*bank_wash
-		(painted_bank.material as ShaderMaterial).set_shader_parameter("clock",ms*.001)
+		var shore := camera.unproject_position(ROOF_WATER_PIN)/Vector2(view.size)*area.size
+		var plate_size := Vector2(BANK_ART.get_size())
+		var near_edges := roof/(plate_size*PAINTED_PIN)
+		var far_edges := (area.size-roof)/(plate_size*(Vector2.ONE-PAINTED_PIN))
+		var magnification := (shore.y-roof.y)/(plate_size.y*(PAINTED_WATER_V-PAINTED_PIN.y))
+		# Overscan around the ridge so the artwork fills the window at every aspect.
+		magnification = maxf(magnification,maxf(near_edges.x,near_edges.y))
+		magnification = maxf(magnification,maxf(far_edges.x,far_edges.y))
+		painted_bank.scale = Vector2.ONE*magnification
+		painted_bank.position = area.position+roof-plate_size*magnification*PAINTED_PIN
+		painted_bank.self_modulate.a = bank_wash
+		var wash := painted_bank.material as ShaderMaterial
+		wash.set_shader_parameter("clock",ms*.001)
+		wash.set_shader_parameter("takeover",painted)
+		wash.set_shader_parameter("roof_and_shore",Vector3(roof.x/area.size.x,roof.y/area.size.y,shore.y/area.size.y))
 	foot_screen = camera.unproject_position(foot)/Vector2(view.size)
 	traveler_2d_alpha = paper_visibility(foot_screen-Vector2(0,68./area.size.y))
 	if not OS.has_feature("mobile"):
@@ -487,10 +530,7 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 				var gap := lerpf(.16,.043,smootherstep(-145.,-12.,attack_age))
 				contact-=figure.global_basis*swing.normalized()*gap
 			_meet_fan(contact,meet)
-	var forearm := joints["WristR"].quaternion.inverse()
 	leg_skin.follow_pose()
-	for skin in wrist_skin:
-		skin.set_instance_shader_parameter("forearm_rotation",Vector4(forearm.x,forearm.y,forearm.z,forearm.w))
 	cloth.advance(ms,duel.robe_release,duel.robe_trail)
 	_blade_trail(ms,actor)
 
@@ -506,22 +546,10 @@ func _meet_fan(target: Vector3, weight: float) -> void:
 	var elbow := joints["ElbowR"]
 	var wrist := joints["WristR"]
 	wrist.quaternion = wrist.quaternion.slerp(Quaternion.from_euler(Vector3(-.17,.19,.06)),weight)
-	var upper := elbow.global_position-shoulder.global_position
 	var toward := target-shoulder.global_position
 	var depth := clampf(toward.length()-.26,.22,-cutting_edge[-1].z)
 	var edge := joints["Dao"].to_global(edge_at(depth))
-	var lower := edge-elbow.global_position
-	var axis := toward.normalized()
-	var reach := clampf(toward.length(),absf(upper.length()-lower.length())+.001,upper.length()+lower.length()-.001)
-	var along := (reach*reach+upper.length_squared()-lower.length_squared())/(2.*reach)
-	var pole := (figure.global_basis*Vector3(.76,-.70,.36)).slide(axis).normalized()
-	var bend := axis*along+pole*sqrt(maxf(0.,upper.length_squared()-along*along))
-	var lift := Basis(Quaternion(upper.normalized(),bend.normalized()))
-	var swing := Basis(Quaternion((lift*lower).normalized(),(axis*reach-bend).normalized()))
-	var shoulder_end := lift*shoulder.global_basis
-	var elbow_end := shoulder_end.inverse()*swing*lift*elbow.global_basis
-	shoulder.global_basis = shoulder.global_basis.slerp(shoulder_end,weight)
-	elbow.quaternion = elbow.quaternion.slerp(elbow_end.orthonormalized().get_rotation_quaternion(),weight)
+	FigureSkin.meet_contact(shoulder,elbow,edge,target,figure.global_basis*Vector3(.76,-.70,.36),weight)
 
 func paper_visibility(uv: Vector2) -> float:
 	var front := lerpf(-.21,1.21,coverage)
@@ -538,6 +566,13 @@ func depth_scale(x: float) -> float:
 	var at := to_world(Vector2(x,eye.y))
 	var depth := -camera.to_local(at).z
 	return lerpf(1.0,10.3/maxf(3.5,depth),coverage)
+
+func reset_impacts() -> void:
+	duel.hit_ms = -10000.
+	duel.hit_beat = -10000.
+	var expired := Vector4(0.,0.,-5.,0.)
+	water.set_shader_parameter(&"hit",expired)
+	water.set_shader_parameter(&"fan_sweep",expired)
 
 func splash(p: Vector2, strength: float) -> void:
 	var at := to_world(p)
@@ -579,6 +614,9 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 	var ground_hip := lerpf(.765+.045*pow(sin(stride),2.),.72-.030*cos(2.*stride),sprint)
 	ground_hip=lerpf(ground_hip,.665,actor.footwork_weight)
 	var hip_y := lerpf(ground_hip,.755-compress+.105*drive+.042*flight,hop_weight)+.115
+	# Extend the supporting thigh as the blade reaches the fan, then absorb the return.
+	var thrust := smootherstep(-200.,-18.,attack_age)*(1.-smootherstep(68.,270.,attack_age))*exchange
+	hip_y+=.073*thrust
 	var weight_shift := lerpf(.024*sin(stride),side*.059*cos(PI*u),hop_weight)
 	joints["Pelvis"].position = Vector3(weight_shift,hip_y,0)
 
@@ -618,6 +656,8 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 				lerpf(lerpf(ankle_height,.055,sprint)-run_sole.y*.0105,.055+lift,hop_weight),
 				lerpf(-run_sole.x*.01+lerpf(.20-pivot*(1.-cos(roll)),.05,sprint),airborne_z,hop_weight))
 		ankle = ankle.rotated(Vector3.UP,path_heading-heading)
+		if not supporting:
+			ankle.z+=.11*thrust
 		var lock := 0.
 		if hop>=0 and hop<=stones.size()-1:
 			lock = 1.-smoothstep(.045,.15,u) if supporting else smoothstep(.86,.955,u)

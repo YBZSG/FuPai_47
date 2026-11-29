@@ -1,6 +1,7 @@
 shader_type spatial;
 uniform float light_blend = 0.;
 render_mode cull_disabled, specular_disabled;
+#include "CreekSideInk.gdshaderinc"
 uniform sampler2D painted : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform vec3 bounds[25];
 uniform vec3 foot;
@@ -21,8 +22,9 @@ void fragment(){
 	float band=clamp(.28+stone.z*.26-stone.y*1.95,.02,.98);
 	vec3 wash=texture(painted,bank ? UV : vec2(stripe.x,mix(stripe.y,stripe.z,band))).rgb;
 	vec3 surface = normalize(normal3);
-	float lit=smoothstep(-.11,.09,dot(surface,normalize(vec3(-.5,.87,-.39))));
-	vec3 ink=wash*mix(.73,1.09,lit)*mix(vec3(.87,.93,.86),vec3(.98,1.,.95),band);
+	float lit=smoothstep(-.17,.29,dot(surface,CREEK_KEY));
+	vec3 ink=wash*mix(vec3(.60,.72,.75),vec3(1.03,1.02,.95),lit);
+	ink*=mix(vec3(.82,.89,.88),vec3(1.,1.,.97),band);
 	float shadow=(1.-smoothstep(.14,.78,length((place.xz-foot.xz)*vec2(1.,1.35))))*exp(-max(foot.y-place.y,0.)*1.8);
 	ink*=1.-.36*shadow;
 	float distance = length(CAMERA_POSITION_WORLD-place);
@@ -33,8 +35,8 @@ void fragment(){
 		float wet = 1.0-smoothstep(.025,.15,height);
 		ink *= mix(vec3(1.0),vec3(.68,.84,.81),wet*near_stone);
 	}
-	float air=1.-exp(-pow(max(0.,distance-14.)*.008,1.4));
-	ALBEDO=mix(ink,mist.rgb,air*.88);
+	float air=creek_veil(distance,place.y);
+	ALBEDO=mix(ink,mist.rgb,air*.54);
 	EMISSION=ALBEDO*(1.-light_blend*.82);
 	ALBEDO*=light_blend;
 }

@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, world_vertex_coords;
 #include "res://scenes/gameplay/InkFields.gdshaderinc"
 #include "CreekSideInk.gdshaderinc"
+global uniform float beat_pulse;
+global uniform float fever_blend;
 uniform sampler2D pigment : source_color,filter_linear_mipmap_anisotropic;
 uniform sampler2D reflection : source_color,filter_linear, repeat_disable;
 uniform bool painted_reflection = false;
@@ -15,6 +17,7 @@ uniform float clock = 0.;
 uniform bool geometric_waves = false;
 uniform vec4 wave_bounds;
 uniform vec4 hit = vec4(0.,0.,-5.,0.);
+uniform vec4 fan_sweep = vec4(0.,0.,-5.,0.);
 uniform vec3 stones[17];
 const int WATERLINE_SAMPLES = 24;
 uniform float waterline_radii[408];
@@ -53,7 +56,7 @@ void fragment() {
 	waves += waterWaveD(p,clock*.34,vec2(-.47,1.0),1.13,.006,1.35,footprint);
 	vec3 normal = normalize(vec3(-waves.y,1.0,-waves.z));
 	vec3 ray = reflect(-eye,normal);
-	vec2 offset = waves.yz*vec2(.050,.058)/(1.0+dist*.007);
+	vec2 offset = waves.yz*vec2(.067,.075)/(1.0+dist*.007);
 	vec3 reflected;
 	if (painted_reflection) {
 		vec2 bank_uv=vec2(.5+.45*dot(ray.xz,vec2(.6,-.8)),.53-.49*ray.y);
@@ -72,7 +75,7 @@ void fragment() {
 	}
 	int idx = clamp(int(round(-p.y/3.90)),0,16);
 	vec2 beside_stone = p-stones[idx].xz;
-	float angle = atan(beside_stone.y,beside_stone.x+.00001);
+	float angle = safe_atan2(beside_stone.y,beside_stone.x);
 	float radial = fract(angle/TAU)*float(WATERLINE_SAMPLES);
 	int sample = int(radial);
 	int offset_idx = idx*WATERLINE_SAMPLES;
@@ -89,32 +92,70 @@ void fragment() {
 	vec2 wash_uv = bed*vec2(.038,.048)+vec2(.31,.19);
 	wash_uv = 1.0-abs(fract(wash_uv*.5)*2.0-1.0);
 	vec3 dye = texture(pigment,wash_uv).rgb;
-	vec3 bottom_color = mix(pale.rgb,dye*.94,.53);
-	vec3 transmission = beerTransmittance(vec3(.29,.105,.076),path);
-	vec3 body = mix(jade.rgb,bottom_color,transmission);
+	float shallow_mask = (1.0 - smoothstep(0.18, 1.65, depth)) * (1.0 - smoothstep(14.0, 44.0, dist));
+	float caustic = water_caustics(bed, clock * 0.85, footprint) * shallow_mask;
+	vec3 bottom_color = mix(pale.rgb,dye*.94,.53) + vec3(.14,.15,.10) * caustic;
+	vec3 transmission = beerTransmittance(vec3(.53,.26,.20),path);
+	vec3 deep = jade.rgb*vec3(.64,.59,.61);
+	vec3 body = mix(deep,bottom_color,transmission);
 
 	float fresnel = fresnelDielectric(max(dot(normal,eye),0.0),1.0,1.333);
-	vec3 water = mix(body,reflected,.17+.58*fresnel);
+	vec3 water = mix(body,reflected,mix(.19,.08,shelves)+.52*fresnel);
+	float shaded_bank=(1.-smoothstep(-6.4,-1.8,p.x))*(1.-smoothstep(14.,58.,dist));
+	water*=mix(vec3(1.),vec3(.66,.77,.81),shaded_bank*(1.-shelves*.67));
 	water = bank_pigment(place,water,.60,CAMERA_POSITION_WORLD.z);
 	float near_water = 1.0-smoothstep(17.0,56.0,dist);
 	float swell = smoothstep(.24,.77,.5+.5*cos(p.x*.81+p.y*.24));
 	float crest = ink_band(-waves.w,.163,.068)*near_water*swell;
 	water = mix(water,silk.rgb,crest*.12);
-	float sunlight = max(0.0,dot(ray,sun_direction));
-	float glint = pow(sunlight,34.0);
-	water += vec3(.20,.156,.082)*(glint*(.43+.57*crest)+.24*pow(sunlight,5.0));
+	float sunlight = clamp(dot(ray,safe_normalize(sun_direction)),0.0,1.0);
+	float glint = pow(sunlight,36.0);
+	// A broken path of light runs through the bend toward the sunlit shoulder.
+	float lit_axis=.64+.28*sun_direction.x*(-p.y-21.)+.07*CAMERA_POSITION_WORLD.x;
+	float cross_light=abs(p.x-lit_axis+waves.y*2.5+.19*sin(p.y*1.8));
+	float light_path=(1.-smoothstep(.22,1.47,cross_light))*smoothstep(-2.,7.,-p.y)*(1.-smoothstep(59.,79.,-p.y));
+	float flecks=smoothstep(.43,.84,.5+.5*sin(p.y*2.65+p.x*.42-clock*1.28+waves.x*16.));
+	vec3 glint_tint=mix(vec3(.33,.24,.102),vec3(.45,.294,.086),fever_blend*.72);
+	water += glint_tint*(.38*glint+light_path*(.065+(.57+.11*beat_pulse)*flecks)*mix(1.,.36,shelves));
 	float lip = abs(shore-.033-waves.x*.47);
 	float foam = 1.0-smoothstep(.012,.073+min(.049,footprint*.34),lip);
 	float flow = .36+.64*smoothstep(-.43,.61,sin(angle*2.0+clock*1.25+float(idx)*1.7));
-	water = mix(water,silk.rgb,foam*flow*near_water*.55);
+	water = mix(water,silk.rgb,foam*flow*near_water*.47);
 	float age=clock-hit.z;
-	if (age>=0. && age<.61) {
-		float pulse_radius=.48+(1.10+.80*hit.w)*sqrt(age/.61);
-		vec2 d=p-hit.xy;
-		float ring=abs(length(d*vec2(1.,1.12))-pulse_radius-waves.x);
-		float pulse_angle=dot(d,d)>.0001 ? atan(d.y,d.x) : 0.0;
-		float broken=smoothstep(-.55,.58,sin(pulse_angle*3.+waves.x*25.));
-		water=mix(water,silk.rgb,(1.-smoothstep(.018,.068,ring))*(1.-age/.61)*broken);
+	if (age>=0. && age<.68) {
+		// Disney-style asymmetric impact expansion: crisp leading ring + trailing echo ring.
+		float u = age / .68;
+		float ease_out = 1.0 - pow(1.0 - u, 2.4);
+		float energy = 1.0 + .82 * hit.w;
+		float pulse_radius = .44 + (1.18 * energy) * ease_out;
+		vec2 d = p - hit.xy;
+		float radial_dist = length(d * vec2(1., 1.12));
+		float pulse_angle = safe_atan2(d.y, d.x);
+		float broken = smoothstep(-.55, .58, sin(pulse_angle * 3.0 + waves.x * 25.0));
+		float ring1 = 1.0 - smoothstep(.016, .064 + footprint * .25, abs(radial_dist - pulse_radius - waves.x));
+		float fade1 = pow(1.0 - u, 1.35);
+		float echo_u = clamp((age - .07) / .61, 0.0, 1.0);
+		float echo_radius = .36 + (.78 * energy) * (1.0 - pow(1.0 - echo_u, 2.0));
+		float ring2 = (1.0 - smoothstep(.014, .052 + footprint * .25, abs(radial_dist - echo_radius - waves.x * .6))) * step(.07, age) * (1.0 - echo_u) * .52;
+		float splash_glow = (ring1 * fade1 + ring2) * broken;
+		water = mix(water, silk.rgb, clamp(splash_glow, 0.0, 1.0));
 	}
-	ALBEDO=water;
+	float gust_age = clock-fan_sweep.z-.055;
+	if (gust_age>=0. && gust_age<.58) {
+		float gust = gust_age/.58;
+		vec2 toward = vec2(cos(fan_sweep.w),sin(fan_sweep.w));
+		vec2 sweep_origin = fan_sweep.xy+toward*(.18+.65*gust);
+		vec2 delta = p-sweep_origin;
+		float ahead = dot(delta,toward);
+		float across = dot(delta,vec2(-toward.y,toward.x));
+		float elliptical = length(vec2(ahead,across*.69));
+		float reach = .29+1.54*(1.-pow(1.-gust,2.2));
+		float width = .048+min(.09,footprint*.45);
+		float leading = 1.-smoothstep(.015,width,abs(elliptical-reach));
+		float echo = 1.-smoothstep(.016,width*.87,abs(elliptical-reach+.20));
+		float arc = smoothstep(.06,.57,ahead/max(.3,elliptical));
+		float taper = smoothstep(0.,.13,gust)*(1.-smoothstep(.29,1.,gust));
+		water = mix(water,silk.rgb,arc*taper*(.88*leading+.37*echo));
+	}
+	ALBEDO = dither_tpdf(water, FRAGCOORD.xy);
 }

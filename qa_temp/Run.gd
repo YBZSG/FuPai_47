@@ -458,6 +458,14 @@ func run() -> void:
 			widest = maxf(widest,cutting_distance(g.creek))
 			wrist_bend = maxf(wrist_bend,rad_to_deg(Vector3.DOWN.angle_to(-wrist.basis.y)))
 		check(duel.hit_beat==beat and widest<.035 and wrist_bend<30.,"%.0f ms edge stays on fan through impact, max %.4f m, wrist %.1f deg"%[beat,widest,wrist_bend])
+		if beat==57000.:
+			var gust: Vector4 = g.creek.water.get_shader_parameter(&"fan_sweep")
+			check(is_equal_approx(gust.z,57.),"a confirmed second exchange sends a fan ripple to the water")
+			g.creek.splash(g.path_follow.position,1.)
+			g._reset_notes(47000.)
+			gust = g.creek.water.get_shader_parameter(&"fan_sweep")
+			var splash: Vector4 = g.creek.water.get_shader_parameter(&"hit")
+			check(gust.z<0. and splash.z<0.,"rewinding the creek clears fan and landing ripples")
 	var largest_turn := Vector3.ZERO
 	for start: float in [53420.,54080.,57420.,58720.]:
 		g._reset_notes(start)
@@ -640,17 +648,25 @@ func run() -> void:
 						var at := g.terrain.curve.sample_baked(g.terrain.sample_distance(stamp))
 						passage.set_time(stamp,Rect2(at-Vector2(area.size.x*g._get_camera_anchor_x(stamp),area.size.y*.65),area.size),at)
 						var host := passage.porters[1]
-						hand_gap=maxf(hand_gap,passage.hero.rig["WristR"].global_position.distance_to(host.rig["WristL"].global_position))
+						var palm := passage.hero.rig["WristR"].to_global(Vector3(-.024,-.080,.040))
+						hand_gap=maxf(hand_gap,palm.distance_to(host.rig["WristL"].to_global(Vector3(0,-.072,-.010))))
 						var head := passage.lens.unproject_position(passage.hero.rig["Head"].global_position)
 						var other_head := passage.lens.unproject_position(host.rig["Head"].global_position)
 						var height := head.distance_to(passage.lens.unproject_position(passage.hero.position))
 						head_spacing=minf(head_spacing,absf(other_head.x-head.x)/height)
-					check(hand_gap<.035,"traveler meets the waiting hand aboard: %.3f m wrist gap"%hand_gap)
+					check(hand_gap<.035,"traveler meets the waiting hand aboard: %.3f m palm gap"%hand_gap)
 					check(head_spacing>.34,"boarding holds two readable profiles: %.3f of the traveler's projected height"%head_spacing)
 				else:
 					check(passage.hero.visible and passage.printing.visible and not g.player.visible and passage.hero.position.distance_to(passage.point(g.terrain.curve.sample_baked(g.terrain.sample_distance(118430.))))<.02,"the final camera stays with the stopped traveler while the child catches up")
 					var separation := passage.porters[1].position.distance_to(passage.hero.position)
 					check(separation>.70 and separation<1.30,"child comes to rest within reach with a distinct silhouette: %.3f m"%separation)
+					var hand_gap := 0.
+					for tick in 8:
+						passage.set_time(119850.+tick*18.,area,feet)
+						var offered := passage.hero.rig["WristL"].to_global(Vector3(.010,-.072,-.010))
+						var accepted := passage.porters[1].rig["WristR"].to_global(Vector3(0,-.072,-.010))
+						hand_gap=maxf(hand_gap,offered.distance_to(accepted))
+					check(hand_gap<.035,"the child takes the offered hand on the final beat: %.4f m palm gap"%hand_gap)
 
 		for raw: Dictionary in chart["notes"]:
 			var t := float(raw["time_ms"])
@@ -744,6 +760,9 @@ func run() -> void:
 			Conductor.stop_song()
 			g._on_song_finished()
 		check(SaveManager.cleared == chapter+1 and g.hud._casket.visible, "chapter %d reward saved before opening" % (chapter+1))
+		var last_cue: NoteObject = g._note_nodes[g.judge_engine.notes.back()["id"]]
+		check(g.hud._casket.chapter==chapter and g.hud.seal_chapter==chapter and last_cue.chapter_print==Campaign.seal_prints[chapter],
+			"chapter %d uses the same seal for the note, the ink gauge and the casket" % (chapter+1))
 		await frames(3)
 		if chapter == 0: await shot("点匣前")
 		click_control(g.hud._casket)
@@ -756,6 +775,7 @@ func run() -> void:
 			await shot("开匣显符")
 			await get_tree().create_timer(.80).timeout
 			check(g.hud._next.visible and not g.hud._casket.screening,"result navigation returns after the film")
+			check(g.hud._casket.unfolded==1.0 and g.hud._reward_detail.visible,"the collected print and its meaning stay on the result page")
 			await shot("竹叶符入匣")
 			var first_score := int(SaveManager.best_scores["valley"])
 			g._on_retry_requested()
@@ -838,6 +858,7 @@ func run() -> void:
 	check(played.size()==6 and aligned and g._laps==1 and g.endless_range.x!=music.start_at(g.chapter_index,0) and g.judge_engine.hp==73 and g.judge_engine.score==4500 and g.judge_engine.combo==12,"six distinct chapters, new music on the next lap, and cross-round health, score and combo")
 	g.judge_engine._apply_miss(1,"试验","note","right",100,Conductor.song_time_ms)
 	check(g.judge_engine.shield_used and g.judge_engine.hp == 73,"shield blocks first damage")
+	check(g.hud._judge_detail_label.text.contains("护心符") and g.hud._judge_detail_label.text.contains("续势符"),"both seals are named when a shielded miss retains combo bonus")
 	g.judge_engine._apply_miss(1,"试验","note","right",200,Conductor.song_time_ms+1000.)
 	await get_tree().create_timer(1.3).timeout
 	check(g.hud._modal_title.text == "无尽收卷" and SaveManager.best_scores["endless"] == 4500,"endless defeat and high score")
@@ -848,6 +869,27 @@ func run() -> void:
 	await frames()
 	g = get_tree().current_scene
 	check(g.terrain.ground_at(8000) - g.terrain.ground_at(6500) > 150 and g.terrain.ground_at(4500) < g.terrain.ground_at(3000), "hand sketch rises to the archer and descends for the hold")
+	g._reset_notes(4500.)
+	key_strike(4500.+GameManager.get_base_perfect_window_ms()+5.,"right")
+	check(g.judge_engine.perfect_count==1 and g.hud._judge_detail_label.text.contains("听风符"),"the extra timing window credits the wind seal")
+	key_strike(5000.,"up")
+	check(g.judge_engine.perfect_count==2 and g.hud._judge_detail_label.text.is_empty(),"an unaided perfect keeps its original feedback")
+	GameManager.set_auto_fever(false)
+	key(KEY_F,true)
+	key(KEY_F,false)
+	check(not g.judge_engine.is_fever_active,"the seal hotkey needs a full gauge")
+	g.judge_engine._add_fever(JudgeEngine.MAX_FEVER,Conductor.song_time_ms)
+	g.hud._on_pause_pressed()
+	key(KEY_F,true)
+	key(KEY_F,false)
+	check(not g.judge_engine.is_fever_active,"pause holds a fully inked seal")
+	g.hud._on_pause_pressed()
+	key(KEY_F,true)
+	key(KEY_F,false)
+	check(g.judge_engine.is_fever_active,"the hotkey casts the charged seal after resuming")
+	Conductor.stop_song()
+	get_tree().unload_current_scene()
+	await get_tree().create_timer(.18).timeout
 	print("DONE failures=", faults)
 	get_tree().quit(1 if faults else 0)
 

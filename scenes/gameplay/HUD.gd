@@ -1,7 +1,7 @@
 class_name GameHUD
 extends CanvasLayer
 
-## 顶层固定 HUD：顶栏（暂停/血条/难度/Fever模式/分数）+ 右下「斩」液面球 + 失败/结算弹窗
+## 演奏界面、斩意符纸与结算页
 
 signal pause_toggled(is_paused: bool)
 signal fever_orb_clicked()
@@ -50,11 +50,13 @@ var _practice_allowed: bool = true
 var _pause_practice: Button
 var _next: Button
 var _casket: RewardCasket
+var _reward_detail: Label
+var _result_home: Button
 var _practice_panel: PanelContainer
 var _stage_label: Label
 var _curtain: ColorRect
 var _hint: Label
-var _new_reward: String = ""
+var seal_chapter := 0
 
 func _ready() -> void:
 	layer = 10
@@ -265,15 +267,15 @@ func _build_ui() -> void:
 		caption.add_theme_constant_override("outline_size",4)
 		caption.add_theme_color_override("font_outline_color",Color("#fbf3e3f5"))
 
-	# 右下角「斩」能量瓶（严格遵守 MOUSE_FILTER_IGNORE / STOP 规则）
+	# 右下符纸随斩意上色，手动模式蓄满后方可点击。
 	_fever_orb = Control.new()
 	_fever_orb.name = "FeverOrb"
 	_fever_orb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_fever_orb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_fever_orb.offset_left = -200.0
-	_fever_orb.offset_top = -200.0
-	_fever_orb.offset_right = -44.0
-	_fever_orb.offset_bottom = -44.0
+	_fever_orb.offset_top = -236.0
+	_fever_orb.offset_right = -40.0
+	_fever_orb.offset_bottom = -24.0
 	_fever_orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fever_orb.draw.connect(_draw_fever_orb)
 	_fever_orb.gui_input.connect(_on_fever_orb_gui_input)
@@ -311,20 +313,16 @@ func _build_ui() -> void:
 	abilities.add_theme_constant_override("separation",18)
 	top_bar.add_child(abilities)
 	top_bar.move_child(score_box,-1)
-	for index in range(3):
-		var unlocked := GameManager.has_art(index+2)
-		var atlas := AtlasTexture.new()
-		atlas.atlas = ValleyArt.FLOWERS
-		atlas.region = ValleyArt.strip_region(ValleyArt.FLOWERS,index)
-		atlas.filter_clip = true
+	for chapter in range(1,4):
+		if not GameManager.has_art(chapter+1): continue
 		var seal := TextureRect.new()
-		seal.texture = atlas
+		seal.texture = Campaign.seal_prints[chapter]
+		seal.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		seal.custom_minimum_size = Vector2(50,50)
 		seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		seal.self_modulate = Color.WHITE if unlocked else Color(0.56,0.54,0.49,0.70)
 		seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		seal.tooltip_text = ["护心符","听风符","续势符"][index]
+		seal.accessibility_name = Campaign.REWARDS[chapter]
 		abilities.add_child(seal)
 	var restart_btn: Button = _create_ink_button("从关首重试")
 	restart_btn.pressed.connect(func() -> void: retry_requested.emit())
@@ -354,13 +352,19 @@ func _build_ui() -> void:
 	m_vbox.add_child(_casket)
 	m_vbox.move_child(_casket,2)
 	_casket.hide()
+	_reward_detail = Ink.label("",24,Ink.SOFT)
+	_reward_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reward_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m_vbox.add_child(_reward_detail)
+	m_vbox.move_child(_reward_detail,3)
+	_reward_detail.hide()
 	_next = Ink.button("继续行路", true)
 	_next.pressed.connect(func() -> void: next_requested.emit())
 	m_vbox.add_child(_next)
 	_next.hide()
-	var home := _create_ink_button("返回行卷")
-	home.pressed.connect(GameManager.return_home)
-	m_vbox.add_child(home)
+	_result_home = _create_ink_button("返回行卷")
+	_result_home.pressed.connect(GameManager.return_home)
+	m_vbox.add_child(_result_home)
 	_modal_panel.visible = false
 
 
@@ -495,6 +499,10 @@ func show_judgement(result: String, detail: String) -> void:
 	_judge_detail_label.add_theme_color_override("font_outline_color",Ink.BLACK if night else Color("#fbf3e3f5"))
 
 
+func show_seal_assist(words: String) -> void:
+	if not _judge_detail_label.text.is_empty(): _judge_detail_label.text += "　·　"
+	_judge_detail_label.text += words
+
 func refresh_settings() -> void:
 	_refresh_mode_buttons()
 	_update_fever_orb_mouse_filter()
@@ -540,9 +548,15 @@ func _update_fever_orb_mouse_filter() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or event.keycode != KEY_ESCAPE or not event.pressed or event.echo:
+	if not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if is_instance_valid(_practice_panel) and _practice_panel.visible:
+	if event.keycode == KEY_F:
+		if not Conductor.is_playing or Conductor.is_paused or _fever_orb.mouse_filter != Control.MOUSE_FILTER_STOP:
+			return
+		fever_orb_clicked.emit()
+	elif event.keycode != KEY_ESCAPE:
+		return
+	elif is_instance_valid(_practice_panel) and _practice_panel.visible:
 		_close_practice()
 	elif Conductor.is_playing and (not Conductor.is_paused or _is_paused):
 		_on_pause_pressed()
@@ -577,42 +591,35 @@ func _on_fever_orb_gui_input(event: InputEvent) -> void:
 
 
 func _draw_fever_orb() -> void:
-	var size: Vector2 = _fever_orb.size
-	var center: Vector2 = size * 0.5
-	var radius: float = minf(size.x, size.y) * 0.44
-	var fill_ratio: float = clampf(_fever_energy / JudgeEngine.MAX_FEVER, 0.0, 1.0)
-
-	_fever_orb.draw_circle(center, radius*.90, Color(.95,.92,.85,.77),true,-1,true)
-	radius *= .90
-	# 液面填充（水平裁剪近似圆内液面）
-	if fill_ratio >= 0.999:
-		_fever_orb.draw_circle(center, radius, Color("#9a682d") if _fever_active else Color("#668fa7"))
-	elif fill_ratio > 0.005:
-		var start := asin(1.0 - fill_ratio * 2.0)
-		var surface := PackedVector2Array()
-		for i in range(41):
-			var angle := lerpf(start, PI - start, i / 40.0)
-			surface.append(center + Vector2(cos(angle),sin(angle)) * radius)
-		_fever_orb.draw_colored_polygon(surface, Color("#9a682d") if _fever_active else Color("#678898"))
-	var ink_ring := preload("res://assets/art/ink_circle.png")
-	_fever_orb.draw_texture_rect(ink_ring,Rect2(Vector2.ZERO,size),false,Color(1,1,1,.90))
-	if _fever_active or _fever_orb.mouse_filter == Control.MOUSE_FILTER_STOP:
-		Brush.arc_stroke(_fever_orb,center,radius+9,-1.46,1.1+.46*_beat_pulse,6+2*_beat_pulse,Color("#af8139"))
-	var mark_size := Vector2.ONE*radius*1.36
-	var mark := Rect2(center-mark_size*.5,mark_size)
-	var waterline := center.y+radius*(1.-2.*fill_ratio)
-	var split := clampf((waterline-mark.position.y)/mark_size.y,0.,1.)
-	for section: Vector2 in [Vector2(0.,split),Vector2(split,1.-split)]:
-		if section.y<=0.: continue
-		var uv := Rect2(0.,section.x,1.,section.y)
-		_fever_orb.draw_texture_rect_region(Ink.ZHAN,Rect2(mark.position+uv.position*mark_size,uv.size*mark_size),
-			Rect2(uv.position*Ink.ZHAN.get_size(),uv.size*Ink.ZHAN.get_size()),Ink.BLACK if section.x==0. and split>0. else Color("#fff6dc"))
+	var canvas := _fever_orb
+	var scale_factor := minf(canvas.size.x/152.,canvas.size.y/212.)
+	canvas.draw_set_transform((canvas.size-Vector2(152,212)*scale_factor)*.5,0.,Vector2.ONE*scale_factor)
+	canvas.draw_texture_rect(preload("res://assets/art/seals/tally_paper.svg"),Rect2(0,0,152,184),false)
+	var ink := Campaign.seal_prints[seal_chapter]
+	var mark := Rect2(31,31,90,90)
+	var fill := clampf(_fever_energy/JudgeEngine.MAX_FEVER,0.,1.)
+	canvas.draw_texture_rect(ink,mark,false,Color(.43,.40,.34,.43))
+	if fill > 0.:
+		var strip := Vector2(1.,fill)
+		var top := Vector2(0.,1.-fill)
+		canvas.draw_texture_rect_region(ink,Rect2(mark.position+mark.size*top,mark.size*strip),
+			Rect2(ink.get_size()*top,ink.get_size()*strip))
+	var rail := Rect2(36,125,80,4)
+	canvas.draw_rect(rail,Color("#c7b694"))
+	canvas.draw_rect(Rect2(rail.position,rail.size*Vector2(fill,1.)),Color("#ad762d") if _fever_active else Ink.RED)
+	canvas.draw_string(Ink.BRUSH,Vector2(0,152),Campaign.REWARDS[seal_chapter],HORIZONTAL_ALIGNMENT_CENTER,152,27,Ink.BLACK)
+	var status := "斩意 %d%%" % roundi(fill*100.)
 	if _fever_active:
-		var sec_left := _fever_time_left_ms / 1000.0
-		var baseline := center+Vector2(-39.,-radius-12.)
-		var countdown := "%.1fs" % sec_left
-		_fever_orb.draw_string_outline(Ink.BRUSH,baseline,countdown,HORIZONTAL_ALIGNMENT_CENTER,78.,23,3,Ink.PAPER)
-		_fever_orb.draw_string(Ink.BRUSH,baseline,countdown,HORIZONTAL_ALIGNMENT_CENTER,78.,23,Color("#784b20"))
+		status = "斩意 %.1f秒" % (_fever_time_left_ms/1000.)
+	elif canvas.mouse_filter == Control.MOUSE_FILTER_STOP:
+		status = "点符或按 F" if OS.has_feature("pc") else "点符起势"
+	if _fever_active or canvas.mouse_filter == Control.MOUSE_FILTER_STOP:
+		canvas.draw_arc(Vector2(76,76),48.,-1.46,-1.46+TAU*(.74+.16*_beat_pulse),48,Color("#b88838"),2.8,true)
+	var strip := PackedVector2Array([Vector2(8,177),Vector2(145,176),Vector2(140,192),
+		Vector2(144,207),Vector2(9,207),Vector2(13,191)])
+	canvas.draw_colored_polygon(strip,Color("#304339f5"))
+	canvas.draw_string(canvas.get_theme_default_font(),Vector2(0,200),status,HORIZONTAL_ALIGNMENT_CENTER,152,23,Ink.PAPER)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 func set_stage_title(title: String) -> void:
 	_stage_label.text = title
@@ -643,16 +650,17 @@ func show_endless_result(points: int, laps: int, best: int) -> void:
 func show_reward(first: bool, index: int) -> void:
 	_next.show()
 	_next.text = "返回行卷" if index == 5 else "进入下一章"
+	_result_home.visible = index != 5
 	if index == 4:
 		_modal_body.text += "\n敌将逼近，你退下桥头。船家伸手，把你拉进舟中。"
 	elif index == 5:
 		_modal_body.text += "\n第四拍落定。你在村口停了一拍，等孩子跟上。\n已解锁无尽模式"
 	if first:
-		_new_reward = Campaign.REWARDS[index]
-		_casket.bamboo = index == 0
+		_casket.chapter = index
 		_casket.show()
+		_casket.grab_focus()
 	else:
-		_modal_body.text += "\n此卷符印已收藏"
+		_modal_body.text += "\n已藏符印　%s" % Campaign.REWARDS[index]
 
 func _open_chest() -> void:
 	if _casket.disabled: return
@@ -670,12 +678,15 @@ func _open_chest() -> void:
 	var film := _casket.create_tween()
 	film.tween_property(_casket,"opened",1.0,float(RewardCasket.FRAMES)/RewardCasket.FPS)
 	film.parallel().tween_callback(Ink.sound.bind(_casket,"seal")).set_delay(19.0/RewardCasket.FPS)
-	film.tween_callback(func() -> void: _casket.caption = _new_reward)
-	film.tween_interval(.75)
+	film.tween_callback(func() -> void: _casket.caption = Campaign.REWARDS[_casket.chapter])
+	film.tween_property(_casket,"unfolded",1.0,.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	film.tween_interval(.53)
 	film.tween_callback(func() -> void:
 		_casket.screening = false
 		_casket.custom_minimum_size = Vector2(258,164)
 		for item in siblings: item.show()
+		_reward_detail.text = Campaign.REWARD_DETAILS[_casket.chapter]
+		_reward_detail.show()
 		_next.grab_focus())
 
 func show_practice(phrases: Array[Dictionary], last: int) -> void:

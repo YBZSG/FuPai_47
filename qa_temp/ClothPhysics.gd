@@ -37,7 +37,13 @@ func check_sleeve_skin(actor: CampaignActor) -> void:
 		var marker_world := skin.markers[i].global_transform*skin.binds[i]
 		error=maxf(error,bone_world.origin.distance_to(marker_world.origin))
 		error=maxf(error,(bone_world.basis.y-marker_world.basis.y).length())
-	check(skin.markers.size()==9 and error<.0001,"%s nine garment bones follow hips, torso and bent arms (%.6f)"%[actor.form,error])
+	var required := ["Torso","ShoulderR","ElbowL","ThighR","ShinL"]
+	if actor.form=="traveler":
+		required.append_array(["Head","WristR","WristL","AnkleR","AnkleL"])
+	var coverage := true
+	for key: String in required:
+		coverage=coverage and skin.markers.has(actor.rig[key])
+	check(coverage and error<.0001,"%s fitted bones follow final IK at both arms and legs (%.6f)"%[actor.form,error])
 
 func _ready() -> void:
 	if ProjectSettings.get_setting("application/config/name") == "符拍 (Fupai)":

@@ -3,6 +3,7 @@ from math import cos, sin, pi
 from pathlib import Path
 import bpy
 import bmesh
+import sys
 
 here = Path(__file__).resolve().parent
 world = here.parents[2]/'assets/world/campaign'
@@ -13,12 +14,13 @@ general=bpy.data.objects['general']
 horse.location=(0,0,0)
 general.location=(0,0,0)
 def part(root,name): return next(o for o in root.children_recursive if o.name==root.name+'__'+name)
+materials={horse:part(horse,'Saddle').data.materials[0],general:part(general,'Helmet').data.materials[0]}
 
 def shape(root,name,parent,vs,fs,color,smooth=True):
     mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs);mesh.update()
     bm=bmesh.new();bm.from_mesh(mesh);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(mesh);bm.free()
     obj=bpy.data.objects.new(root.name+'__'+name,mesh);bpy.context.collection.objects.link(obj);obj.parent=parent
-    mesh.materials.append(part(root,'Saddle' if root==horse else 'Helmet').data.materials[0])
+    mesh.materials.append(materials[root])
     ink=mesh.color_attributes.new(name='Ink',type='BYTE_COLOR',domain='CORNER');mesh.color_attributes.active_color=ink
     rgba=tuple(int(color[k:k+2],16)/255 for k in (0,2,4))+(1.,)
     for value in ink.data:value.color_srgb=rgba
@@ -88,33 +90,21 @@ for side in (-1,1):
     shoulder=part(general,'Shoulder'+tag)
     loft(general,'ShoulderGuard'+tag,shoulder,[(0,0,.022,.084,.105),(side*.012,0,-.005,.107,.12),
         (side*.022,-.004,-.10,.114,.12),(side*.027,-.01,-.135,.106,.11)],'59605b','z')
-    coat=part(general,'Coat'+tag)
-    loft(general,'SaddleCoat'+tag,coat,[(side*.04,0,.0,.13,.15),(side*.09,-.045,-.13,.13,.17),
-        (side*.10,-.095,-.245,.123,.17),(side*.095,-.12,-.31,.11,.15)],'4e5551','z')
     # The tread passes beneath the instep. The branches and leather sit on
     # its outside edge, so the bent leg reads against the horse's dark flank.
     ankle=part(general,'Ankle'+tag)
-    def side_band(name,parent,points,width,color):
-        vs=[]
-        for i,(x,y,z) in enumerate(points):
-            before=points[max(i-1,0)];after=points[min(i+1,len(points)-1)]
-            dy,dz=after[1]-before[1],after[2]-before[2]
-            scale=width*.5/max(.0001,(dy*dy+dz*dz)**.5)
-            vs.extend([(x,y-dz*scale,z+dy*scale),(x,y+dz*scale,z-dy*scale)])
-        return shape(general,name+tag,parent,vs,[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(points)-1)],color)
-    outer=side*.066
-    side_band('Stirrup',ankle,[(outer,.02,.103),(outer,.080,.033),(outer,.109,-.032),
-                               (outer,.098,-.051),(outer,-.037,-.051),(outer,-.050,-.030),
-                               (outer,-.030,.036),(outer,.02,.103)],.019,'ba9d70')
-    shape(general,'StirrupTread'+tag,ankle,[(x,y,-.050) for x,y in
-          [(outer,-.037),(outer,.098),(-outer,.098),(-outer,-.037)]],[(0,1,2,3)],'8b7859')
-    shin=part(general,'Shin'+tag)
-    side_band('BootFacing',shin,[(side*.070,.044,-.025),(side*.064,.043,-.14),
-                                (side*.050,.035,-.30),(side*.048,.028,-.39)],.043,'82745e')
-    thigh=part(general,'Thigh'+tag)
-    loft(general,'KneeGuard'+tag,thigh,[(side*.043,.014,-.31,.085,.085),
-         (side*.060,.024,-.356,.090,.098),(side*.057,.018,-.416,.085,.09),
-         (side*.043,.01,-.454,.058,.061)],'797c6e','z',18)
+    # The ball of the foot bears on the tread. Leave the toe and heel readable.
+    # A single forged arch passes over the instep, with the tread across the sole.
+    outer=[(-.067,-.042),(.067,-.042),(.071,-.016),(.059,.042),(.032,.084),(-.032,.084),(-.059,.042),(-.071,-.016)]
+    inner=[(-.057,-.034),(.057,-.034),(.061,-.015),(.049,.036),(.025,.072),(-.025,.072),(-.049,.036),(-.061,-.015)]
+    vs=[];fs=[]
+    for ring,(outline,face) in enumerate(((outer,-1),(inner,-1),(inner,1),(outer,1))):
+        for j,(x,z) in enumerate(outline):
+            depth=.031 if j<2 else .015 if j in (2,7) else .009
+            vs.append((x,.10-.40*(z+.040)+face*depth,z))
+            k=(j+1)%8; other=(ring+1)%4
+            fs.append((ring*8+j,ring*8+k,other*8+k,other*8+j))
+    shape(general,'Stirrup'+tag,ankle,vs,fs,'ae936b',False)
     # A saddlecloth with a woven ochre welt provides a mid-value plane
     # behind the greave. Its lower edge follows the belly rather than the boots.
     vs=[]
@@ -127,13 +117,20 @@ for side in (-1,1):
     for x,y,z in vs[2::3]:trim.extend([(x+side*.004,y,z),(x+side*.004,y,z+.022)])
     shape(horse,'SaddleWelt'+tag,body,trim,[(i*2,i*2+2,i*2+3,i*2+1) for i in range(4)],'ae9269')
 
+sys.path.insert(0,str(here))
+from rider_atelier import finish_mounted
+from fit_fighting_clothes import fit_costume
+finish_mounted(horse,general,part,shape)
+fit_costume(general,'general')
+bpy.context.view_layer.update()
 for root,filename in [(horse,'harbour_horse.glb'),(general,'harbour_general.glb')]:
     bpy.ops.object.select_all(action='DESELECT')
     root.select_set(True)
     for o in root.children_recursive:o.select_set(True)
     bpy.context.view_layer.objects.active=root
     bpy.ops.export_scene.gltf(filepath=str(world/filename),use_selection=True,export_materials='NONE',
-        export_vertex_color='ACTIVE',export_active_vertex_color_when_no_material=True,export_animations=False)
+        export_vertex_color='ACTIVE',export_active_vertex_color_when_no_material=True,export_animations=False,
+        export_apply=root==general,export_all_influences=False)
     print('MOUNTED_SOURCE',root.name,sum(len(o.data.polygons) for o in root.children_recursive if o.type=='MESH'),flush=True)
 # Keep just the two mounted cast members in this source, at their exported origins.
 for root in [o for o in bpy.context.scene.objects if o.parent is None and o not in (general,horse)]:

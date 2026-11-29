@@ -4,7 +4,11 @@ uniform float breath = 0.;
 void fragment(){
 	vec4 source=texture(TEXTURE,UV);
 	float mist=smoothstep(.40,.80,dot(source.rgb,vec3(.21,.65,.14)));
-	vec2 wind=vec2(.00165*sin(breath*.39+UV.y*6.),.00095*sin(breath*.31+UV.x*5.));
+	// Layered incommensurate frequencies keep mountain mist organic and non-looping.
+	vec2 wind=vec2(
+		.00145*sin(breath*.39+UV.y*6.)+.00055*sin(breath*.23-UV.y*9.4+1.3),
+		.00080*sin(breath*.31+UV.x*5.)+.00032*cos(breath*.19+UV.x*8.1)
+	);
 	vec2 interior=smoothstep(vec2(.0),vec2(.025),UV)*smoothstep(vec2(.0),vec2(.025),1.-UV);
 	COLOR=texture(TEXTURE,UV+wind*interior*mist);
 }

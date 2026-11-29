@@ -3,6 +3,7 @@ import bpy
 import math
 import os
 from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
@@ -115,38 +116,10 @@ def frontplate(name,poly,y,mat,parent):
     v=[(x,y,z) for x,z in poly]; return mesh(name,v,[tuple(range(len(v)))],mat,parent)
 frontplate('如意铜扣',[(-.12,0),(-.13,-.07),(-.09,-.13),(-.14,-.21),(-.09,-.27),(0,-.30),(.09,-.27),(.14,-.21),(.09,-.13),(.13,-.07),(.12,0)],-.012,brass,latch)
 stroke('圆扣环',[(.070*math.cos(a),-.050,-.23+.086*math.sin(a)) for a in [k*math.tau/12 for k in range(13)]],[.017]*13,dark,latch)
-# A folded ivory seal rises clear of the silk, opens to show a little red stamped blossom.
+# The paper is shared. Godot prints the chapter's seal on this animated plane.
 tally=joint('花押 · 符印出匣',base)
 profile('符印朱边',[(.36,.52,.095,0),(.36,.52,.095,.045)],red,tally)
 profile('牙色符纸',[(.332,.49,.082,.045),(.332,.49,.082,.051)],paper,tally)
-def petal(angle):
-    verts=[]
-    for k in range(20):
-        u=k*math.tau/20
-        v=.115*(1-math.cos(u)); w=.055*math.sin(u)*(1+.3*math.cos(u))
-        verts.append((w*math.cos(angle)-v*math.sin(angle),w*math.sin(angle)+v*math.cos(angle),.055))
-    mesh('五出花押',verts,[tuple(range(len(verts)))],red,tally)
-if os.environ.get('FUPAI_CASKET_PRINT') == 'flower':
-    for i in range(5):
-        petal(i*math.tau/5)
-        pet=bpy.data.objects.get('五出花押' if i==0 else '五出花押.%03d'%i)
-        for frame,scale in [(13+i, .01),(19+i,1)]:
-            pet.scale=(scale,scale,1)
-            pet.keyframe_insert(data_path='scale',frame=frame)
-else:
-    # Engrave a bamboo stem and reveal five tapered leaves with a traveling brush tip.
-    stem=stroke('竹叶符 · 竹节',[(-.18,-.29,.057),(-.08,-.12,.057),(.035,.07,.057),(.17,.31,.057)],[.006,.014,.011,.002],dark,tally)
-    for frame,end in [(14,0.),(21,1.)]:
-        stem.data.bevel_factor_end=end
-        stem.data.keyframe_insert(data_path='bevel_factor_end',frame=frame)
-    for i,(x,y,dx,dy) in enumerate([(-.12,-.18,-.11,.23),(-.075,-.11,.23,.12),(-.025,-.015,-.105,.245),(.028,.07,.196,.14),(.075,.15,-.06,.205)]):
-        nx,ny=-dy*.16,dx*.16
-        points=[(0,0,0),(dx*.42+nx,dy*.42+ny,0),(dx,dy,0),(dx*.55-nx,dy*.55-ny,0)]
-        leaf=mesh('竹叶符 · 撇叶',points,[(0,1,2,3)],dark,tally)
-        leaf.location=(x,y,.058)
-        for frame,extent in [(15+i,.001),(19+i,1.)]:
-            leaf.scale=(extent,extent,1.)
-            leaf.keyframe_insert(data_path='scale',frame=frame)
 # The front panel carries two mountain silhouettes brushed directly onto the wood.
 for line,hue in [([(-1.29,.28),(-1.07,.35),(-.95,.42),(-.85,.38),(-.72,.45),(-.60,.44),(-.43,.54),(-.36,.55),(-.27,.49),(-.1,.40),(.12,.37),(.29,.44),(.37,.42),(.54,.49),(.68,.47),(.82,.39),(1.05,.36),(1.27,.31)],silk),
                  ([(-1.29,.27),(-1.08,.29),(-.92,.34),(-.76,.32),(-.61,.36),(-.53,.35),(-.32,.41),(-.20,.4),(.04,.29),(.22,.32),(.4,.30),(.59,.35),(.67,.34),(.83,.38),(1.03,.31),(1.27,.28)],dark)]:
@@ -167,6 +140,33 @@ key(tally,'rotation_euler',[(i,(math.radians(a),0,math.radians(b))) for i,a,b in
 cam=bpy.data.cameras.new('正交镜'); camera=bpy.data.objects.new('松烟符匣 · 三分之四',cam);s.collection.objects.link(camera)
 camera.location=(4,-7,4.35);camera.rotation_euler=(Vector((0,0,1.45))-camera.location).to_track_quat('-Z','Y').to_euler()
 cam.type='ORTHO';cam.ortho_scale=4.88;s.camera=camera
+poses = []
+for frame in range(1, s.frame_end + 1):
+    s.frame_set(frame)
+    corners = []
+    for x, y in [(-.305,.305),(.305,.305),(-.305,-.305)]:
+        uv = world_to_camera_view(s, camera, tally.matrix_world @ Vector((x,y,.055)))
+        corners.append(Vector((uv.x * s.render.resolution_x, (1-uv.y) * s.render.resolution_y)))
+    origin, right, bottom = corners
+    coords = (* (right-origin), * (bottom-origin), *origin)
+    poses.append('Transform2D(' + ', '.join(f'{v:.3f}' for v in coords) + ')')
+times = ', '.join(f'{i/s.render.fps:.6f}' for i in range(len(poses)))
+weights = ', '.join('1' for _ in poses)
+track = f'''[gd_resource type="Animation" format=3]
+
+[resource]
+resource_name = "符纸出匣"
+length = {s.frame_end/s.render.fps}
+tracks/0/type = "value"
+tracks/0/path = NodePath(".:transform")
+tracks/0/keys = {{
+"times": PackedFloat32Array({times}),
+"transitions": PackedFloat32Array({weights}),
+"update": 1,
+"values": [{", ".join(poses)}]
+}}
+'''
+(root.parents[1]/'assets/art/seals/casket_paper.tres').write_text(track, encoding='utf-8')
 s.frame_set(1)
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(root/'松烟符匣.blend'),compress=True)

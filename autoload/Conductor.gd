@@ -28,6 +28,7 @@ var _paused_time_ms: float = 0.0
 var _endless: EndlessScore
 var _section_index := 0
 var _elapsed_ms := 0.
+var _beat_pulse := 0.0
 
 
 func _ready() -> void:
@@ -86,6 +87,8 @@ func stop_song() -> void:
 	is_paused = false
 	_audio_player.stop()
 	_endless=null
+	_beat_pulse = 0.0
+	RenderingServer.global_shader_parameter_set(&"beat_pulse", 0.0)
 
 
 func set_paused(paused: bool) -> void:
@@ -123,10 +126,11 @@ func playback_time_ms() -> float:
 	) * 1000.0 + audio_offset_ms
 
 
-func _process(_delta: float) -> void:
-	if not is_playing or is_paused:
-		return
-	if not _audio_player.playing:
+func _process(delta: float) -> void:
+	if not is_playing or is_paused or not _audio_player.playing:
+		if _beat_pulse > 0.001:
+			_beat_pulse = maxf(0.0, _beat_pulse - delta * 4.0)
+			RenderingServer.global_shader_parameter_set(&"beat_pulse", _beat_pulse)
 		return
 
 	# 架构铁律：严格使用音频硬件时钟计算当前精准乐曲时间（ms）
@@ -149,6 +153,11 @@ func _process(_delta: float) -> void:
 			current_beat = -1
 			loop_wrapped.emit()
 		song_time_ms = maxf(song_time_ms, maxf(_seek_floor, raw_time_ms))
+
+	var beat_progress: float = get_beat_progress()
+	# Asymmetric impact envelope: instantaneous drum pulse on the beat, smooth organic decay.
+	_beat_pulse = exp(-beat_progress * 5.4)
+	RenderingServer.global_shader_parameter_set(&"beat_pulse", _beat_pulse)
 
 	var ms_per_beat: float = get_ms_per_beat()
 	var beat_idx: int = int(floor(song_time_ms / ms_per_beat))

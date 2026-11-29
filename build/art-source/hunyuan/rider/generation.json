@@ -1,0 +1,18 @@
+{
+  "role": "rider",
+  "model": "tencent/Hunyuan3D-2mv/hunyuan3d-dit-v2-mv",
+  "source": "local CUDA",
+  "weights_sha256": "d36f5881bcdc56726b73e517cd444c13c60732431622da7268145355c8d38e9c",
+  "seed": 12345,
+  "steps": 50,
+  "resolution": 384,
+  "inputs": {
+    "front": "8fcc272bb694e02c89881cfe71ae0aa57c5dfbf666889e6aa69d12f9ae9fc0c5",
+    "right": "0d9da4bee93c978b73b9aabaf8104c852a8711c77e841ef957a4af0da96ca955",
+    "back": "85628a4023dcf69568b057cb48aed4488659120b0df0b44461803912a74a3d29"
+  },
+  "vertices": 249001,
+  "faces": 498098,
+  "sha256": "68d90a70712fafbb6e952f6a1d10e7886a5b0ca3473e886c93bffce25a9d9d70",
+  "glb_bytes": 8966012
+}

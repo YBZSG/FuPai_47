@@ -7,10 +7,13 @@ const STANCE := .45
 const ENCOUNTER_MS := 60000.
 const LEAD_MS := 445.
 const LANE := -.62
+# The hip joint sits above the ischial contact with the saddle.
+const SEATED_HIP_HEIGHT := .095
 var stage: GameStage
 var passage: CampaignPassage
 var horse := CampaignActor.new()
 var rider := CampaignActor.new()
+var reins := ImmediateMesh.new()
 var paper := Sprite2D.new()
 var marks: Array[NoteObject] = []
 var starts := PackedFloat64Array()
@@ -29,6 +32,12 @@ func configure(harbour: CampaignPassage) -> void:
 	add_child(rider)
 	horse.build("horse")
 	rider.build("general")
+	for side: String in ["L","R"]:
+		rider.rig["Stirrup"+side].reparent(horse,false)
+	var leather := MeshInstance3D.new()
+	leather.mesh=reins
+	leather.material_override=horse.pigment
+	horse.add_child(leather)
 	paper.texture=preload("res://assets/art/campaign/rider_strokes.png")
 	paper.region_enabled=true
 	paper.centered=false
@@ -152,12 +161,14 @@ func pose(ms: float) -> void:
 	var rg := rider.rig
 	rider.transform=horse.transform
 	var saddle := horse.rig["HorseBody"].position+Vector3(0.,.395,.06)
-	rider.position+=horse.basis*(saddle-Vector3(0.,.72,0.)+Vector3(.70*fall,-.67*fall,.72*fall))
+	rider.position+=horse.basis*(saddle+Vector3.UP*(SEATED_HIP_HEIGHT-.72)+Vector3(.70*fall,-.67*fall,.72*fall))
 	rider.rotate_object_local(Vector3.BACK,-.91*fall)
-	rg["Pelvis"].position=Vector3(.012*rock,.72,0.)
-	rg["Torso"].rotation=Vector3(-.115+.032*rock-.13*chamber+.19*finish+.11*recoil,
-		-.85+.35*chamber-.52*swing-.16*finish,.035+.10*swing+.10*fall)
-	rg["Head"].rotation=Vector3(.07-.025*rock,-.53+.18*swing,-.03)
+	var seat := sin(TAU*(ms/period*2.-.38))
+	rg["Pelvis"].position=Vector3(.010*rock,.72+.009*seat,-.008*rock)
+	rg["Torso"].rotation=Vector3(-.115+.043*seat-.13*chamber+.19*finish+.11*recoil,
+		-.40+.26*chamber-.70*swing-.20*finish,.035+.10*swing+.10*fall)
+	var gaze := -.34-.20*chamber-.21*swing
+	rg["Head"].rotation=Vector3(.032-.025*rock,gaze-rg["Torso"].rotation.y,-.025)
 	for i in 2:
 		var side := -1. if i==0 else 1.
 		var s := "L" if i==0 else "R"
@@ -166,28 +177,68 @@ func pose(ms: float) -> void:
 		var thigh := rg["Thigh"+s]
 		var shin := rg["Shin"+s]
 		var ankle := rg["Ankle"+s]
-		var boot := Vector3(side*.425,.028,-.045+side*.027)
+		var boot := Vector3(side*.435,.122,-.035+side*.029)
 		var delta := boot-rg["Pelvis"].position-thigh.position
 		var axis_leg := delta.normalized()
 		var upper := shin.position.length()
 		var lower := ankle.position.length()
 		var along := (upper*upper-lower*lower+delta.length_squared())/(2.*delta.length())
-		var knee := axis_leg*along+Vector3(side*.86,0.,-1.).slide(axis_leg).normalized()*sqrt(maxf(0.,upper*upper-along*along))
+		var knee := axis_leg*along+Vector3(side*.81,0.,-1.18).slide(axis_leg).normalized()*sqrt(maxf(0.,upper*upper-along*along))
 		thigh.quaternion=Quaternion(Vector3.DOWN,knee.normalized())
 		shin.quaternion=thigh.quaternion.inverse()*Quaternion(Vector3.DOWN,(delta-knee).normalized())
 		ankle.quaternion=(thigh.quaternion*shin.quaternion).inverse()*Quaternion(Vector3.RIGHT,-.09)
+		var seated := Transform3D(Basis.IDENTITY,saddle+Vector3.UP*(SEATED_HIP_HEIGHT-.72))
+		rg["Stirrup"+s].transform=seated*rider.global_transform.affine_inverse()*ankle.global_transform
 		rg["Coat"+s].rotation=Vector3(-.25+.055*rock,side*.10,side*.18)
 		rg["Ribbon"+s].rotation=Vector3(.07*rock,.12*swing,side*.10)
 		rg["RibbonEnd"+s].rotation=Vector3(.07*sin(TAU*(ms/period-.11)),0.,side*.06)
 	rg["Cape"].rotation=Vector3(-.14+.07*rock-.16*finish,.14*finish,.06*swing)
-	rider.place_hand("L",Vector3(-.16,1.03,-.37))
+	rider.place_hand("L",Vector3(-.15,1.015+.017*seat+.04*recoil,-.305+.036*chamber),Vector3(-.19,-.43,.15))
+	rg["WristL"].global_basis=rg["ElbowL"].global_basis*Basis(Vector3.RIGHT,-.16)
 	var hand := Vector3(.30,1.10,.08)+Vector3(-.02,.19,-.10)*chamber+Vector3(.02,.015+.14*direction,.27)*swing
-	rider.place_hand("R",hand+Vector3(.015,.10,.08)*recoil)
 	var axis := Vector3(.44,.70,-.12).normalized().slerp(Vector3(.33,.86,-.27).normalized(),chamber)
 	var height := direction/swing if swing>.001 else 0.
 	axis=axis.slerp(Vector3(.24,-.31+.51*height,.96).normalized(),clampf(swing,0.,1.))
-	rg["WristR"].global_basis=horse.basis*Basis.looking_at(axis)
+	rider.aim_sword(hand+Vector3(.015,.10,.08)*recoil,Basis.looking_at(axis))
+	rider.leg_skin.follow_pose()
+	if passage.cast_visible:
+		horse.leg_skin.follow_pose()
+		draw_tack(fall,rock)
 	var dissolve := maxf(1.-opacity,smoothstep(.80,1.,fall))
 	rider.pigment.set_shader_parameter("dissolve",dissolve)
 	horse.pigment.set_shader_parameter("dissolve",1.-opacity)
 	rider.trail(ms,swing>.53,false)
+
+func draw_tack(fall: float,rock: float) -> void:
+	reins.clear_surfaces()
+	reins.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side: float in [-1.,1.]:
+		var suffix := "L" if side<0. else "R"
+		var bit := horse.to_local(horse.rig["HorseHead"].to_global(Vector3(side*.106,-.175,-.365)))
+		var grip := horse.to_local(rider.rig["ReinGrip"+suffix].global_position)
+		var rest := horse.rig["HorseBody"].position+Vector3(side*.013,.44,-.31)
+		grip=grip.lerp(rest,smoothstep(.12,.70,fall))
+		var sag := .085+.018*side*rock
+		for i in 6:
+			var a := float(i)/6.
+			var b := float(i+1)/6.
+			var p := bit.lerp(grip,a)+Vector3.DOWN*(4.*a*(1.-a)*sag)
+			var q := bit.lerp(grip,b)+Vector3.DOWN*(4.*b*(1.-b)*sag)
+			var up := Vector3.UP*.008
+			for v: Vector3 in [p-up,q-up,q+up,p-up,q+up,p+up]:
+				reins.surface_set_normal(Vector3.RIGHT*side)
+				reins.surface_set_color(Color("#62503f"))
+				reins.surface_add_vertex(v)
+		var iron := rider.rig["Stirrup"+suffix]
+		var loop := iron.transform*Vector3(0.,.076,-.051)
+		var saddle := horse.rig["HorseBody"].position
+		var strap := PackedVector3Array([saddle+Vector3(side*.213,.38,-.010),saddle+Vector3(side*.319,.23,.030),loop])
+		var edge := Vector3.BACK*.014
+		for i in 2:
+			var a := strap[i]
+			var b := strap[i+1]
+			for v: Vector3 in [a-edge,a+edge,b+edge,a-edge,b+edge,b-edge]:
+				reins.surface_set_normal(Vector3.RIGHT*side)
+				reins.surface_set_color(Color("#66523b"))
+				reins.surface_add_vertex(v)
+	reins.surface_end()

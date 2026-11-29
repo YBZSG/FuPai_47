@@ -22,6 +22,8 @@ var _phrases: Array[Dictionary] = []
 var _note_nodes: Dictionary = {} ## note_id (int) -> NoteObject
 
 var _sfx_player: AudioStreamPlayer = null
+var _sfx_playback: AudioStreamPlaybackPolyphonic = null
+var _sfx_hit_seq: int = 0
 var _sfx_perfect: AudioStreamWAV = null
 var _sfx_good: AudioStreamWAV = null
 var _sfx_parry: AudioStreamWAV = null
@@ -58,6 +60,8 @@ var _phrase_goods: int = 0
 var _splash: bool = false
 var _laps: int = 0
 var _ink_material := ShaderMaterial.new()
+var _combo_energy_smooth: float = 0.0
+var _fever_blend_smooth: float = 0.0
 var _bursts: CPUParticles2D
 
 func _ready() -> void:
@@ -66,6 +70,7 @@ func _ready() -> void:
 	_init_sfx()
 	_connect_signals()
 	if endless_range==Vector2.ZERO: chapter_index=GameManager.chapter
+	hud.seal_chapter = chapter_index
 	var figure_ink := ShaderMaterial.new()
 	figure_ink.shader = preload("res://scenes/gameplay/PaperFigure.gdshader")
 	figure_ink.set_shader_parameter("night", chapter_index in [3,5])
@@ -204,9 +209,13 @@ func _place_depth_camera(ms: float, foot: Vector2, rect: Rect2) -> void:
 func _init_sfx() -> void:
 	_sfx_player = AudioStreamPlayer.new()
 	_sfx_player.name = "SfxPlayer"
-	_sfx_player.max_polyphony = 8
-	_sfx_player.volume_db = -9.0
+	_sfx_player.volume_db = -8.5
+	var poly := AudioStreamPolyphonic.new()
+	poly.polyphony = 12
+	_sfx_player.stream = poly
 	add_child(_sfx_player)
+	_sfx_player.play()
+	_sfx_playback = _sfx_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 	_sfx_perfect = BeatGenerator.create_sfx_hit(true)
 	_sfx_good = BeatGenerator.create_sfx_hit(false)
 	_sfx_parry = BeatGenerator.create_sfx_parry()
@@ -221,6 +230,7 @@ func _connect_signals() -> void:
 		Conductor.song_finished.connect(_on_song_finished)
 
 	judge_engine.judgement_made.connect(_on_judgement_made)
+	judge_engine.seal_assisted.connect(hud.show_seal_assist)
 	judge_engine.hp_changed.connect(_on_hp_changed)
 	judge_engine.score_changed.connect(_on_score_changed)
 	judge_engine.fever_changed.connect(_on_fever_changed)
@@ -253,8 +263,7 @@ func _reset_notes(from_ms: float) -> void:
 	_strike_ms = -1000
 	if _valley:
 		_sage.impacts.clear()
-		creek.duel.hit_ms = -10000.
-		creek.duel.hit_beat = -10000.
+		creek.reset_impacts()
 	camera.offset = Vector2.ZERO
 	var picked: Array[Dictionary] = []
 	for raw: Dictionary in _chart_data["notes"]:
@@ -313,6 +322,7 @@ func _spawn_notes() -> void:
 
 		var node: NoteObject = NOTE_SCENE.instantiate() as NoteObject
 		node.valley = _valley
+		node.chapter_print = Campaign.seal_prints[chapter_index]
 		if _valley:
 			var kind := str(note["enemy_type"])
 			if kind == "bamboo":
@@ -381,7 +391,6 @@ func _process(delta: float) -> void:
 	var target_cam_x: float = path_follow.global_position.x + vp_size.x * (0.5 - anchor_x)
 	terrain.clock_ms = now_ms
 	terrain.queue_redraw()
-	player.jump_phase = terrain.jump_phase_at(motion_ms)
 	player.saluting = _valley and now_ms >= 118200
 	if _valley:
 		_sage.set_time(now_ms)
@@ -445,8 +454,8 @@ func _process(delta: float) -> void:
 			if creek.coverage>.001 and creek.duel.contacts.has(float(n_obj.note_data["time_ms"])):
 				# Either fighter can be higher on the approach. Leave a full brush circle
 				# above the nearest hat, then keep it inside the playable screen.
-				var crown := creek.duel.joints["HighKnot"].global_position+Vector3.UP*.15
-				var hat := creek.joints["Head"].global_position+Vector3.UP*.60
+				var crown := creek.duel.joints["CrownTop"].global_position+Vector3.UP*.10
+				var hat := creek.joints["CrownTop"].global_position+Vector3.UP*.10
 				var head_y := minf(creek.camera.unproject_position(crown).y,creek.camera.unproject_position(hat).y)
 				var cap := creek.area.position.y+maxf(creek.area.size.y*.165,head_y/creek.view.size.y*creek.area.size.y-73.)
 				n_obj.opponent_clearance = maxf(0.,n_obj.cue_center().y+(n_obj.position.y-cap)/n_obj.scale.y)*creek.coverage
@@ -481,7 +490,22 @@ func _process(delta: float) -> void:
 	player.prepare_cut(next_dir,next_cut)
 	hud.protect_cue(cue_at,cue_radius)
 
+	# Drive global audio-reactive shader uniforms smoothly (combo momentum & Fever gold-leaf aura).
+	var target_combo: float = clampf(float(judge_engine.combo) / 36.0, 0.0, 1.0)
+	var target_fever: float = 1.0 if judge_engine.is_fever_active else 0.0
+	var rate_c: float = 1.0 - exp(-delta * 6.5)
+	var rate_f: float = 1.0 - exp(-delta * (7.5 if target_fever > _fever_blend_smooth else 3.2))
+	_combo_energy_smooth = lerpf(_combo_energy_smooth, target_combo, rate_c)
+	_fever_blend_smooth = lerpf(_fever_blend_smooth, target_fever, rate_f)
+	RenderingServer.global_shader_parameter_set(&"combo_energy", _combo_energy_smooth)
+	RenderingServer.global_shader_parameter_set(&"fever_blend", _fever_blend_smooth)
+
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set(&"combo_energy", 0.0)
+	RenderingServer.global_shader_parameter_set(&"fever_blend", 0.0)
 
 
 func _draw() -> void:
@@ -579,7 +603,7 @@ func _update_active_phrase(now_ms: float) -> void:
 				var hint := str(p["hint"])
 				if OS.has_feature("pc"):
 					match i:
-						0: hint = "方向键出刀　按住空格格挡"
+						0: hint = "方向键斩竹，为符蓄墨　·　见黄月牙按住空格"
 						1: hint = "顺箭按方向键，接住半拍短音"
 						2: hint = "按住方向键推敌，线尾按箭头收刀"
 						4: hint = "按住空格接竹叶，收扇后出刀"
@@ -597,10 +621,26 @@ func _update_active_phrase(now_ms: float) -> void:
 				judge_engine._add_fever(JudgeEngine.MAX_FEVER, now_ms)
 		return
 
-func _play_sfx(stream: AudioStreamWAV) -> void:
-	if _sfx_player != null and stream != null:
-		_sfx_player.stream = stream
-		_sfx_player.play()
+func _play_sfx(stream: AudioStreamWAV, gain_db: float = 0.0, pitch: float = 1.0) -> void:
+	if _sfx_player == null or stream == null:
+		return
+	if _sfx_playback == null:
+		if not _sfx_player.playing:
+			_sfx_player.play()
+		_sfx_playback = _sfx_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
+	if _sfx_playback != null:
+		_sfx_playback.play_stream(stream, 0.0, gain_db, pitch)
+
+func _hit_pitch(base: float = 1.0, combo_lift: bool = true) -> float:
+	# Deterministic alternating micro-detune + tasteful combo/fever momentum lift.
+	_sfx_hit_seq += 1
+	var asym: float = 0.988 if (_sfx_hit_seq % 2 == 0) else 1.012
+	var lift: float = 1.0
+	if combo_lift and judge_engine != null:
+		lift += minf(float(judge_engine.combo), 40.0) * 0.00055
+		if judge_engine.is_fever_active:
+			lift += 0.015
+	return base * asym * lift
 
 
 func _on_beat_changed(_beat_index: int, beat_in_measure: int) -> void:
@@ -664,25 +704,25 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 
 	match result:
 		"perfect":
-			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_perfect)
+			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_perfect, 0.5 if steel else 0.0, _hit_pitch(1.03 if detail == "收刀斩" else 1.0))
 			if note_type != "hold" or detail == "收刀斩":
 				player.play_slash(dir)
 			_shake_intensity = maxf(_shake_intensity, 2.0)
 		"good":
-			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_good)
+			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_good, -1.2, _hit_pitch(0.98, false))
 			if note_type != "hold" or detail == "收刀斩":
 				player.play_slash(dir)
 			_shake_intensity = maxf(_shake_intensity, 1.5)
 		"parry":
-			if not _valley: _play_sfx(_sfx_parry)
+			if not _valley: _play_sfx(_sfx_parry, 1.2, _hit_pitch(1.02))
 			player.play_parry()
 			_shake_intensity = maxf(_shake_intensity, 5.0)
 		"frenzy":
-			if not _valley: _play_sfx(_sfx_perfect)
+			if not _valley: _play_sfx(_sfx_perfect, 0.8, _hit_pitch(1.05))
 			player.play_frenzy()
 			_shake_intensity = maxf(_shake_intensity, 7.0)
 		"miss":
-			_play_sfx(_sfx_miss)
+			_play_sfx(_sfx_miss, -0.5, 0.97 if (_sfx_hit_seq % 2 == 0) else 1.02)
 			player.play_hurt()
 			_shake_intensity = maxf(_shake_intensity, 5.0)
 

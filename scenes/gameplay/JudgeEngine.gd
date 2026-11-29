@@ -4,6 +4,7 @@ extends Node
 ## 核心判定引擎：处理五类音符判定、血量、Fever 能量、连击、得分与防作弊边缘逻辑
 
 signal judgement_made(note_id: int, result: String, detail: String, note_type: String, dir: String)
+signal seal_assisted(words: String)
 signal hp_changed(current_hp: float, max_hp: float)
 signal score_changed(score: int, combo: int, max_combo: int)
 signal fever_changed(energy: float, max_energy: float, is_active: bool, time_left_ms: float)
@@ -415,7 +416,6 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 		return
 
 	var good_win: float = GameManager.get_good_window_ms()
-	var perfect_win: float = GameManager.get_perfect_window_ms()
 
 	# 1. 优先检查 Hold 尾判（支持续滑或抬手重滑）
 	for note: Dictionary in notes:
@@ -437,8 +437,7 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 			if dir == end_dir:
 				note["end_note_state"] = "hit"
 				note["state"] = "completed"
-				var is_perf: bool = diff <= perfect_win or is_fever_active
-				_apply_hit(nid, is_perf, 500.0, "hold", dir, "收刀斩", now_ms)
+				_apply_hit(nid, diff, 500.0, "hold", dir, "收刀斩", now_ms)
 			else:
 				note["end_note_state"] = "missed"
 				note["state"] = "completed"
@@ -490,8 +489,7 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 		var target_dir: String = str(best_note["dir"])
 		if dir == target_dir:
 			best_note["state"] = "completed"
-			var is_perf: bool = best_diff <= perfect_win or is_fever_active
-			_apply_hit(target_id, is_perf, 1000.0, "note", dir, "", now_ms)
+			_apply_hit(target_id, best_diff, 1000.0, "note", dir, "", now_ms)
 		else:
 			best_note["state"] = "missed"
 			_apply_miss(target_id, "方向错误", "note", target_dir, 10.0, now_ms)
@@ -506,8 +504,7 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 			_active_hold_note_id = target_id
 			_touch_input.mark_hold_owner(touch_id, target_id)
 			hold_state_changed.emit(true, dir)
-			var is_perf: bool = best_diff <= perfect_win or is_fever_active
-			_apply_hit(target_id, is_perf, 500.0, "hold", dir, "推敌!", now_ms)
+			_apply_hit(target_id, best_diff, 500.0, "hold", dir, "推敌!", now_ms)
 		else:
 			best_note["state"] = "missed"
 			_apply_miss(target_id, "方向错误", "hold", target_dir, 10.0, now_ms)
@@ -517,8 +514,7 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 		var target_dir: String = str(best_sub["dir"])
 		if dir == target_dir:
 			best_sub["state"] = "hit"
-			var is_perf: bool = best_diff <= perfect_win or is_fever_active
-			_apply_hit(target_id, is_perf, 1000.0, "slash", dir, "连斩!", now_ms)
+			_apply_hit(target_id, best_diff, 1000.0, "slash", dir, "连斩!", now_ms)
 		else:
 			# 错向仅判该子拍 Miss，不中断后续子拍
 			best_sub["state"] = "missed"
@@ -619,7 +615,7 @@ func _on_frenzy_tap(_touch_id: int, now_ms: float) -> void:
 
 func _apply_hit(
 	note_id: int,
-	is_perfect: bool,
+	error_ms: float,
 	base_score: float,
 	note_type: String,
 	dir: String,
@@ -628,12 +624,14 @@ func _apply_hit(
 ) -> void:
 	combo += 1
 	max_combo = maxi(max_combo, combo)
-	if is_perfect:
+	if is_fever_active or error_ms <= GameManager.get_perfect_window_ms():
+		var has_wind_help := not is_fever_active and error_ms > GameManager.get_base_perfect_window_ms()
 		perfect_count += 1
 		_add_score(base_score, 1.0)
 		_add_fever(5.0, now_ms)
 		score_changed.emit(score, combo, max_combo)
 		judgement_made.emit(note_id, "perfect", detail, note_type, dir)
+		if has_wind_help: seal_assisted.emit("听风符 · 宽判入极")
 	else:
 		good_count += 1
 		_add_score(base_score, 0.6)
@@ -666,6 +664,7 @@ func _apply_miss(
 		hp_changed.emit(hp, MAX_HP)
 
 	judgement_made.emit(note_id, "miss", reason, note_type, dir)
+	if retained_bonus > 0.0: seal_assisted.emit("续势符留分")
 
 	if hp <= 0.0 and not is_defeated:
 		is_defeated = true

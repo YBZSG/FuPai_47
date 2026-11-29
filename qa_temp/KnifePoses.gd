@@ -9,8 +9,6 @@ func capture() -> void:
 	var actor := CampaignActor.new()
 	add_child(actor)
 	actor.build("knife")
-	actor.cloth.pigments.clear()
-	actor.cloth.hems.clear()
 	var note := NoteObject.new()
 	var clips := {}
 	for label: String in ["guard","right","left","up","down","air_right","air_left","air_up","air_down","recoil","air_recoil","push","retreat"]:

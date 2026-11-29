@@ -1,0 +1,32 @@
+{
+  "characters": {
+    "hermit": {
+      "action": "hermit_fitcheck",
+      "albedo_size": 2048,
+      "bones": 64,
+      "duration_s": 2.04166674613953,
+      "index_middle_joint_degrees": 43.72,
+      "skin_binds": 64,
+      "surfaces": 1
+    },
+    "hero": {
+      "action": "hero_fitcheck",
+      "albedo_size": 2048,
+      "bones": 62,
+      "duration_s": 2.04166674613953,
+      "index_middle_joint_degrees": 43.72,
+      "skin_binds": 62,
+      "surfaces": 1
+    },
+    "rider": {
+      "action": "rider_fitcheck",
+      "albedo_size": 2048,
+      "bones": 62,
+      "duration_s": 2.04166674613953,
+      "index_middle_joint_degrees": 43.72,
+      "skin_binds": 62,
+      "surfaces": 1
+    }
+  },
+  "godot": "4.7-stable (official)"
+}

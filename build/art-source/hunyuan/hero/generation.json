@@ -1,0 +1,18 @@
+{
+  "role": "hero",
+  "model": "tencent/Hunyuan3D-2mv/hunyuan3d-dit-v2-mv",
+  "source": "local CUDA",
+  "weights_sha256": "d36f5881bcdc56726b73e517cd444c13c60732431622da7268145355c8d38e9c",
+  "seed": 12345,
+  "steps": 50,
+  "resolution": 384,
+  "inputs": {
+    "front": "8ee1a83359b9b556ebab60781ce6b0d4aed0d8d3e974e4f3aa45ba98e1c9abb1",
+    "right": "5fabd28474d8c970942d853aa71902ee9f75a1f21eb3418a7c50b1652f9cdee5",
+    "back": "88f0c1a1a4570b93baa4c77c35e9f92a07d5bc85ab71041fc7c688276f9ddff0"
+  },
+  "vertices": 293943,
+  "faces": 588008,
+  "sha256": "f6dbc5fa0cb3e263eb9845122ef7ae39df5f59c7597d9a73e58dbd51e4611bbe",
+  "glb_bytes": 10584236
+}
