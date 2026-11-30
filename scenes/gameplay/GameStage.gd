@@ -603,11 +603,11 @@ func _update_active_phrase(now_ms: float) -> void:
 				var hint := str(p["hint"])
 				if OS.has_feature("pc"):
 					match i:
-						0: hint = "方向键斩竹，为符蓄墨　·　见黄月牙按住空格"
-						1: hint = "顺箭按方向键，接住半拍短音"
-						2: hint = "按住方向键推敌，线尾按箭头收刀"
+						0: hint = "WASD 或方向键斩竹，为符蓄墨　·　见黄月牙按住空格"
+						1: hint = "顺箭出刀，接住半拍短音"
+						2: hint = "按住起始方向推敌，线尾按箭头收刀"
 						4: hint = "按住空格接竹叶，收扇后出刀"
-						6: hint = "跟金点连按方向键"
+						6: hint = "跟金点连按 WASD 或方向键"
 				if not GameManager.endless: hud.set_lesson_hint(hint,(now_ms-float(p["start_ms"]))/1000.0)
 			if not GameManager.endless and GameManager.practice_phrase == -1:
 				GameManager.furthest_phrase = maxi(GameManager.furthest_phrase,i)

@@ -35,6 +35,7 @@ var _judge_timer: float = 0.0
 var _judge_ink := ShaderMaterial.new()
 
 var _pause_btn: Button = null
+var _resume_btn: Button
 var _diff_btn: Button = null
 var _fever_mode_btn: Button = null
 var _fever_orb: Control = null
@@ -44,12 +45,14 @@ var _modal_panel: PanelContainer = null
 var _modal_title: Label = null
 var _modal_body: Label = null
 var _modal_practice_btn: Button = null
+var _retry_btn: Button
 
 
 var _practice_allowed: bool = true
 var _pause_practice: Button
 var _next: Button
 var _casket: RewardCasket
+var _casket_film: Tween
 var _reward_detail: Label
 var _result_home: Button
 var _practice_panel: PanelContainer
@@ -118,6 +121,7 @@ func _build_ui() -> void:
 
 	# 左侧按钮区（暂停 / 难度 / 自动手动斩）
 	_pause_btn = _create_ink_button("暂停")
+	_pause_btn.focus_mode = Control.FOCUS_CLICK
 	_pause_btn.add_theme_constant_override("outline_size",4)
 	_pause_btn.add_theme_color_override("font_outline_color",Color("#f6efdfdf"))
 	_pause_btn.pressed.connect(_on_pause_pressed)
@@ -289,9 +293,9 @@ func _build_ui() -> void:
 	_curtain.hide()
 	_pause_panel = _build_center_panel(root, "歇一拍", "")
 	var p_vbox: VBoxContainer = _pause_panel.get_child(0) as VBoxContainer
-	var resume_btn: Button = _create_ink_button("继续游玩")
-	resume_btn.pressed.connect(_on_pause_pressed)
-	p_vbox.add_child(resume_btn)
+	_resume_btn = _create_ink_button("继续游玩")
+	_resume_btn.pressed.connect(_on_pause_pressed)
+	p_vbox.add_child(_resume_btn)
 	var settings_row := VBoxContainer.new()
 	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	p_vbox.add_child(settings_row)
@@ -340,9 +344,9 @@ func _build_ui() -> void:
 	var m_vbox: VBoxContainer = _modal_panel.get_child(0) as VBoxContainer
 	_modal_title = m_vbox.get_child(0) as Label
 	_modal_body = m_vbox.get_child(1) as Label
-	var retry_btn: Button = _create_ink_button("从关首重试")
-	retry_btn.pressed.connect(func() -> void: retry_requested.emit())
-	m_vbox.add_child(retry_btn)
+	_retry_btn = _create_ink_button("从关首重试")
+	_retry_btn.pressed.connect(func() -> void: retry_requested.emit())
+	m_vbox.add_child(_retry_btn)
 	_modal_practice_btn = _create_ink_button("乐句练习")
 	_modal_practice_btn.pressed.connect(func() -> void: practice_requested.emit())
 	m_vbox.add_child(_modal_practice_btn)
@@ -515,6 +519,7 @@ func show_defeat_modal() -> void:
 	_modal_practice_btn.visible = _practice_allowed
 	_curtain.show()
 	_modal_panel.visible = true
+	_retry_btn.grab_focus()
 	Ink.unfold(_modal_panel)
 
 
@@ -553,16 +558,23 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_F:
 		if not Conductor.is_playing or Conductor.is_paused or _fever_orb.mouse_filter != Control.MOUSE_FILTER_STOP:
 			return
+		get_viewport().set_input_as_handled()
 		fever_orb_clicked.emit()
-	elif event.keycode != KEY_ESCAPE:
 		return
-	elif is_instance_valid(_practice_panel) and _practice_panel.visible:
-		_close_practice()
+	if not event.is_action_pressed(&"ui_cancel"): return
+	get_viewport().set_input_as_handled()
+	if is_instance_valid(_practice_panel) and _practice_panel.visible:
+		var choice := get_viewport().gui_get_focus_owner() as OptionButton
+		if choice and choice.get_popup().visible:
+			choice.get_popup().hide()
+		else:
+			_close_practice()
+	elif _casket.screening:
+		_casket_film.custom_step(INF)
+	elif _modal_panel.visible:
+		if event.keycode == KEY_BACKSPACE: GameManager.return_home()
 	elif Conductor.is_playing and (not Conductor.is_paused or _is_paused):
 		_on_pause_pressed()
-	else:
-		return
-	get_viewport().set_input_as_handled()
 
 
 func _on_pause_pressed() -> void:
@@ -570,7 +582,9 @@ func _on_pause_pressed() -> void:
 		return
 	_is_paused = not _is_paused
 	_pause_panel.visible = _is_paused
-	if _is_paused: Ink.unfold(_pause_panel)
+	if _is_paused:
+		_resume_btn.grab_focus()
+		Ink.unfold(_pause_panel)
 	_curtain.visible = _is_paused
 	pause_toggled.emit(_is_paused)
 
@@ -661,10 +675,12 @@ func show_reward(first: bool, index: int) -> void:
 		_casket.grab_focus()
 	else:
 		_modal_body.text += "\n已藏符印　%s" % Campaign.REWARDS[index]
+		_next.grab_focus()
 
 func _open_chest() -> void:
 	if _casket.disabled: return
 	_casket.disabled = true
+	_casket.focus_mode = Control.FOCUS_NONE
 	_casket.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	var siblings: Array[Control] = []
 	for item: Control in _casket.get_parent().get_children():
@@ -675,13 +691,13 @@ func _open_chest() -> void:
 	_casket.caption = ""
 	_casket.custom_minimum_size = Vector2(550,455)
 	Ink.sound(_casket,"page")
-	var film := _casket.create_tween()
-	film.tween_property(_casket,"opened",1.0,float(RewardCasket.FRAMES)/RewardCasket.FPS)
-	film.parallel().tween_callback(Ink.sound.bind(_casket,"seal")).set_delay(19.0/RewardCasket.FPS)
-	film.tween_callback(func() -> void: _casket.caption = Campaign.REWARDS[_casket.chapter])
-	film.tween_property(_casket,"unfolded",1.0,.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	film.tween_interval(.53)
-	film.tween_callback(func() -> void:
+	_casket_film = _casket.create_tween()
+	_casket_film.tween_property(_casket,"opened",1.0,float(RewardCasket.FRAMES)/RewardCasket.FPS)
+	_casket_film.parallel().tween_callback(Ink.sound.bind(_casket,"seal")).set_delay(19.0/RewardCasket.FPS)
+	_casket_film.tween_callback(func() -> void: _casket.caption = Campaign.REWARDS[_casket.chapter])
+	_casket_film.tween_property(_casket,"unfolded",1.0,.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_casket_film.tween_interval(.53)
+	_casket_film.tween_callback(func() -> void:
 		_casket.screening = false
 		_casket.custom_minimum_size = Vector2(258,164)
 		for item in siblings: item.show()
@@ -702,6 +718,7 @@ func show_practice(phrases: Array[Dictionary], last: int) -> void:
 		choice.add_item(str(phrases[i]["name"]))
 	choice.select(last)
 	col.add_child(choice)
+	choice.grab_focus()
 	var speed := OptionButton.new()
 	for rate: String in ["原速　1.00×","慢练　0.75×","拆拍　0.50×"]:
 		speed.add_item(rate)
@@ -720,8 +737,11 @@ func _close_practice() -> void:
 	_practice_panel.queue_free()
 	if _is_paused:
 		_pause_panel.show()
+		_pause_practice.grab_focus()
 	else:
 		_modal_panel.show()
+		_modal_practice_btn.grab_focus()
 
 func show_demo_clear() -> void:
 	_modal_title.text = "四拍鼓谱　·　试演完成"
+	_retry_btn.grab_focus()

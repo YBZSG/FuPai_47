@@ -1,5 +1,7 @@
 extends Node
 
+const STRIKE_KEYS := {"up": KEY_W, "left": KEY_A, "down": KEY_S, "right": KEY_D}
+
 var visual: bool
 var faults: int = 0
 var kinds: Dictionary = {}
@@ -49,6 +51,15 @@ func run() -> void:
 	await frames(6)
 	var menu = get_tree().current_scene
 	check(not SaveManager.has_story and menu.sheet.get_child(2).disabled, "new profile disables Continue")
+	check(menu.sheet.get_child(1).has_focus(), "fresh cover focuses New Game")
+	tap_key(KEY_S)
+	check(menu.sheet.get_child(3).has_focus(), "S skips the locked Continue button")
+	tap_key(KEY_KP_ENTER)
+	check(menu.sheet.get_child(0).text == "无尽模式", "keypad Enter opens the selected page")
+	tap_key(KEY_BACKSPACE)
+	check(menu.sheet.get_child(3).has_focus(), "Backspace restores the cover selection")
+	await frames()
+	tap_key(KEY_W)
 	await shot("行卷")
 	var calibration_link: Button = menu.sheet.get_child(5)
 	check(calibration_link.text=="节拍校准","calibration is one click from the cover")
@@ -533,11 +544,12 @@ func run() -> void:
 	check(g.judge_engine.miss_count==1 and not is_finite(g.terrain.bamboo[1]["severed"]),"wrong direction leaves bamboo standing")
 	g._reset_notes(0)
 	Conductor.song_time_ms=13000.
-	key(KEY_DOWN,true)
-	g._on_pause_toggled(true)
-	key(KEY_DOWN,false)
-	g._on_pause_toggled(false)
-	check(g.judge_engine.miss_count==1 and not g.touch_input.is_pointer_down(-KEY_DOWN),"releasing a held note during pause settles it once on resume")
+	key(KEY_S,true)
+	tap_key(KEY_BACKSPACE)
+	check(g.hud._resume_btn.has_focus() and Conductor.is_paused, "Backspace pauses on Resume")
+	key(KEY_S,false)
+	tap_key(KEY_ENTER)
+	check(not Conductor.is_paused and g.judge_engine.miss_count==1 and not g.touch_input.is_pointer_down(-KEY_S),"Enter resumes and settles the held letter released during pause once")
 	g._reset_notes(0)
 	Conductor.song_time_ms=4000.
 	# Tap and drag through the viewport's normal touch route.
@@ -692,9 +704,9 @@ func run() -> void:
 					tail.index = tid
 					tail.position = Vector2(800,700)+direction(str(raw["dir"]))*90+direction(str(raw["end_note_dir"]))*90
 					if chapter==0:
-						if raw["dir"]==raw["end_note_dir"]: key(TouchInputManager.KEY_DIRECTIONS.find_key(raw["dir"]),false)
+						if raw["dir"]==raw["end_note_dir"]: key(STRIKE_KEYS[raw["dir"]],false)
 						key_strike(Conductor.song_time_ms,raw["end_note_dir"])
-						key(TouchInputManager.KEY_DIRECTIONS.find_key(raw["dir"]),false)
+						key(STRIKE_KEYS[raw["dir"]],false)
 					else:
 						g.touch_input._unhandled_input(tail)
 						touch(g,tid,false)
@@ -765,8 +777,11 @@ func run() -> void:
 			"chapter %d uses the same seal for the note, the ink gauge and the casket" % (chapter+1))
 		await frames(3)
 		if chapter == 0: await shot("点匣前")
-		click_control(g.hud._casket)
-		check(g.hud._casket.screening and not g.hud._next.visible,"one click starts isolated opening shot")
+		if chapter == 0:
+			click_control(g.hud._casket)
+		else:
+			tap_key(KEY_ENTER)
+		check(g.hud._casket.screening and not g.hud._next.visible,"the selected casket opens on click or Enter")
 		if chapter == 0:
 			await get_tree().create_timer(.53).timeout
 			await shot("开匣中段")
@@ -810,11 +825,14 @@ func run() -> void:
 			await get_tree().create_timer(0.9).timeout
 			check(not g.hud._casket.visible and SaveManager.cleared==1 and int(SaveManager.best_scores["valley"])==first_score,"repeat clear keeps the record and awards no second seal")
 			Conductor.set_process(false)
-		g.hud._next.pressed.emit()
+		else:
+			tap_key(KEY_BACKSPACE)
+			check(g.hud._reward_detail.visible and not g.hud._casket.screening,"Backspace finishes the reveal on its own result page")
+		check(g.hud._next.has_focus(),"continue is focused on the revealed or repeat result")
+		tap_key(KEY_ENTER)
 		await frames()
 		if chapter < 5:
-			var intro = get_tree().current_scene
-			intro.sheet.get_child(-2).pressed.emit()
+			tap_key(KEY_ENTER)
 			await frames()
 	check(kinds.size() == 5,"all five note types")
 	SaveManager.load_data()
@@ -865,6 +883,10 @@ func run() -> void:
 	key(KEY_ESCAPE,true)
 	key(KEY_ESCAPE,false)
 	check(not g.hud._pause_panel.visible and SaveManager.reached==story_before,"Escape leaves the endless result open and story progress intact")
+	check(g.hud._retry_btn.has_focus(),"defeat selects Retry")
+	tap_key(KEY_BACKSPACE)
+	await frames()
+	check(get_tree().current_scene.scene_file_path=="res://scenes/menu/MainMenu.tscn","Backspace returns from the endless result to the cover")
 	GameManager.play_original()
 	await frames()
 	g = get_tree().current_scene
@@ -888,6 +910,11 @@ func run() -> void:
 	key(KEY_F,false)
 	check(g.judge_engine.is_fever_active,"the hotkey casts the charged seal after resuming")
 	Conductor.stop_song()
+	g._on_song_finished()
+	check(g.hud._modal_title.text.contains("试演完成") and g.hud._retry_btn.has_focus(),"demo clear selects Retry")
+	tap_key(KEY_BACKSPACE)
+	await frames()
+	check(get_tree().current_scene.scene_file_path=="res://scenes/menu/MainMenu.tscn","Backspace leaves the demo result")
 	get_tree().unload_current_scene()
 	await get_tree().create_timer(.18).timeout
 	print("DONE failures=", faults)
@@ -901,9 +928,14 @@ func key(code: Key, pressed: bool, repeat: bool = false) -> void:
 	get_viewport().push_input(event,true)
 
 
+func tap_key(code: Key) -> void:
+	key(code,true)
+	key(code,false)
+
+
 func key_strike(ms: float, dir: String, hold: bool = false) -> void:
 	Conductor.song_time_ms = ms
-	var code: Key = TouchInputManager.KEY_DIRECTIONS.find_key(dir)
+	var code: Key = STRIKE_KEYS[dir]
 	key(code,true)
 	if not hold: key(code,false)
 
