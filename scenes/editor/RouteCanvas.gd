@@ -1,10 +1,14 @@
 class_name RouteCanvas
 extends Control
 
+signal hit_point_moved(offset: Vector2)
 signal point_selected(index: int)
 signal point_moved(index: int, field: String, value: Vector2)
 signal point_inserted(time_ms: float, position: Vector2)
 var camera_preview := PathCameraRig.new()
+var hit_offset := JudgementLayout.DEFAULT_OFFSET
+var dragging_hit := false
+var note_data: Array = []
 var points: Array = []
 var authored := false
 var model: ChartMotionPath
@@ -45,6 +49,7 @@ func fit() -> void:
 	if model == null or size.x <= 1: return
 	var bounds := Rect2(model.position_at(from_ms),Vector2.ONE)
 	for step in range(101): bounds = bounds.expand(model.position_at(lerpf(from_ms,to_ms,step/100.0)))
+	bounds = bounds.expand(bounds.position+hit_offset).expand(bounds.end+hit_offset)
 	bounds = bounds.grow(100)
 	scale_factor = maxf(0.01,minf((size.x-70)/bounds.size.x,(size.y-70)/bounds.size.y))
 	origin = size*0.5-bounds.get_center()*scale_factor
@@ -67,6 +72,14 @@ func _draw() -> void:
 	var line := PackedVector2Array()
 	for step in range(401): line.append(screen(model.position_at(lerpf(from_ms,to_ms,step/400.0))))
 	draw_polyline(line,Color("386d5e"),3,true)
+	var lane := PackedVector2Array()
+	for point: Vector2 in line: lane.append(point+hit_offset*scale_factor)
+	draw_polyline(lane,Color("658aa5"),2,true)
+	for note: Dictionary in note_data:
+		var ms := float(note["time_ms"])
+		if ms < from_ms or ms > to_ms: continue
+		var at := screen(model.position_at(ms)+hit_offset)
+		draw_colored_polygon(PackedVector2Array([at+Vector2(0,-5),at+Vector2(5,0),at+Vector2(0,5),at+Vector2(-5,0)]),Color("658aa5"))
 	for i in points.size():
 		var point: Dictionary = points[i]
 		var ms := float(point["time_ms"])
@@ -88,10 +101,33 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font,frame.position+Vector2(5,20),"镜头取景",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("587769"))
 	var cursor := screen(model.position_at(cursor_ms))
 	draw_string(ThemeDB.fallback_font,cursor+Vector2(12,25),"主角 %.2f s" % (cursor_ms/1000),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("805c24"))
+	var hit := screen(model.position_at(cursor_ms)+hit_offset)
+	draw_line(cursor,hit,Color("b79476"),1,true)
+	draw_circle(hit,12,Color("b3453a"),false,3,true)
+	draw_line(hit-Vector2(17,0),hit+Vector2(17,0),Color("b3453a"),1,true)
+	draw_line(hit-Vector2(0,17),hit+Vector2(0,17),Color("b3453a"),1,true)
+	draw_string(ThemeDB.fallback_font,hit+Vector2(18,-10),"判定点（拖动）",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("a04436"))
 	draw_circle(cursor,10,Color("c38e32"),false,3)
 	draw_line(cursor+Vector2(0,-30),cursor+Vector2(0,25),Color("c38e32"),2)
 
 func _gui_input(event: InputEvent) -> void:
+	if model == null: return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if dragging_hit and not event.pressed:
+			dragging_hit = false
+			hit_point_moved.emit(hit_offset)
+			accept_event()
+			return
+		var hit := screen(model.position_at(cursor_ms)+hit_offset)
+		if event.pressed and hit.distance_to(event.position) < 17:
+			dragging_hit = true
+			accept_event()
+			return
+	if event is InputEventMouseMotion and dragging_hit:
+		hit_offset = (world(event.position)-model.position_at(cursor_ms)).snapped(Vector2.ONE)
+		queue_redraw()
+		accept_event()
+		return
 	if event is InputEventMouseButton:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and event.pressed:
 			var anchor := world(event.position)

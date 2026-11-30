@@ -13,6 +13,8 @@ var ranges := OptionButton.new()
 var point_time := SpinBox.new()
 var point_x := SpinBox.new()
 var point_y := SpinBox.new()
+var hit_x := SpinBox.new()
+var hit_y := SpinBox.new()
 var message := Label.new()
 var selected := -1
 
@@ -40,12 +42,13 @@ func _ready() -> void:
 	button(bar,"撤销",func() -> void: undo_requested.emit())
 	button(bar,"重做",func() -> void: redo_requested.emit())
 	var help := Label.new()
-	help.text = "拖动控制点编排主角行进线，双击线附近加点。滚轮缩放，中键拖动视图。选点后可生成并拖动金色曲线手柄。"
+	help.text = "拖动控制点编排主角行进线，双击线附近加点。拖动红色判定点调整位置，蓝线显示音符轨道。滚轮缩放，中键平移。"
 	root.add_child(help)
 	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	canvas.custom_minimum_size.y = 350
 	canvas.clip_contents = true
 	root.add_child(canvas)
+	canvas.hit_point_moved.connect(_set_hit_offset)
 	canvas.point_selected.connect(_select)
 	canvas.point_moved.connect(_move)
 	canvas.point_inserted.connect(_insert)
@@ -66,6 +69,20 @@ func _ready() -> void:
 	button(properties,"在此时间加点",func() -> void: _insert(point_time.value,canvas.model.position_at(point_time.value)))
 	button(properties,"删除点",_delete)
 	button(properties,"曲线手柄",_handles)
+	var hit_properties := HBoxContainer.new()
+	root.add_child(hit_properties)
+	for entry: Array in [["判定点偏移 X",hit_x],["Y",hit_y]]:
+		var label := Label.new()
+		label.text = entry[0]
+		hit_properties.add_child(label)
+		var input: SpinBox = entry[1]
+		input.min_value = -100000
+		input.max_value = 100000
+		input.step = 1
+		input.custom_minimum_size.x = 160
+		hit_properties.add_child(input)
+	button(hit_properties,"应用判定点",func() -> void: _set_hit_offset(Vector2(hit_x.value,hit_y.value)))
+	button(hit_properties,"判定点复位",func() -> void: _set_hit_offset(JudgementLayout.DEFAULT_OFFSET))
 	root.add_child(message)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -83,6 +100,10 @@ func refresh(source: Dictionary, reset_view: bool = false) -> void:
 	ranges.add_item("全曲")
 	for phrase: Dictionary in data["phrases"]: ranges.add_item(str(phrase.get("name","乐句")))
 	ranges.select(clampi(old_range,0,ranges.item_count-1) if not reset_view else 1)
+	canvas.hit_offset = JudgementLayout.new(data.get("hit_point_offset",JudgementLayout.default_value())).offset
+	canvas.note_data = data["notes"]
+	hit_x.value = canvas.hit_offset.x
+	hit_y.value = canvas.hit_offset.y
 	canvas.selected = selected
 	canvas.snap_ms = 60000.0/float(data["bpm"])/4.0
 	canvas.refresh(data.get("motion_path",generated),data.has("motion_path"))
@@ -170,3 +191,12 @@ func _handles() -> void:
 	if selected > 0: point["in"] = [(float(points[selected-1]["position"][0])-pos.x)/3,0]
 	if selected+1 < points.size(): point["out"] = [(float(points[selected+1]["position"][0])-pos.x)/3,0]
 	_publish(changed)
+
+func _set_hit_offset(offset: Vector2) -> void:
+	var changed := data.duplicate(true)
+	changed["hit_point_offset"] = [offset.x,offset.y]
+	var errors := JudgementLayout.validate(changed["hit_point_offset"])
+	if not errors.is_empty():
+		message.text = str(errors)
+		return
+	document_changed.emit(changed)

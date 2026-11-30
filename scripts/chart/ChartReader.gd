@@ -62,6 +62,7 @@ static func number(value: Variant) -> bool:
 
 static func validate(data: Dictionary) -> Array[String]:
 	var errors: Array[String] = []
+	errors.append_array(JudgementLayout.validate(data.get("hit_point_offset", JudgementLayout.default_value())))
 	if not number(data.get("bpm")) or float(data.get("bpm", 0)) <= 0:
 		errors.append("bpm 必须为正数")
 	if not data.get("song_id") is String or str(data.get("song_id", "")).is_empty(): errors.append("song_id 必填")

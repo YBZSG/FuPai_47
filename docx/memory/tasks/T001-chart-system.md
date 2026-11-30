@@ -39,3 +39,11 @@ Godot 4.7 运行 tests/ChartSystemTest.tscn，输出 CHART_TEST_FAILURES=0。覆
 用户要求检查项目状态、整理并推送成果。交付分支为 `feature/chart-editor-path-camera-20261130`，基于 `ea05bb6`。重新拉取远程引用后确认 `origin/main` 为 `6593f2a`，领先基线 10 提交。通过独立功能分支保存当前谱面与编辑器成果。
 
 提交范围为共享记忆、模块化音符与读写链路、编谱器、路径和镜头模块、七份 v2 谱面、相关场景接入和测试。Godot 4.7 两组回归再次通过，错误日志为空。后续主线整合需保留新版本六章和三维表现，重点三方核对 GameStage、JudgeEngine、CreekCrossing、NoteObject、RouteTerrain 与 CampaignPassage。
+
+## 2026-11-30 可编辑判定点
+
+用户要求参考喵斯快跑的到点击打机制，主角脸前有判定点，可在视窗中调整，音符沿路径到点时输入。已增加纯 JudgementLayout 模型、独立 RhythmLane 显示层与 hit_point_offset 谱面字段，默认脸前偏移 [130,-130]。主角行进线与音符轨道使用同一曲线，音符轨道叠加可编辑偏移。运行时修正三维投影与角色当前显示位置，使每个谱点在对应曲时与判定点重合。
+
+RouteCanvas 支持直接拖动红色判定点，RouteEditor 支持数值输入与复位，沿用全局撤销重做和保存机制。NoteObject 的旧节奏提示交由 RhythmLane 显示，敌人表现继续在既有适配器中。HUD 保护固定判定点区域，判定结果驱动判定点反馈。JudgeEngine 继续按曲时窗口和输入判定。
+
+验证入口为 JudgementPointTest，覆盖鼠标事件拖动、读写、撤销重做、普通音符与复合谱点重合、提前输入被忽略与到点 Perfect、三维合成投影和判定反馈。实机截图确认脸前判定圈与沿路径接近的音符可见。原 ChartSystemTest 与 MotionPathTest 同步回归。成果继续同步至现有功能分支，主线整合状态见项目状态文档。

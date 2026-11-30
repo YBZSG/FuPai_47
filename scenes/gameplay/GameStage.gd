@@ -5,6 +5,7 @@ extends Node2D
 
 var _document: ChartDocument
 var _performance: PerformancePlayer
+var _rhythm_lane: RhythmLane
 
 @onready var path_2d: Path2D = $RoutePath
 @onready var path_follow: PathFollow2D = $RoutePath/PlayerFollow
@@ -68,6 +69,9 @@ func _ready() -> void:
 	_performance = PerformancePlayer.new()
 	add_child(_performance)
 	_performance.configure(_document)
+	_rhythm_lane = RhythmLane.new()
+	_rhythm_lane.z_index = 23
+	add_child(_rhythm_lane)
 	_valley = _chart_data.get("stage_profile", "generic") == "valley"
 	_backdrop = Ink.landscape(Campaign.PLATES[GameManager.chapter])
 	_stream = _chart_data["stream"] if GameManager.endless else (BeatGenerator.create_demo_track(120, 17) if str(_chart_data["audio_path"]).begins_with("procedural:") else load(str(_chart_data["audio_path"])))
@@ -218,6 +222,7 @@ func _build_route_curve() -> void:
 
 
 func _spawn_notes() -> void:
+	_rhythm_lane.configure(judge_engine.notes,_visual_route_position_at,_document.data.get("hit_point_offset",JudgementLayout.default_value()))
 	_note_nodes = ChartNoteRenderer.new().spawn(judge_engine.notes, path_2d, terrain, notes_layer, _valley, _sage, _time_ms_to_distance, _document)
 
 
@@ -286,8 +291,9 @@ func _process(delta: float) -> void:
 	# 更新当前乐句名称
 	_update_active_phrase(now_ms)
 
-	var cue := ChartNoteRenderer.new().update(_note_nodes, judge_engine, player, camera, vp_size, path_follow, _valley, creek, now_ms)
-	hud.protect_cue(cue["position"], cue["radius"])
+	ChartNoteRenderer.new().update(_note_nodes, judge_engine, player, camera, vp_size, path_follow, _valley, creek, now_ms)
+	_rhythm_lane.set_time(now_ms,player.global_position,900.0*GameManager.get_approach_multiplier())
+	hud.protect_cue(_rhythm_lane.get_global_transform_with_canvas()*_rhythm_lane.to_local(_rhythm_lane.target_position()),45.0)
 
 	queue_redraw()
 
@@ -420,6 +426,7 @@ func _on_beat_changed(_beat_index: int, beat_in_measure: int) -> void:
 
 
 func _on_judgement_made(note_id: int, result: String, detail: String, note_type: String, dir: String) -> void:
+	_rhythm_lane.feedback(result)
 	hud.show_judgement(result, detail)
 	if _note_nodes.has(note_id):
 		var n_obj: NoteObject = _note_nodes[note_id] as NoteObject
@@ -539,6 +546,7 @@ func _on_stroke_visual(start_pos: Vector2, end_pos: Vector2, _dir: String) -> vo
 	tween.tween_callback(trail.queue_free)
 
 func _on_player_defeated() -> void:
+	_rhythm_lane.hide()
 	Conductor.stop_song()
 	touch_input.input_enabled = false
 	_is_defeat_mask_active = true
@@ -701,3 +709,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _route_position_at(ms: float) -> Vector2:
 	return path_2d.to_global(terrain.position_at_time(ms))
+
+func _visual_route_position_at(ms: float) -> Vector2:
+	var position := terrain.position_at_time(ms)
+	if creek: position = creek.project(position)
+	return path_2d.to_global(position)

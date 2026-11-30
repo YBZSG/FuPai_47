@@ -34,6 +34,7 @@ func spawn(states: Array[Dictionary], route: Path2D, terrain: RouteTerrain, note
 				local_trail.append(sample_p - world_pos)
 
 		var node: NoteObject = NOTE_SCENE.instantiate() as NoteObject
+		node.suppress_rhythm_cues = true
 		node.runtime_state = state
 		node.valley = valley
 		if valley:
@@ -64,10 +65,7 @@ func spawn(states: Array[Dictionary], route: Path2D, terrain: RouteTerrain, note
 
 	return nodes
 
-func update(nodes: Dictionary, engine: JudgeEngine, player: Player, camera: Camera2D, vp_size: Vector2, path_follow: PathFollow2D, valley: bool, creek: CreekCrossing, now_ms: float) -> Dictionary:
-	var cue_at := Vector2.ZERO
-	var cue_radius := 0.0
-	var cue_time := INF
+func update(nodes: Dictionary, engine: JudgeEngine, player: Player, camera: Camera2D, vp_size: Vector2, path_follow: PathFollow2D, valley: bool, creek: CreekCrossing, now_ms: float) -> void:
 	var next_cut := INF
 	var next_dir := ""
 	for key: Variant in nodes.keys():
@@ -109,10 +107,4 @@ func update(nodes: Dictionary, engine: JudgeEngine, player: Player, camera: Came
 			if n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
 				next_cut = lead
 				next_dir = direction
-		if n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
-			var badge := n_obj.cue_center()
-			cue_at = n_obj.get_global_transform_with_canvas()*badge
-			cue_radius = n_obj.scale.x*57
-			cue_time = eta
 	player.prepare_cut(next_dir,next_cut)
-	return {"position": cue_at, "radius": cue_radius}

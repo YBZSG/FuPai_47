@@ -7,6 +7,7 @@ const OCHRE := Color("#a06c20")
 const SILVER := Color("#66747b")
 const PAPER := Color("#f1ead9")
 
+var suppress_rhythm_cues := false
 var portrait: Sprite2D
 var runtime_state: Dictionary = {}
 var note_data: Dictionary = {}
@@ -122,7 +123,7 @@ func _process(delta: float) -> void:
 	if _seal:
 		_seal.position = cue_center()
 		var kind := str(note_data["type"])
-		_seal.visible = not resolved and kind != "slash" and not bool(note_data["hold_body_done"])
+		_seal.visible = not suppress_rhythm_cues and not resolved and kind != "slash" and not bool(note_data["hold_body_done"])
 		if _seal.visible:
 			_seal.modulate.a = _ink
 			_seal_ink.set_shader_parameter("pigment", OCHRE if kind == "frenzy" else CINNABAR)
@@ -139,7 +140,7 @@ func _draw() -> void:
 	if state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone"):
 		if portrait == null:
 			_enemy(enemy)
-	if state not in ["missed","completed"]:
+	if not suppress_rhythm_cues and state not in ["missed","completed"]:
 		match kind:
 			"note": _round_note(center,str(note_data["dir"]),_approach)
 			"hold": _hold(center)
@@ -187,7 +188,7 @@ func _draw() -> void:
 						draw_circle(dot,3.0+glow*4.0,OCHRE if note_data["roll_played"].has(k) or glow>.25 else Color("#a49372"),true,-1,true)
 						if until>0 and until<240:
 							draw_arc(dot,6+until*.035,0,TAU,16,Color(OCHRE,.75),2,true)
-	if _hit > 0 and not (valley and (enemy in ["bamboo","stone","archer_body","hermit"] or kind in ["slash","frenzy","parry"])):
+	if not suppress_rhythm_cues and _hit > 0 and not (valley and (enemy in ["bamboo","stone","archer_body","hermit"] or kind in ["slash","frenzy","parry"])):
 		var reach := 1.0 - _hit
 		var pigment := Color("#8d4031") if _grade == "miss" else Color("#242e28")
 		var at := center + _impact_dir*reach*16
