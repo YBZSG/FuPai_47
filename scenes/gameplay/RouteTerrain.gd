@@ -32,8 +32,11 @@ var distances := PackedFloat32Array()
 var samples := PackedVector2Array()
 var footprints := PackedVector2Array()
 var clock_ms := 0.0
+var motion_path: ChartMotionPath
+var sample_times: Array[float] = []
 
-func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
+func build(plan: Array, duration_ms: float, x_at: Callable, authored_points: Array = []) -> void:
+	motion_path = ChartMotionPath.new(authored_points) if not authored_points.is_empty() else null
 	var y := 750.0
 	for index in range(plan.size()):
 		var item: Array = plan[index]
@@ -68,18 +71,23 @@ func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 			n += 1
 		y += rise
 	footprints.append(Vector2(float(x_at.call(duration_ms)),y))
+	if motion_path:
+		# Scenery keeps its own legacy layout. Authored motion comes only from the path.
+		for span: Dictionary in spans: span["lift"] = 0.0
 	_plant_landscape()
 	var which := 0
 	var length := 0.0
-	for i in range(ceili(duration_ms/STEP)+1):
-		var time := minf(i*STEP,duration_ms)
+	if motion_path: sample_times = motion_path.bake_times(duration_ms,STEP)
+	else:
+		for i in range(ceili(duration_ms/STEP)+1): sample_times.append(minf(i*STEP,duration_ms))
+	for time: float in sample_times:
 		while which + 1 < spans.size() and time >= float(spans[which]["b"]):
 			which += 1
 		var span := spans[which]
 		var u := _ratio(span,time)
 		var ground := lerpf(float(span["y0"]),float(span["y1"]),u)
-		var pos := Vector2(float(x_at.call(time)),ground-_arch(u)*float(span["lift"]))
-		if i > 0:
+		var pos := motion_path.position_at(time) if motion_path else Vector2(float(x_at.call(time)),ground-_arch(u)*float(span["lift"]))
+		if not samples.is_empty():
 			length += samples[-1].distance_to(pos)
 		samples.append(pos)
 		distances.append(length)
@@ -93,6 +101,11 @@ func _arch(u: float) -> float:
 	return 4.0*flight*(1.0-flight)
 
 func sample_distance(ms: float) -> float:
+	if motion_path:
+		var next := clampi(sample_times.bsearch(ms),1,sample_times.size()-1)
+		var previous := next-1
+		var weight := clampf((ms-sample_times[previous])/(sample_times[next]-sample_times[previous]),0,1)
+		return lerpf(distances[previous],distances[next],weight)
 	var slot := clampf(ms/STEP,0,distances.size()-1)
 	var i := floori(slot)
 	return lerpf(distances[i],distances[mini(i+1,distances.size()-1)],slot-i)
@@ -103,6 +116,7 @@ func _span_at(ms: float) -> Dictionary:
 	return spans.back()
 
 func ground_at(ms: float) -> float:
+	if motion_path: return motion_path.position_at(ms).y
 	var span := _span_at(ms)
 	return lerpf(float(span["y0"]),float(span["y1"]),_ratio(span,ms))
 
@@ -456,3 +470,7 @@ func _make_ledge(index: int, moss_cover: PackedFloat32Array) -> ArrayMesh:
 	var ledge := ArrayMesh.new()
 	ledge.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return ledge
+
+func position_at_time(ms: float) -> Vector2:
+	if motion_path: return motion_path.position_at(ms)
+	return curve.sample_baked(sample_distance(ms))

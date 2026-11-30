@@ -20,6 +20,10 @@ var endless: bool = false
 var practice_phrase: int = -1
 var practice_rate: float = 0.75
 var furthest_phrase: int = 0
+var editor_chart_path := "res://data/charts/valley.json"
+var editor_draft := ""
+var editor_saved_text := ""
+var editor_preview := false
 var current_chart_path: String = "res://data/charts/valley.json"
 
 
@@ -119,6 +123,10 @@ func play_chapter(index: int, infinite: bool = false) -> void:
 	get_tree().change_scene_to_file("res://scenes/gameplay/GameStage.tscn")
 
 func return_home() -> void:
+	if editor_preview:
+		Conductor.stop_song()
+		get_tree().change_scene_to_file("res://scenes/editor/ChartEditor.tscn")
+		return
 	Conductor.stop_song()
 	practice_phrase = -1
 	endless = false

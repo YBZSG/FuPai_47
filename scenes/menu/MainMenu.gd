@@ -130,6 +130,7 @@ func _home() -> void:
 	_action("无尽模式", _endless)
 	_action("见闻录", _journal)
 	_action("节拍校准", _calibrate.bind(_home))
+	_action("谱面编辑器", func() -> void: get_tree().change_scene_to_file("res://scenes/editor/ChartEditor.tscn"))
 	_action("设置", _settings)
 	_action("退出游戏", get_tree().quit)
 

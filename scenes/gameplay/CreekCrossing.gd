@@ -2,6 +2,7 @@ class_name CreekCrossing
 extends Node2D
 
 const SET := preload("res://scenes/gameplay/CreekSet.tscn")
+var timeline: PerformanceTimeline
 var terrain: RouteTerrain
 var landings := PackedVector2Array()
 var stones := PackedVector3Array()
@@ -35,7 +36,8 @@ var heading := 0.0
 var blade := ImmediateMesh.new()
 var sweep: Array[Dictionary] = []
 
-func configure(route: RouteTerrain, notes: Array) -> void:
+func configure(route: RouteTerrain, notes: Array, performance: Dictionary = {}) -> void:
+	timeline = PerformanceTimeline.new(performance)
 	terrain = route
 	for i in route.spans.size():
 		if route.spans[i]["kind"] == "stone":
@@ -49,6 +51,12 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		if float(span["a"])<last_ms: continue
 		if span["kind"]!="pine": break
 		bank_end_ms = float(span["b"])
+	for window: Dictionary in timeline.windows:
+		var clip: Dictionary = window["clip"]
+		if clip.get("adapter") == "creek":
+			first_ms = float(clip.get("source_start_ms", window["start_ms"]))
+			last_ms = float(clip.get("source_end_ms", window["end_ms"]))
+			bank_end_ms = float(clip.get("bank_end_ms", last_ms))
 	view.own_world_3d = true
 	view.msaa_3d = Viewport.MSAA_2X
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -164,6 +172,17 @@ func bank_pan(ms: float) -> float:
 func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: Vector2) -> void:
 	coverage = smootherstep(first_ms-1450,first_ms+100,ms)*(1.-smootherstep(last_ms-580,last_ms+760,ms))
 	turn = smootherstep(first_ms-1350,first_ms+1860,ms)*(1.-smootherstep(last_ms-1980,last_ms+700,ms))
+	var window := timeline.at(ms)
+	if window.is_empty() or window["clip"].get("adapter") != "creek":
+		coverage = 0.0
+		turn = 0.0
+		bank_wash = 0.0
+		bank_foreground = 1.0
+		traveler_2d_alpha = 1.0
+		paper.hide()
+		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		reflected.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
 	area = rect
 	eye = p
 	queue_redraw()

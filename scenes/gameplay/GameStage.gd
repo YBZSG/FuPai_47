@@ -3,12 +3,14 @@ extends Node2D
 
 ## 主游玩场景：管理 Path2D 路线、水墨背景绘制、摄像机锚点、音符生成、音效与战败遮罩演出
 
-const NOTE_SCENE: PackedScene = preload("res://scenes/gameplay/NoteObject.tscn")
+var _document: ChartDocument
+var _performance: PerformancePlayer
 
 @onready var path_2d: Path2D = $RoutePath
 @onready var path_follow: PathFollow2D = $RoutePath/PlayerFollow
 @onready var player: Player = $RoutePath/PlayerFollow/Player
 @onready var camera: Camera2D = $GameCamera
+@onready var camera_rig: PathCameraRig = $RouteCameraRig
 @onready var notes_layer: Node2D = $NotesLayer
 @onready var touch_input: TouchInputManager = $TouchInputManager
 @onready var judge_engine: JudgeEngine = $JudgeEngine
@@ -59,7 +61,14 @@ func _ready() -> void:
 	_init_sfx()
 	_connect_signals()
 	_chart_data = EndlessScore.assemble() if GameManager.endless else Campaign.chart(GameManager.current_chart_path)
-	_valley = _chart_data["song_id"] == "valley"
+	if _chart_data.is_empty():
+		get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
+		return
+	_document = ChartDocument.new(ChartReader.migrate(_chart_data))
+	_performance = PerformancePlayer.new()
+	add_child(_performance)
+	_performance.configure(_document)
+	_valley = _chart_data.get("stage_profile", "generic") == "valley"
 	_backdrop = Ink.landscape(Campaign.PLATES[GameManager.chapter])
 	_stream = _chart_data["stream"] if GameManager.endless else (BeatGenerator.create_demo_track(120, 17) if str(_chart_data["audio_path"]).begins_with("procedural:") else load(str(_chart_data["audio_path"])))
 	_speed_segments.assign(_chart_data["speed_segments"])
@@ -86,7 +95,7 @@ func _ready() -> void:
 		creek = CreekCrossing.new()
 		creek.z_index = 2
 		add_child(creek)
-		creek.configure(terrain,_chart_data["notes"])
+		creek.configure(terrain,_chart_data["notes"],_document.data.get("performance", {}))
 		var bank_ink := ShaderMaterial.new()
 		bank_ink.shader = preload("res://scenes/gameplay/CreekPrint.gdshader")
 		terrain.material = bank_ink
@@ -112,7 +121,8 @@ func _ready() -> void:
 	var rate: float = GameManager.practice_rate if GameManager.practice_phrase >= 0 else 1.0
 	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate, GameManager.endless)
 	path_follow.progress = terrain.sample_distance(start)
-	camera.position = Vector2(path_follow.position.x + get_viewport_rect().size.x * (0.5 - _get_camera_anchor_x(start)), terrain.ground_at(start) - get_viewport_rect().size.y*0.15 + terrain.canopy_camera_offset(start))
+	camera_rig.configure(_route_position_at)
+	camera.global_position = camera_rig.seek(start,get_viewport_rect().size,_get_camera_anchor_x(start),terrain.canopy_camera_offset(start))
 	camera.reset_smoothing()
 	hud.set_stage_title("无尽" if GameManager.endless else Campaign.TITLES[GameManager.chapter])
 	if str(_chart_data["song_id"]) == "demo_slice":
@@ -198,66 +208,17 @@ func _build_route_curve() -> void:
 		for phrase: Dictionary in _phrases:
 			layout.append([phrase["start_ms"],kinds[int(phrase["plate"])],-55])
 	terrain.ink_valley = _valley
-	terrain.build(layout,duration,_time_ms_to_horizontal)
+	terrain.build(layout,duration,_time_ms_to_horizontal,_chart_data.get("motion_path", []))
 	add_child(terrain)
 	terrain.z_index = 1
 	path_2d.curve = terrain.curve
+	if terrain.motion_path: path_follow.loop = false
 	notes_layer.z_index = 22
 
 
 
 func _spawn_notes() -> void:
-	for child: Node in notes_layer.get_children():
-		child.queue_free()
-	_note_nodes.clear()
-	terrain.bamboo.clear()
-
-	var curve: Curve2D = path_2d.curve
-	var max_len: float = curve.get_baked_length()
-
-	var volley: NoteObject
-	for note: Dictionary in judge_engine.notes:
-		var nid: int = int(note["id"])
-		var t_ms: float = float(note["time_ms"])
-		var dist: float = clampf(_time_ms_to_distance(t_ms), 0.0, max_len)
-		var world_pos: Vector2 = curve.sample_baked(dist)
-
-		var local_trail: PackedVector2Array = PackedVector2Array()
-		if str(note["type"]) == "hold":
-			var dur_ms: float = float(note["duration_ms"])
-			var steps: int = 12
-			for i in range(steps + 1):
-				var sample_t: float = t_ms + dur_ms * (float(i) / float(steps))
-				var sample_d: float = clampf(_time_ms_to_distance(sample_t), 0.0, max_len)
-				var sample_p: Vector2 = curve.sample_baked(sample_d)
-				local_trail.append(sample_p - world_pos)
-
-		var node: NoteObject = NOTE_SCENE.instantiate() as NoteObject
-		node.valley = _valley
-		if _valley:
-			var kind := str(note["enemy_type"])
-			if kind in ["archer_volley","archer_body"]:
-				node.planted_at = terrain.archer_perch(t_ms + (1400. if kind == "archer_volley" else 0.))
-			elif kind == "bamboo":
-				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
-		notes_layer.add_child(node)
-		node.setup(note, world_pos, local_trail)
-		_note_nodes[nid] = node
-		if _valley and note["enemy_type"]=="leaf_fan":
-			node.fan_source = _sage
-			node.arrow_origins.resize(note["volley"].size())
-			node.arrow_origins.fill(Vector2.INF)
-		if _valley and note["enemy_type"]=="archer_volley":
-			volley = node
-			volley.prepare_archer(note["volley"])
-		elif _valley and note["enemy_type"]=="archer_body":
-			if volley:
-				# The same archer shoots the volley and stays on his branch for the counter.
-				node.prepare_archer(volley.note_data["volley"])
-				volley.archer = null
-				volley.arrow_origins = node.arrow_origins
-				volley = null
-			else: node.prepare_archer([])
+	_note_nodes = ChartNoteRenderer.new().spawn(judge_engine.notes, path_2d, terrain, notes_layer, _valley, _sage, _time_ms_to_distance, _document)
 
 
 func _process(delta: float) -> void:
@@ -274,25 +235,25 @@ func _process(delta: float) -> void:
 		return
 
 	var now_ms: float = Conductor.song_time_ms
+	_performance.set_time(now_ms)
 	var impact_age := clampf((now_ms-_strike_ms)/135.0,0,1)
 	camera.offset = _strike_axis*cos(impact_age*PI*1.38)*pow(1.-impact_age,2.)
 	if GameManager.practice_phrase >= 0 and now_ms >= float(_phrases[GameManager.practice_phrase]["end_ms"]):
 		_rewind(GameManager.practice_phrase, false)
 		return
-	var motion_ms := minf(now_ms,118200) if _valley else now_ms
+	var motion_ms := minf(now_ms,118200) if _valley and terrain.motion_path == null else now_ms
 	var dist: float = _time_ms_to_distance(motion_ms)
 	path_follow.progress = dist
 	player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain)
 	player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
 
-	# 根据 speed_segments 的 camera_anchor_x 定位摄像机（主角位于屏幕偏左 25%~30%）
+	# Read the forward trajectory through the independent camera rig.
 	var anchor_x: float = _get_camera_anchor_x(now_ms)
 	var vp_size: Vector2 = get_viewport_rect().size
-	var target_cam_x: float = path_follow.global_position.x + vp_size.x * (0.5 - anchor_x)
 	terrain.clock_ms = now_ms
 	terrain.queue_redraw()
 	player.jump_phase = terrain.jump_phase_at(motion_ms)
-	player.saluting = _valley and now_ms >= 118200
+	player.saluting = _valley and terrain.motion_path == null and now_ms >= 118200
 	if _valley:
 		_sage.set_time(now_ms)
 		_underbrush.travel = path_follow.position.x
@@ -302,13 +263,14 @@ func _process(delta: float) -> void:
 			var waterside := bool(_phrases[_active_phrase].get("water",false))
 			_underbrush.creek = move_toward(_underbrush.creek, 1.0 if waterside else 0.0, delta * 0.75)
 		_underbrush.queue_redraw()
-	var target_cam_y := lerpf(terrain.ground_at(motion_ms),terrain.ground_at(motion_ms+1450),0.40) - vp_size.y*0.15 + terrain.canopy_camera_offset(motion_ms)
 	var shake_offset: Vector2 = Vector2(
 		randf_range(-_shake_intensity, _shake_intensity),
 		randf_range(-_shake_intensity, _shake_intensity)
 	)
 	var bank_pan := creek.bank_pan(now_ms) if _valley else 0.0
-	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0)) + shake_offset
+	var forward := (_route_position_at(motion_ms+100)-_route_position_at(motion_ms)).normalized()
+	var bank_offset := forward*64.0*bank_pan+Vector2(0,-26.0*bank_pan)
+	camera.global_position = camera_rig.follow(motion_ms,vp_size,anchor_x,delta,terrain.canopy_camera_offset(motion_ms),bank_offset)+shake_offset
 
 	if _valley:
 		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player,_sage.position)
@@ -324,57 +286,8 @@ func _process(delta: float) -> void:
 	# 更新当前乐句名称
 	_update_active_phrase(now_ms)
 
-	# 同步 Fever 状态给所有 NoteObject
-	var cue_at := Vector2.ZERO
-	var cue_radius := 0.0
-	var cue_time := INF
-	var next_cut := INF
-	var next_dir := ""
-	for key: Variant in _note_nodes.keys():
-		var n_obj: NoteObject = _note_nodes[key] as NoteObject
-		n_obj.is_fever_active = judge_engine.is_fever_active
-		if _valley and n_obj.note_data["enemy_type"] in ["bamboo","straw"]:
-			n_obj.cue_top_limit = camera.get_screen_center_position().y-vp_size.y*.37-n_obj.position.y
-		if _valley and n_obj.note_data["enemy_type"] == "stone":
-			n_obj.stone_turn = creek.coverage
-			n_obj.position = creek.project(n_obj.route_point)
-			n_obj.scale = Vector2.ONE*clampf(creek.depth_scale(n_obj.route_point.x),.76,1.2)
-			n_obj.cue_clearance = maxf(78.0,(player.global_position.x+142.0-n_obj.position.x)/n_obj.scale.x)*creek.coverage
-			n_obj.opponent_clearance = 0.
-			if creek.coverage>.001 and creek.duel.contacts.has(float(n_obj.note_data["time_ms"])):
-				# Either fighter can be higher on the approach. Leave a full brush circle
-				# above the nearest hat, then keep it inside the playable screen.
-				var crown := creek.duel.joints["HighKnot"].global_position+Vector3.UP*.15
-				var hat := creek.joints["Head"].global_position+Vector3.UP*.60
-				var head_y := minf(creek.camera.unproject_position(crown).y,creek.camera.unproject_position(hat).y)
-				var cap := creek.area.position.y+maxf(creek.area.size.y*.165,head_y/creek.view.size.y*creek.area.size.y-73.)
-				n_obj.opponent_clearance = maxf(0.,n_obj.cue_center().y+(n_obj.position.y-cap)/n_obj.scale.y)*creek.coverage
-		if n_obj.visible and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
-			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
-			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:
-				n_obj.position = path_follow.position + Vector2(92 if _valley else 36,0)
-		if _valley and n_obj.note_data["enemy_type"] == "leaf_fan":
-			n_obj.cue_clearance = maxf(0.0,player.global_position.x+146.-n_obj.position.x)*smoothstep(0.,.30,creek.coverage)
-		var eta := float(n_obj.note_data["time_ms"])-now_ms
-		if n_obj.note_data["state"] not in ["completed","missed"]:
-			var lead := eta
-			var direction := str(n_obj.note_data["dir"])
-			if n_obj.note_data["type"] == "slash":
-				for sub: Dictionary in n_obj.note_data["sub_hits"]:
-					if sub["state"] == "pending":
-						lead = float(sub["time_ms"])-now_ms
-						direction = sub["dir"]
-						break
-			if n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
-				next_cut = lead
-				next_dir = direction
-		if n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
-			var badge := n_obj.cue_center()
-			cue_at = n_obj.get_global_transform_with_canvas()*badge
-			cue_radius = n_obj.scale.x*57
-			cue_time = eta
-	player.prepare_cut(next_dir,next_cut)
-	hud.protect_cue(cue_at,cue_radius)
+	var cue := ChartNoteRenderer.new().update(_note_nodes, judge_engine, player, camera, vp_size, path_follow, _valley, creek, now_ms)
+	hud.protect_cue(cue["position"], cue["radius"])
 
 	queue_redraw()
 
@@ -487,7 +400,7 @@ func _update_active_phrase(now_ms: float) -> void:
 			elif GameManager.practice_phrase == -1:
 				GameManager.furthest_phrase = maxi(GameManager.furthest_phrase,i)
 				if _chart_data["song_id"] != "demo_slice":
-					SaveManager.mark_phrase(str(_chart_data["song_id"]), i)
+					SaveManager.mark_phrase(str(_chart_data["song_id"]), i) if not GameManager.editor_preview else null
 			if p.get("fill_fever", false):
 				if _valley:
 					judge_engine.fever_lesson_until_ms = float(p["end_ms"])
@@ -662,6 +575,8 @@ func _on_song_finished() -> void:
 	_stage_cleared = true
 	touch_input.input_enabled = false
 	hud.show_clear_modal(judge_engine.score, judge_engine.max_combo, judge_engine.perfect_count, judge_engine.good_count, judge_engine.miss_count)
+	if GameManager.editor_preview:
+		return
 	if _chart_data["song_id"] == "demo_slice":
 		SaveManager.record_score("demo_slice", judge_engine.score)
 		hud.show_demo_clear()
@@ -684,6 +599,9 @@ func _on_retry_requested() -> void:
 	GameManager.restart_stage()
 
 func _next_chapter() -> void:
+	if GameManager.editor_preview:
+		GameManager.return_home()
+		return
 	if GameManager.chapter < 5:
 		GameManager.next_intro = GameManager.chapter + 1
 	GameManager.return_home()
@@ -737,6 +655,8 @@ func _rewind(i: int, keep_damage: bool) -> void:
 	_seek_target = i
 	touch_input.input_enabled = true
 	Conductor.seek_to(maxf(0,start - 1400.0))
+	camera.global_position = camera_rig.seek(Conductor.song_time_ms,get_viewport_rect().size,_get_camera_anchor_x(Conductor.song_time_ms),terrain.canopy_camera_offset(Conductor.song_time_ms))
+	camera.reset_smoothing()
 
 func _on_endless_loop() -> void:
 	var hp := judge_engine.hp
@@ -774,3 +694,10 @@ func _on_difficulty_cycled() -> void:
 func _on_auto_fever_toggled() -> void:
 	GameManager.set_auto_fever(not GameManager.auto_fever)
 	hud.refresh_settings()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if GameManager.editor_preview and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		GameManager.return_home()
+
+func _route_position_at(ms: float) -> Vector2:
+	return path_2d.to_global(terrain.position_at_time(ms))

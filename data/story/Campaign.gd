@@ -24,10 +24,12 @@ const INTROS := [
 ]
 
 static func chart(path: String) -> Dictionary:
-	var json := JSON.new()
-	var error := json.parse(FileAccess.get_file_as_string(path))
-	assert(error == OK, "%s 第 %d 行：%s" % [path, json.get_error_line(), json.get_error_message()])
-	return json.data as Dictionary
+	var result := ChartReader.read(path)
+	if not result["errors"].is_empty():
+		push_error("%s %s" % [path, result["errors"]])
+		return {}
+	return (result["document"] as ChartDocument).gameplay_data()
+
 
 static func path_for(chapter: int) -> String:
 	return "res://data/charts/%s.json" % IDS[chapter]

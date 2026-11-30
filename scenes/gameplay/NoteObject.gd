@@ -7,6 +7,8 @@ const OCHRE := Color("#a06c20")
 const SILVER := Color("#66747b")
 const PAPER := Color("#f1ead9")
 
+var portrait: Sprite2D
+var runtime_state: Dictionary = {}
 var note_data: Dictionary = {}
 var trail_local_points := PackedVector2Array()
 var is_fever_active := false
@@ -36,6 +38,13 @@ var straw_release_ms := INF
 
 func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array = PackedVector2Array()) -> void:
 	note_data = data
+	if not str(data.get("portrait_path", "")).is_empty():
+		portrait = Sprite2D.new()
+		portrait.texture = load(str(data["portrait_path"])) as Texture2D
+		portrait.position = Vector2(0, -100)
+		if portrait.texture:
+			portrait.scale = Vector2.ONE * 200.0 / maxf(1, portrait.texture.get_height())
+		add_child(portrait)
 	route_point = world_pos
 	position = world_pos
 	trail_local_points = local_trail
@@ -63,6 +72,7 @@ func cue_center() -> Vector2:
 	return Vector2(cue_clearance,-72.0-141.0*stone_turn-opponent_clearance)
 
 func trigger_hit_feedback(result: String = "perfect", dir: String = "right") -> void:
+	sync_runtime()
 	feedback_ms = Conductor.song_time_ms
 	_hit = 1.0
 	_grade = result
@@ -84,7 +94,11 @@ func _archer_visible_from() -> float:
 	return launches[0]-640. if not launches.is_empty() else float(note_data["time_ms"])-1250.
 
 
+func sync_runtime() -> void:
+	note_data.merge(runtime_state, true)
+
 func _process(delta: float) -> void:
+	sync_runtime()
 	if note_data.is_empty() or Conductor.is_paused:
 		return
 	_hit = maxf(0.0, _hit - delta*Conductor.speed*2.65)
@@ -123,7 +137,8 @@ func _draw() -> void:
 	var state := str(note_data["state"])
 	var enemy := str(note_data["enemy_type"])
 	if state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone"):
-		_enemy(enemy)
+		if portrait == null:
+			_enemy(enemy)
 	if state not in ["missed","completed"]:
 		match kind:
 			"note": _round_note(center,str(note_data["dir"]),_approach)
