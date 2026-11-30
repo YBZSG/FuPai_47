@@ -28,7 +28,7 @@ func _ready() -> void:
 	column.add_child(prompt)
 	feedback = Ink.label("“阿公，今天迎汤公呀？”　“嗯。第三拍等等我，咱俩一道走。”",29,Ink.BLACK)
 	column.add_child(feedback)
-	step_button = Ink.button("跟拍踏步",true,false)
+	step_button = Ink.button("空格踏步" if OS.has_feature("pc") else "跟拍踏步",true,false)
 	add_child(step_button)
 	step_button.anchor_left = 0.37
 	step_button.anchor_right = 0.63
@@ -48,6 +48,8 @@ func _ready() -> void:
 		early = false
 		guide.hide()
 		step_button.disabled = true
+		step_button.focus_mode = Control.FOCUS_NONE
+		back.grab_focus()
 		feedback.text = "一、二、停、四。"
 		Conductor.seek_to(1900))
 	back = Ink.button("返回行卷")
@@ -67,8 +69,10 @@ func _process(delta: float) -> void:
 			set_process(false)
 			GameManager.play_chapter(0)
 			return
-		if raid_time >= .7:
+		if raid_time >= .7 and step_button.disabled and not follow:
 			step_button.disabled = false
+			step_button.focus_mode = Control.FOCUS_ALL
+			if get_viewport().gui_get_focus_owner() == null: step_button.grab_focus()
 		queue_redraw()
 		return
 	view_ms = Conductor.song_time_ms
@@ -88,6 +92,7 @@ func _process(delta: float) -> void:
 			feedback.text = "多年后，竹溪的隐士问起那一拍。"
 			step_button.text = "循竹径入山"
 			step_button.disabled = true
+			step_button.focus_mode = Control.FOCUS_NONE
 			SaveManager.village_learned = true
 			SaveManager.save_data()
 		else:
@@ -100,14 +105,20 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			GameManager.return_home()
+		elif event.keycode == KEY_SPACE:
+			get_viewport().set_input_as_handled()
+			if event.pressed and not event.echo and not follow: _step()
+		return
 	if follow or event.device == InputEvent.DEVICE_ID_EMULATION: return
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
 		if not event.pressed: return
 		if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT: return
 		for button: Button in [step_button,guide,back]:
 			if button.visible and button.get_global_rect().has_point(event.position): return
-	elif event is InputEventKey:
-		if event.echo or not event.pressed or event.keycode != KEY_SPACE: return
 	else: return
 	get_viewport().set_input_as_handled()
 	_step()

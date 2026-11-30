@@ -65,7 +65,12 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey: return
 	var key := event as InputEventKey
 	var code := key.keycode
-	if code != KEY_SPACE and not KEY_DIRECTIONS.has(code): return
+	var direction := ""
+	for dir: String in KEY_DIRECTIONS.values():
+		if key.is_action("ui_"+dir):
+			direction = dir
+			break
+	if code != KEY_SPACE and direction.is_empty(): return
 	var id := -int(code)
 	if not input_enabled or not Conductor.is_playing or Conductor.is_paused:
 		if not key.pressed and _pointers.has(id): _release(id)
@@ -75,7 +80,7 @@ func _input(event: InputEvent) -> void:
 	if key.pressed and not _pointers.has(id):
 		_press(id, Vector2.ZERO, code == KEY_SPACE, code != KEY_SPACE)
 		if code == KEY_SPACE: guard_changed.emit(true)
-		else: swipe_detected.emit(id,KEY_DIRECTIONS[code],false,Conductor.song_time_ms)
+		else: swipe_detected.emit(id,direction,false,Conductor.song_time_ms)
 	elif not key.pressed and _pointers.has(id):
 		_release(id)
 

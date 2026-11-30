@@ -65,12 +65,8 @@ static func button(caption: String, primary: bool = false, audible: bool = true)
 	b.add_theme_stylebox_override("hover",brush_fill(.86))
 	b.add_theme_stylebox_override("pressed",brush_fill())
 	b.add_theme_stylebox_override("disabled",empty)
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.border_color = RED
-	focus.border_width_left = 3
-	b.add_theme_stylebox_override("focus",focus)
 	b.add_theme_color_override("font_color", PAPER if primary else BLACK)
+	b.add_theme_color_override("font_focus_color", PAPER if primary else BLACK)
 	b.add_theme_color_override("font_hover_color", PAPER)
 	b.add_theme_color_override("font_pressed_color", PAPER)
 	b.add_theme_color_override("font_disabled_color", Color("#817e72"))

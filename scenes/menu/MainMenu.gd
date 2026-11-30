@@ -4,7 +4,9 @@ var mast := VBoxContainer.new()
 var mount := CenterContainer.new()
 var panel := PanelContainer.new()
 var calibration_exit: Button
-var calibration_return: Callable
+var _back_page: Callable
+var _page_title := ""
+var _last_selection: Dictionary[String, int] = {}
 var tap_pulse: Label
 var sheet := VBoxContainer.new()
 var bg := TextureRect.new()
@@ -70,7 +72,14 @@ func _ready() -> void:
 	else:
 		_home()
 
-func _page(heading: String) -> void:
+func _page(heading: String, back: Callable = Callable()) -> void:
+	var selected := get_viewport().gui_get_focus_owner()
+	if selected != null and selected.get_parent() == sheet:
+		_last_selection[_page_title] = selected.get_index()
+	_page_title = heading
+	_back_page = back
+	bg.texture = Ink.landscape(0)
+	book_title.text = ""
 	var cover := heading.is_empty()
 	if cover:
 		mount.anchor_left = .04
@@ -111,7 +120,16 @@ func _action(caption: String, fn: Callable, primary: bool = false, audible: bool
 	var b := Ink.button(caption, primary, audible)
 	b.pressed.connect(fn)
 	sheet.add_child(b)
+	if primary or get_viewport().gui_get_focus_owner() == null:
+		b.grab_focus()
 	return b
+
+func _go_back() -> void:
+	_back_page.call()
+	if _last_selection.has(_page_title):
+		var item := sheet.get_child(_last_selection[_page_title]) as Control
+		if item.focus_mode != Control.FOCUS_NONE:
+			item.grab_focus()
 
 func _copy(words: String) -> Label:
 	var line := Ink.label(words, 27, Ink.SOFT)
@@ -121,25 +139,28 @@ func _copy(words: String) -> Label:
 	return line
 
 func _home() -> void:
-	bg.texture = Ink.landscape(0)
-	book_title.text = ""
 	_page("")
 	_action("新游戏", _new_game, not SaveManager.has_story)
 	var resume := _action("继续游戏", _chapters, SaveManager.has_story)
 	resume.disabled = not SaveManager.has_story
+	if resume.disabled: resume.focus_mode = Control.FOCUS_NONE
 	_action("无尽模式", _endless)
 	_action("见闻录", _journal)
 	_action("节拍校准", _calibrate.bind(_home))
 	_action("设置", _settings)
 	_action("退出游戏", get_tree().quit)
+	if OS.has_feature("pc"):
+		var help := Ink.label("WASD 导航　回车确认　退格返回",22,Ink.BLACK)
+		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sheet.add_child(help)
 
 func _new_game() -> void:
 	if not SaveManager.has_story:
 		_begin()
 		return
-	_page("另起一卷")
+	_page("另起一卷",_home)
 	_copy("重新建档将覆盖当前故事进度、通关记录和符印。")
-	_action("保留旧卷", _home, true)
+	_action("保留旧卷", _go_back, true)
 	_action("确认重新建档", _begin)
 
 func _begin() -> void:
@@ -147,30 +168,30 @@ func _begin() -> void:
 	GameManager.play_chapter(0)
 
 func _chapters() -> void:
-	_page("选择章节")
+	_page("选择章节",_home)
 	for i in range(mini(SaveManager.cleared + 1, 6)):
 		_action("%s　·　%s" % [Campaign.PLACES[i], Campaign.TITLES[i]], _intro.bind(i), i == mini(SaveManager.cleared, 5))
-	_action("返回", _home)
+	_action("返回", _go_back)
 
 func _intro(i: int) -> void:
-	_page(Campaign.TITLES[i])
+	_page(Campaign.TITLES[i],_chapters)
 	bg.texture = Ink.landscape(Campaign.PLATES[i])
 	book_title.text = "卷%s　·　%s" % ["一二三四五六"[i], Campaign.PLACES[i]]
 	_copy(Campaign.INTROS[i])
 	_action("入卷演奏", GameManager.play_chapter.bind(i), true)
-	_action("返回行卷", _home)
+	_action("返回选章", _go_back)
 
 func _endless() -> void:
-	_page("无尽模式")
+	_page("无尽模式",_home)
 	if SaveManager.cleared == 6:
 		_copy("随六章原曲轮战，每轮重排。气血与连击随你过关。\n最高分　%d" % int(SaveManager.best_scores.get("endless", 0)))
 		_action("开始演奏", GameManager.play_chapter.bind(0, true), true)
 	else:
 		_copy("通关第六章《江上留一拍》后开放。")
-	_action("返回", _home)
+	_action("返回", _go_back)
 
 func _journal() -> void:
-	_page("见闻录")
+	_page("见闻录",_home)
 	if not SaveManager.village_learned:
 		_copy("跟长辈学完村口的四拍，第一则见闻便会写入此卷。")
 	else:
@@ -178,10 +199,10 @@ func _journal() -> void:
 			if i == SaveManager.cleared and i > 0:
 				break
 			_action(Campaign.ENTRIES[i][0], _entry.bind(i))
-	_action("返回", _home)
+	_action("返回", _go_back)
 
 func _entry(i: int) -> void:
-	_page(Campaign.ENTRIES[i][0])
+	_page(Campaign.ENTRIES[i][0],_journal)
 	bg.texture = Ink.landscape(Campaign.PLATES[i])
 	_copy(Campaign.ENTRIES[i][1])
 	if i < SaveManager.cleared:
@@ -206,12 +227,14 @@ func _entry(i: int) -> void:
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		legend.add_child(detail)
 		_copy("本章最高分　%d" % int(SaveManager.best_scores.get(Campaign.IDS[i], 0)))
-	_action("返回见闻录", _journal)
+	_action("返回见闻录", _go_back)
 
 func _settings() -> void:
-	_page("演奏设置")
-	_action("难度　%s" % GameManager.get_difficulty_name(), func() -> void: GameManager.cycle_difficulty(); _settings())
-	_action("斩意　%s" % ("自动" if GameManager.auto_fever else "手动"), func() -> void: GameManager.set_auto_fever(not GameManager.auto_fever); _settings())
+	_page("演奏设置",_home)
+	var difficulty := _action("难度　"+GameManager.get_difficulty_name(),GameManager.cycle_difficulty)
+	difficulty.pressed.connect(func() -> void: difficulty.text = "难度　"+GameManager.get_difficulty_name())
+	var fever := _action("斩意　自动" if GameManager.auto_fever else "斩意　手动",func() -> void: GameManager.set_auto_fever(not GameManager.auto_fever))
+	fever.pressed.connect(func() -> void: fever.text = "斩意　自动" if GameManager.auto_fever else "斩意　手动")
 	var water_quality := _action(GameManager.water_quality_caption(), GameManager.cycle_water_quality)
 	water_quality.pressed.connect(func() -> void: water_quality.text = GameManager.water_quality_caption())
 	offset_text = _copy("音频偏移　%+d ms" % roundi(GameManager.audio_offset_ms))
@@ -221,6 +244,9 @@ func _settings() -> void:
 	slider.step = 1
 	slider.value = GameManager.audio_offset_ms
 	slider.custom_minimum_size.y = 42
+	slider.draw.connect(func() -> void:
+		if slider.has_focus():
+			slider.draw_style_box(slider.get_theme_stylebox("focus","Button"), Rect2(Vector2.ZERO,slider.size)))
 	slider.value_changed.connect(func(v: float) -> void:
 		GameManager.audio_offset_ms = v
 		offset_text.text = "音频偏移　%+d ms" % roundi(v)
@@ -228,11 +254,10 @@ func _settings() -> void:
 	sheet.add_child(slider)
 	_action("节拍校准", _calibrate.bind(_settings))
 	_action("试演初版四拍鼓谱", GameManager.play_original)
-	_action("返回", _home)
+	_action("返回", _go_back)
 
 func _calibrate(back: Callable) -> void:
-	_page("节拍校准")
-	calibration_return = back
+	_page("节拍校准",back)
 	var help := _copy("听到木鱼就轻点屏幕，或按空格。")
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tap_pulse = Ink.label("拍",107)
@@ -242,7 +267,7 @@ func _calibrate(back: Callable) -> void:
 	beat_hint = Ink.label("0 / 6",34)
 	beat_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sheet.add_child(beat_hint)
-	calibration_exit = _action("返回",back)
+	calibration_exit = _action("返回",_go_back)
 	taps.clear()
 	last_tap_beat = -1
 	calibration = true
@@ -258,13 +283,13 @@ func _process(delta: float) -> void:
 		tap_pulse.modulate = Ink.SOFT.lerp(Ink.RED,pulse)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.is_action_pressed(&"ui_cancel") and _back_page.is_valid():
+		get_viewport().set_input_as_handled()
+		_go_back()
+		return
 	if not calibration or event.device == InputEvent.DEVICE_ID_EMULATION: return
 	if event is InputEventKey:
 		if not event.pressed or event.echo: return
-		if event.keycode == KEY_ESCAPE:
-			get_viewport().set_input_as_handled()
-			calibration_return.call()
-			return
 		if event.keycode != KEY_SPACE: return
 	elif event is InputEventMouseButton or event is InputEventScreenTouch:
 		if not event.pressed: return
@@ -286,9 +311,9 @@ func _record_tap(ms: float) -> void:
 		taps.sort()
 		GameManager.audio_offset_ms = clampf(roundf((taps[2]+taps[3])*.5),-200,200)
 		SaveManager.save_data()
-		_page("校准完成")
+		_page("校准完成",_back_page)
 		var value := Ink.label("%+d ms" % roundi(GameManager.audio_offset_ms),47)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sheet.add_child(value)
-		_action("完成",calibration_return,true)
-		_action("重新校准",_calibrate.bind(calibration_return))
+		_action("完成",_go_back,true)
+		_action("重新校准",_calibrate.bind(_back_page))

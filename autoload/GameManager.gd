@@ -26,6 +26,14 @@ var furthest_phrase: int = 0
 var current_chart_path: String = "res://data/charts/valley.json"
 
 
+func _ready() -> void:
+	var shortcuts := {&"ui_up": KEY_W, &"ui_left": KEY_A, &"ui_down": KEY_S, &"ui_right": KEY_D, &"ui_cancel": KEY_BACKSPACE}
+	for action: StringName in shortcuts:
+		var key := InputEventKey.new()
+		key.keycode = shortcuts[action]
+		InputMap.action_add_event(action,key)
+
+
 func has_art(chapter_reward: int) -> bool:
 	return SaveManager.cleared >= chapter_reward
 
