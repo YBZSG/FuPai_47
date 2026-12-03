@@ -26,4 +26,4 @@ git lfs pull
 - `data/story`、`scenes/story` 与 `assets/audio/story` 包含两幕序章和六章的对白、演出逻辑及逐句配音。
 - `data/charts`、`scripts/chart`、`scenes/editor` 与 `music_source` 包含谱面、路径编排器及音乐制作文件。
 - `assets/art` 与 `assets/world` 包含角色立绘、场景画面与三维模型。字体和对应许可在 `assets/fonts`。
-- `build/art-source/story-motion` 包含对白动作原画、Cubism 动作与桥头 RAEA 工程。[桥头过场的重渲染方式](build/art-source/story-motion/bridge-dialogue/README.md)
+- `build/art-source/story-motion` 包含对白动作原画、Cubism 动作与桥头 RAEA 工程。[少年和挑担人的分层原画与动作](build/art-source/story-motion/live2d/characters/角色绑定.md) · [桥头过场的重渲染方式](build/art-source/story-motion/bridge-dialogue/README.md)
