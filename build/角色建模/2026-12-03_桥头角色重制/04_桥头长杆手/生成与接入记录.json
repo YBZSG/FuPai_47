@@ -1,0 +1,29 @@
+{
+  "role": "pole",
+  "model": "tencent/Hunyuan3D-2mv/hunyuan3d-dit-v2-mv",
+  "source": "local CUDA",
+  "weights_sha256": "d36f5881bcdc56726b73e517cd444c13c60732431622da7268145355c8d38e9c",
+  "seed": 12345,
+  "steps": 50,
+  "resolution": 288,
+  "inputs": {
+    "front": "562f186f6ed3c2f4ac807cda5c75f2a1a8fd27ceea8833d2355c41ee2ffb2acf",
+    "right": "b666f4ed9681b9f5f4b282698c20d07cde5c930dac99ceea014db1a4fe05d66d",
+    "back": "fa18d2e0a236dc526561bf48d970a526daa740c896e4dd102f02daba1cc85506"
+  },
+  "vertices": 115580,
+  "faces": 231156,
+  "sha256": "34326b80c649ed771edce84dbcb604936b5e477d825ac23216f5ea2489b27299",
+  "glb_bytes": 4161652,
+  "workflow": {
+    "角色": "04_桥头长杆手",
+    "造型依据": "本地混元原模采用同人物正、右、背三张参考；与项目正式八视图同服同脸。",
+    "来源文件": "D:/godot/fupai-role-views-1130/shape/pole/hunyuan-raw.glb",
+    "带色原模": "D:/godot/fupai-role-views-1130/paint/pole/角色.glb",
+    "原有带色整身三角面": 72000,
+    "游戏可见统一衣身头脚三角面": 66755,
+    "动作": "保留投突握杆腕口和关卡脚部 IK。头、靴与衣身采用同一原模的三角面。",
+    "布料": "两片衣摆控制网格，各为 8 × 8 个控制点。",
+    "混元API积分": 0
+  }
+}

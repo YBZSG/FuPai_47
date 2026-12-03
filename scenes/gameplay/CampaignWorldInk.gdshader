@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 #include "res://scenes/gameplay/InkFields.gdshaderinc"
 #include "LanternWash.gdshaderinc"
+#include "SurfaceRelief.gdshaderinc"
 global uniform float beat_pulse;
 global uniform float fever_blend;
 uniform sampler2D wash : repeat_enable,filter_linear_mipmap;
@@ -9,6 +10,8 @@ uniform sampler2D architecture : source_color,repeat_disable,filter_linear_mipma
 uniform sampler2D masonry : source_color,repeat_enable,filter_linear_mipmap_anisotropic;
 uniform vec4 mist : source_color = vec4(.86,.86,.75,1.);
 uniform float night = 0.0;
+uniform sampler2D surface_relief : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform float relief_strength = 0.0;
 uniform bool warm_wash = false;
 uniform bool stone_paving = true;
 uniform bool directional_wash = false;
@@ -38,12 +41,24 @@ void vertex(){place=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;face=safe_normalize(MODEL
 void fragment(){
 	// Compute screen-space footprints unconditionally outside non-uniform branches (shader-art-coding rule).
 	vec2 uv_fw = fwidth(UV);
-	vec2 xz_fw = fwidth(place.xz);
+	vec3 place_dx = dFdx(place);
+	vec3 place_dy = dFdy(place);
+	vec2 xz_fw = abs(place_dx.xz) + abs(place_dy.xz);
 	if(follow_fog && !warm_wash && (distant || kind==2. || (kind>=4. && kind<=7.) || kind==9.) && dot(place,interior_plane.xyz)>interior_plane.w)discard;
 	vec3 n=safe_normalize(face);
 	vec3 weights=pow(abs(n),vec3(5.));weights/=max(weights.x+weights.y+weights.z,0.0001);
 	float value=texture(wash,place.xy*.115).r*weights.z+texture(wash,place.zy*.115).r*weights.x+texture(wash,place.xz*.095).r*weights.y;
-	float key=dot(n,normalize(vec3(-.3,.8,.4)));
+	float edge=1.-smoothstep(.02,.09,abs(dot(safe_normalize(NORMAL),VIEW)));
+	float camera_distance = length(place-CAMERA_POSITION_WORLD);
+	vec3 lit_normal = n;
+	if (relief_strength > 0. && camera_distance < 29.) {
+		vec3 relief = projected_relief(surface_relief, place*.38, place_dx*.38, place_dy*.38, n, weights);
+		relief *= relief_strength*(1.-smoothstep(12.,29.,camera_distance));
+		lit_normal = normalize(n+relief);
+		vec3 view_relief = mat3(VIEW_MATRIX)*relief;
+		NORMAL = normalize(NORMAL+(FRONT_FACING ? view_relief : -view_relief));
+	}
+	float key=dot(lit_normal,normalize(vec3(-.3,.8,.4)));
 	float shade=1.-smoothstep(-.08,.16,key+.15*(value-.5));
 	vec3 ink=COLOR.rgb*(1.-.12*shade);
 	if(!distant && !warm_wash && kind>=4.){
@@ -62,7 +77,6 @@ void fragment(){
 		ink*=mix(.90,1.06,smoothstep(.12,.86,grain));
 	}
 	if(kind==8.)ink=COLOR.rgb*mix(.83,1.08,smoothstep(.15,.85,value));
-	float edge=1.-smoothstep(.02,.09,abs(dot(safe_normalize(NORMAL),VIEW)));
 	ink*=1.-.22*edge;
 	if(kind==1.){
 		float wet=texture(wash,vec2(place.x*.045,place.z*.055+TIME*.004)).r;
@@ -71,7 +85,7 @@ void fragment(){
 	}
 	if(kind==2.) ink=mix(ink,vec3(.72,.45,.18),.25+night*.25);
 	ink=mix(ink,ink*vec3(.53,.65,.76),night*.70);
-	float depth=follow_fog ? max(0.,length(place-CAMERA_POSITION_WORLD)-8.) : max(0.,-place.z-2.);
+	float depth=follow_fog ? max(0.,camera_distance-8.) : max(0.,-place.z-2.);
 	float fog=1.-exp(-depth*.022);
 	ALBEDO=mix(ink,mist.rgb,fog*.65);
 	EMISSION=mist.rgb*fog*.14;
@@ -129,11 +143,10 @@ void fragment(){
 			float mineral=dot(pigment,vec3(.27,.56,.17));
 			pigment=mix(pigment,mineral*vec3(1.03,1.04,.98),.58);
 		}
-		float cam_dist = length(place-CAMERA_POSITION_WORLD);
-		float veil=1.-exp(-max(0.,cam_dist-(directional_wash ? 38. : 27.))*(directional_wash ? .007 : .012));
+		float veil=1.-exp(-max(0.,camera_distance-(directional_wash ? 38. : 27.))*(directional_wash ? .007 : .012));
 		// Height-banded Xuan-paper valley mist: softly veils lower slopes & piers while ridges break cleanly above.
 		float mist_drift = .78 + .22 * sin(place.x * .085 + place.z * .065 + TIME * .14);
-		float low_veil = exp(-pow((place.y - 1.4) / 4.8, 2.0)) * smoothstep(14.0, 48.0, cam_dist) * mist_drift * .24;
+		float low_veil = exp(-pow((place.y - 1.4) / 4.8, 2.0)) * smoothstep(14.0, 48.0, camera_distance) * mist_drift * .24;
 		pigment=mix(pigment,paper,clamp(veil*.66+low_veil, 0.0, .82));
 		if(distant){
 			float strata=texture(wash,vec2(place.x*.032+place.z*.019+place.y*.022,place.y*.080)).r;
@@ -199,8 +212,7 @@ void fragment(){
 		float mineral=dot(rock,vec3(.27,.56,.17));
 		vec3 stone=night>.5 ? mix(linear_pigment(vec3(.19,.25,.35)),mist.rgb,mineral) :
 			mix(linear_pigment(stockade ? vec3(.36,.35,.32) : vec3(.30,.40,.38)),mist.rgb,mineral);
-		float far_dist = length(place-CAMERA_POSITION_WORLD);
-		float air=1.-exp(-far_dist*.008);
+		float air=1.-exp(-camera_distance*.008);
 		// Keep upper mountain silhouettes dark & legible while veiling the foot of the ridge in drifting mist.
 		float foot_mist = exp(-pow((place.y - 1.0) / 6.5, 2.0)) * (.78 + .22 * sin(place.x * .06 + place.z * .05 + TIME * .11)) * .28;
 		ALBEDO=vec3(0.);

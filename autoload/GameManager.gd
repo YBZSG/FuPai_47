@@ -18,15 +18,39 @@ var auto_fever: bool = true
 var water_quality: WaterQuality = WaterQuality.AUTO
 var audio_offset_ms: float = 0.0
 var next_intro: int = -1
+var replay_story_once := false
+var is_retrying := false
 var chapter: int = 0
 var endless: bool = false
+var endless_window_scale: float = 1.0
+var endless_approach_scale: float = 1.0
+var endless_damage_scale: float = 1.0
+var endless_score_mult: float = 1.0
+var endless_auto_fever_scoring: bool = true
+var endless_double_optional_rescue: bool = false
+var endless_mods: Dictionary = {
+	"no_rope": false,
+	"fade_arrows": false,
+	"lone_blade": false,
+	"strict_combo": false,
+}
+const ENDLESS_MOD_DEFS := [
+	{"id": "no_rope", "name": "断绳", "bonus": 0.20, "desc": "不携备用绳，落至零档即收卷"},
+	{"id": "fade_arrows", "name": "微光", "bonus": 0.15, "desc": "常规刀符临近淡隐"},
+	{"id": "lone_blade", "name": "孤刀", "bonus": 0.20, "desc": "手动斩意，开局无护心符"},
+	{"id": "strict_combo", "name": "一念", "bonus": 0.30, "desc": "良判亦断连"},
+]
 var practice_phrase: int = -1
 var practice_rate: float = 0.75
 var furthest_phrase: int = 0
+const EDITOR_SCENE := "res://scenes/editor/ChartEditor.tscn"
+var editor_session: Dictionary = {}
+var editor_preview := false
 var current_chart_path: String = "res://data/charts/valley.json"
 
 
 func _ready() -> void:
+	ThemeDB.get_project_theme().default_font = load("res://assets/fonts/LXGWWenKaiLite-Regular.ttf")
 	var shortcuts := {&"ui_up": KEY_W, &"ui_left": KEY_A, &"ui_down": KEY_S, &"ui_right": KEY_D, &"ui_cancel": KEY_BACKSPACE}
 	for action: StringName in shortcuts:
 		var key := InputEventKey.new()
@@ -39,7 +63,8 @@ func has_art(chapter_reward: int) -> bool:
 
 
 func get_perfect_window_ms() -> float:
-	return get_base_perfect_window_ms() + (10.0 if has_art(3) else 0.0)
+	var base := get_base_perfect_window_ms() + (10.0 if has_art(3) else 0.0)
+	return base * endless_window_scale if endless else base
 
 
 func get_base_perfect_window_ms() -> float:
@@ -54,36 +79,85 @@ func get_base_perfect_window_ms() -> float:
 
 
 func get_good_window_ms() -> float:
+	var base := 130.0
 	match difficulty:
 		Difficulty.STORY:
-			return 180.0
+			base = 180.0
 		Difficulty.STANDARD:
-			return 130.0
+			base = 130.0
 		Difficulty.HARDCORE:
-			return 90.0
-	return 130.0
+			base = 90.0
+	return base * endless_window_scale if endless else base
 
 
 func get_approach_multiplier() -> float:
+	var base := 1.0
 	match difficulty:
 		Difficulty.STORY:
-			return 1.2
+			base = 1.2
 		Difficulty.STANDARD:
-			return 1.0
+			base = 1.0
 		Difficulty.HARDCORE:
-			return 0.85
-	return 1.0
+			base = 0.85
+	return base * endless_approach_scale if endless else base
 
 
 func get_damage_multiplier() -> float:
+	var base := 1.0
 	match difficulty:
 		Difficulty.STORY:
-			return 0.5
+			base = 0.5
 		Difficulty.STANDARD:
-			return 1.0
+			base = 1.0
 		Difficulty.HARDCORE:
-			return 1.5
-	return 1.0
+			base = 1.5
+	return base * endless_damage_scale if endless else base
+
+
+func has_endless_mod(mod_id: String) -> bool:
+	return endless and bool(endless_mods.get(mod_id, false))
+
+
+func toggle_endless_mod(mod_id: String) -> void:
+	if not endless_mods[mod_id] and active_endless_mod_names().size() >= 3:
+		return
+	endless_mods[mod_id] = not bool(endless_mods.get(mod_id, false))
+
+
+func get_endless_mod_multiplier() -> float:
+	var mult := 1.0
+	for item: Dictionary in ENDLESS_MOD_DEFS:
+		if bool(endless_mods.get(str(item["id"]), false)):
+			mult += float(item["bonus"])
+	return mult
+
+
+func active_endless_mod_names() -> Array[String]:
+	var names: Array[String] = []
+	for item: Dictionary in ENDLESS_MOD_DEFS:
+		if bool(endless_mods.get(str(item["id"]), false)):
+			names.append(str(item["name"]))
+	return names
+
+
+func get_difficulty_key() -> String:
+	match difficulty:
+		Difficulty.STORY:
+			return "story"
+		Difficulty.STANDARD:
+			return "standard"
+		Difficulty.HARDCORE:
+			return "hardcore"
+	return "standard"
+
+
+func reset_endless_runtime() -> void:
+	endless_window_scale = 1.0
+	endless_approach_scale = 1.0
+	endless_damage_scale = 1.0
+	endless_score_mult = 1.0
+	endless_auto_fever_scoring = true
+	endless_double_optional_rescue = false
 
 
 func get_difficulty_name() -> String:
@@ -130,27 +204,60 @@ func cycle_water_quality() -> void:
 
 
 func restart_stage() -> void:
+	if not editor_preview:
+		is_retrying = true
+		replay_story_once = false
 	Conductor.stop_song()
 	get_tree().reload_current_scene()
 
-func play_chapter(index: int, infinite: bool = false) -> void:
+func should_play_intro(index: int) -> bool:
+	if not SaveManager.has_story or endless or practice_phrase >= 0 or is_retrying: return false
+	return replay_story_once or (index == SaveManager.cleared and not SaveManager.has_seen_cutscene(StoryScript.get_intro_id(index)))
+
+func should_play_outro(index: int, is_first_clear: bool) -> bool:
+	if not SaveManager.has_story or endless or practice_phrase >= 0 or is_retrying: return false
+	return replay_story_once or (is_first_clear and not SaveManager.has_seen_cutscene(StoryScript.get_outro_id(index)))
+
+func play_chapter(index: int, infinite: bool = false, with_story: bool = false) -> void:
+	is_retrying = false
+	replay_story_once = with_story
 	if index == 0 and not infinite and not SaveManager.village_learned:
 		get_tree().change_scene_to_file("res://scenes/menu/VillagePrelude.tscn")
 		return
-	chapter = index
+	chapter = 5 if infinite else index
 	endless = infinite
+	reset_endless_runtime()
 	practice_phrase = -1
 	furthest_phrase = 0
-	current_chart_path = Campaign.path_for(chapter)
+	current_chart_path = "res://data/charts/endless_chasing_boat.json" if infinite else Campaign.path_for(chapter)
 	get_tree().change_scene_to_file("res://scenes/gameplay/EndlessStage.tscn" if infinite else "res://scenes/gameplay/GameStage.tscn")
 
+func preview_chart(session: Dictionary) -> void:
+	editor_session = session
+	editor_session["previous_chapter"] = chapter
+	chapter = maxi(0, Campaign.IDS.find(session["chart"]["song_id"]))
+	editor_preview = true
+	Conductor.stop_song()
+	get_tree().change_scene_to_file("res://scenes/gameplay/GameStage.tscn")
+
 func return_home() -> void:
+	if editor_preview:
+		Conductor.stop_song()
+		editor_preview = false
+		chapter = editor_session["previous_chapter"]
+		get_tree().change_scene_to_file(EDITOR_SCENE)
+		return
+	replay_story_once = false
+	is_retrying = false
 	Conductor.stop_song()
 	practice_phrase = -1
 	endless = false
+	reset_endless_runtime()
 	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
 
 func play_original() -> void:
+	replay_story_once = false
+	is_retrying = false
 	chapter = 0
 	endless = false
 	practice_phrase = -1

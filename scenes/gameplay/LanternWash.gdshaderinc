@@ -9,3 +9,15 @@ float lantern_wash(vec3 place, vec3 normal, vec4 lamp) {
 	float lit=mix(.23+.77*smoothstep(-.22,.70,facing),.91,upwards);
 	return pool*lit;
 }
+
+vec3 lantern_cloth_tint(vec3 place, vec3 normal, vec4 lamp, vec4 fill, bool srgb) {
+	vec3 tint = vec3(.42,.56,.76);
+	if (lamp.w > 0.) {
+		float pool = lantern_wash(place, normal, lamp);
+		if (fill.w > 0.) {
+			pool = max(pool, lantern_wash(place, normal, fill));
+		}
+		tint = mix(tint, vec3(1.48,1.02,.67), pool);
+	}
+	return srgb ? sqrt(tint) : tint;
+}

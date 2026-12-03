@@ -30,7 +30,7 @@ func strike(origin: Vector2, contact: Vector2, kind: String, dir: String, index:
 	if kind == "frenzy": axis = Vector2.from_angle([0.58,-0.77,2.72,-1.30][posmod(index-1,4)])
 	var finishing := final_hit and kind in ["slash","frenzy","hold"]
 	strokes.append({"born":Conductor.song_time_ms,"origin":origin,"contact":contact,"axis":axis,
-		"kind":kind,"index":index,"final":finishing,"accent":accent,"life":(300.0 if finishing else (173.0 if kind=="frenzy" else 192.0))+48.0*accent})
+		"kind":kind,"index":index,"final":finishing,"accent":accent,"life":(255.0 if finishing else (132.0 if kind=="frenzy" else 152.0))+38.0*accent})
 	queue_redraw()
 	if _ripple_layer != null: _ripple_layer.queue_redraw()
 
@@ -65,7 +65,7 @@ func _draw_ripples() -> void:
 func _draw() -> void:
 	for mark in strokes:
 		var t := clampf((Conductor.song_time_ms-float(mark["born"]))/float(mark["life"]),0,1)
-		var fade := 1.0-smoothstep(0.38,1.0,t)
+		var fade := 1.0-smoothstep(0.28,1.0,t)
 		var tip: Vector2 = mark["contact"]
 		var axis: Vector2 = mark["axis"]
 		var mode: String = mark["kind"]
@@ -88,8 +88,8 @@ func _draw() -> void:
 		var bend := axis.orthogonal()*(52 if posmod(int(mark["index"]),2)==0 else -56)
 		var finish := tip+axis*tip_reach
 		var mid := tail.lerp(finish,0.46)+bend
-		var front := lerpf(.65,1.,smoothstep(0,.19,t))
-		var back := smoothstep(.26,1.,t)*.97
+		var front := lerpf(.84,1.,smoothstep(0,.11,t))
+		var back := smoothstep(.17,1.,t)*.97
 		if mode in ["slash","frenzy"]:
 			var hand: Vector2 = mark["origin"]
 			var sweep := hand.lerp(tip,0.59)+bend*1.26
@@ -101,12 +101,16 @@ func _draw() -> void:
 		_ribbon(tail,mid-bend*.08,finish,back,front,width*.18,Color(IVORY,fade*.90))
 		var fine := bend*0.42
 		_ribbon(tail+fine,mid+fine,finish-axis*20,back,front,5*fade,Color(color,fade*.83))
-		if t < 0.11: continue
-		var open := smoothstep(0.10,0.32,t)
+		var flash := 1.-smoothstep(.056,.255,t)
+		if flash>0.:
+			var reach := (35. if heavy else 21.)*flash
+			draw_primitive(PackedVector2Array([tip-axis*reach*1.3,tip-axis.orthogonal()*reach*.30,
+				tip+axis*reach,tip+axis.orthogonal()*reach*.30]),PackedColorArray([Color(IVORY,flash)]),PackedVector2Array())
+		var open := smoothstep(.0,.19,t)
 		var rays := 4 if heavy else 2
 		for i in range(rays):
 			var ray := axis.rotated((float(i)/maxf(1.,rays-1.)-.5)*1.9 if heavy else TAU*i/rays+.21)
-			var length := (112.0 if heavy else 52.0)*(1.0 if i%2==0 else 0.60)
+			var length := (128.0 if heavy else 66.0)*(1.0 if i%2==0 else 0.60)
 			var base := tip+ray*lerpf(1,23,t)
 			var cusp := base+ray*(length*open+1)
 			var shoulder := base.lerp(cusp,.42)+ray.orthogonal()*(10. if i%2==0 else -8.)
@@ -115,10 +119,6 @@ func _draw() -> void:
 		if heavy:
 			var side := axis.orthogonal()*(34.+52.*open)
 			_ribbon(tip-side-axis*28.,tip+axis*65.,tip+side,back,front,14.*fade,Color(color,fade*.74))
-		if t<.30:
-			var flash := (1.-t/.30)*(18. if heavy else 9.)
-			draw_primitive(PackedVector2Array([tip-axis*flash*1.4,tip-axis.orthogonal()*flash*.38,
-				tip+axis*flash,tip+axis.orthogonal()*flash*.38]),PackedColorArray([Color(IVORY,fade)]),PackedVector2Array())
 
 func _ribbon(a: Vector2, b: Vector2, c: Vector2, start: float, finish: float, width: float, color: Color) -> void:
 	if width < 0.5 or start >= finish: return

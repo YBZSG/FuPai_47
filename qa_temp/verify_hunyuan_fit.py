@@ -17,13 +17,31 @@ def check_figure(role):
     def surface(name):
         return doc["meshes"][nodes[ids[name]]["mesh"]]["primitives"][0]
 
-    body = surface("InkFigure")["attributes"]
-    points = array(doc, blob, body["POSITION"])
-    joints = array(doc, blob, body["JOINTS_0"])
-    weights = array(doc, blob, body["WEIGHTS_0"])
+    pieces = [surface(name)["attributes"] for name in ids if name.startswith("InkPart")]
+    def attribute(key):
+        return np.concatenate([array(doc,blob,piece[key]) for piece in pieces])
+    points = attribute("POSITION")
+    joints = attribute("JOINTS_0")
+    weights = attribute("WEIGHTS_0")
+    for name in ("InkHead","InkHandL","InkHandR"):
+        ink = array(doc,blob,surface("InkPart"+name)["attributes"]["COLOR_0"])
+        assert not ink.any(), (role,name)
     bones = [nodes[i]["name"] for i in doc["skins"][0]["joints"]]
     assert np.max(abs(weights.sum(axis=1)-1)) < 1.e-5
     assert np.isfinite(points).all()
+    if role=="hero":
+        leg=surface("InkPartTrousers")["attributes"]
+        dye=array(doc,blob,leg["COLOR_0"])
+        assert np.max(dye[:,3])==0, "The two trouser legs must not sample the coat simulation"
+        used=array(doc,blob,leg["WEIGHTS_0"])>.01
+        bone_ids=set(array(doc,blob,leg["JOINTS_0"])[used])
+        assert {bones[i] for i in bone_ids}=={"ClothPelvis","ClothThighL","ClothThighR","ClothShinL","ClothShinR"}
+        for name in ("Hat","Sash"):
+            assert not array(doc,blob,surface("InkPart"+name)["attributes"]["COLOR_0"])[:,3].any()
+    if role=="hermit":
+        for name in ("RobeLining","RobeSkirt","SleeveL","SleeveR","HairTie"):
+            influence=array(doc,blob,surface("InkPart"+name)["attributes"]["COLOR_0"])[:,3]
+            assert influence.max()>.5, (role,name,"no free hem")
     def hand(side):
         bone = bones.index("ClothWrist"+side)
         return points[np.sum(np.where(joints == bone, weights, 0), axis=1) > .95]
@@ -65,12 +83,11 @@ def check_figure(role):
         distances = [np.linalg.norm(hand("L")-world[i][:3, 3], axis=1).min() for i in anchors]
         print("rider rein endpoints to hand surface (mm)", np.round(1000*np.array(distances), 2))
         assert max(distances) < .001
-    else:
-        uv = array(doc, blob, body["TEXCOORD_1"])
-        cloth = array(doc, blob, body["COLOR_0"])[:, 3] > .1
-        assert np.count_nonzero(cloth) > 1000
-        assert ((uv[cloth, 0] >= .0624) & (uv[cloth, 0] <= .938)).all()
-        assert (uv[cloth, 1] >= .5).all()
+    uv = attribute("TEXCOORD_1")
+    cloth = attribute("COLOR_0")[:, 3] > .1
+    assert np.count_nonzero(cloth) > 1000
+    assert ((uv[cloth, 0] >= .0624) & (uv[cloth, 0] <= .938)).all()
+    assert (uv[cloth, 1] >= .5).all()
 
 
 if __name__ == "__main__":

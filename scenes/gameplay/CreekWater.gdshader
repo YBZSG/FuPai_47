@@ -97,6 +97,9 @@ void fragment() {
 	vec3 bottom_color = mix(pale.rgb,dye*.94,.53) + vec3(.14,.15,.10) * caustic;
 	vec3 transmission = beerTransmittance(vec3(.53,.26,.20),path);
 	vec3 deep = jade.rgb*vec3(.64,.59,.61);
+	// The stone continues below the waterline and shades the bed beside its foot.
+	float stone_foot = (1.-smoothstep(-.06,.45,shore))*(1.-smoothstep(26.,55.,dist));
+	bottom_color = mix(bottom_color, deep*vec3(.79,.85,.81), .72*stone_foot);
 	vec3 body = mix(deep,bottom_color,transmission);
 
 	float fresnel = fresnelDielectric(max(dot(normal,eye),0.0),1.0,1.333);
@@ -108,6 +111,15 @@ void fragment() {
 	float swell = smoothstep(.24,.77,.5+.5*cos(p.x*.81+p.y*.24));
 	float crest = ink_band(-waves.w,.163,.068)*near_water*swell;
 	water = mix(water,silk.rgb,crest*.12);
+	// Broad, broken strokes move downstream in world space. Their fine edge
+	// softens into the painted paper before the distant water meets the banks.
+	float current_line = p.y*1.36 + .19*p.x + .26*sin(p.x*.82) - clock*.51;
+	float stroke = .5 + .5*cos(current_line);
+	float stroke_width = clamp(fwidth(stroke), .035, .20);
+	float ink_stroke = smoothstep(.86-stroke_width, .94+stroke_width, stroke);
+	float broken_end = smoothstep(.40, .73, .5+.5*sin(p.x*.73 + p.y*.32 + dye.g*2.2));
+	float dry_stroke = ink_stroke * broken_end * near_water * (1.-shelves*.75);
+	water = mix(water, silk.rgb, dry_stroke*.26);
 	float sunlight = clamp(dot(ray,safe_normalize(sun_direction)),0.0,1.0);
 	float glint = pow(sunlight,36.0);
 	// A broken path of light runs through the bend toward the sunlit shoulder.
@@ -120,7 +132,7 @@ void fragment() {
 	float lip = abs(shore-.033-waves.x*.47);
 	float foam = 1.0-smoothstep(.012,.073+min(.049,footprint*.34),lip);
 	float flow = .36+.64*smoothstep(-.43,.61,sin(angle*2.0+clock*1.25+float(idx)*1.7));
-	water = mix(water,silk.rgb,foam*flow*near_water*.47);
+	water = mix(water,silk.rgb,foam*flow*near_water*.15);
 	float age=clock-hit.z;
 	if (age>=0. && age<.68) {
 		// Disney-style asymmetric impact expansion: crisp leading ring + trailing echo ring.

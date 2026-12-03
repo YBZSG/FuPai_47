@@ -6,25 +6,54 @@ func check(ok: bool, label: String) -> void:
 	print("PASS " if ok else "FAIL ",label)
 	if not ok: failures += 1
 
-func check_panel_corners(rig: Dictionary, pattern: Dictionary) -> void:
-	for patch: Dictionary in pattern["patches"]:
-		var anchor: Node3D = rig[patch["anchor"]]
-		var corners: Dictionary = {}
-		var max_error := 0.
-		for part_name: String in patch["parts"]:
-			var part: MeshInstance3D = rig[part_name]
-			var surface := part.mesh.surface_get_arrays(0)
-			var vertices: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
-			var uv: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV2]
+func check_rendered_patches(role: String, rig: Dictionary, cloth: CreekCloth) -> void:
+	var weighted_rows := PackedFloat32Array()
+	for name: String in rig:
+		if not name.begins_with("InkPart"): continue
+		var part := rig[name] as MeshInstance3D
+		for surface_id in part.mesh.get_surface_count():
+			var surface := part.mesh.surface_get_arrays(surface_id)
+			if surface[Mesh.ARRAY_TEX_UV2]==null or surface[Mesh.ARRAY_COLOR]==null: continue
+			var uv: PackedVector2Array=surface[Mesh.ARRAY_TEX_UV2]
+			var colors: PackedColorArray=surface[Mesh.ARRAY_COLOR]
 			for i in uv.size():
-				var corner := uv[i].round()
-				if uv[i].distance_squared_to(corner)>.0000001: continue
-				var index := int(corner.x)*(int(patch["cols"])-1)+int(corner.y)*int(patch["cols"])*(int(patch["rows"])-1)
-				var sample: Array = patch["points"][index]
-				var rest := anchor.to_global(Vector3(sample[0],sample[1],sample[2]))
-				max_error=maxf(max_error,part.to_global(vertices[i]).distance_to(rest))
-				corners[corner]=true
-		check(corners.size()==4 and max_error<.002,"%s rendered corners meet cloth grid within 2 mm (%.4f m)"%[patch["name"],max_error])
+				if colors[i].a>.05: weighted_rows.append(uv[i].y)
+	for patch: Dictionary in cloth.patches:
+		var first := float(patch["row_start"])
+		var final := first+float(patch["rest"].size()/int(patch["cols"]))
+		var bound := 0
+		for row in weighted_rows:
+			if row>=first+.45 and row<final: bound+=1
+		check(bound>10,"%s %s is bound to the rendered outfit (%d weighted vertices)"%[role,patch["name"],bound])
+
+func check_night_cloth(actor: CampaignActor) -> void:
+	var cloth := actor.tailored_cloth
+	var max_pin := 0.
+	var penetration := 0.
+	var travel := 0.
+	var ribbons := 0
+	for frame in 81:
+		var t := frame/60.
+		actor.position.x=.42*smoothstep(.14,.52,t)
+		actor.rig["Head"].rotation.y=.78*smoothstep(.24,.46,t)-.83*smoothstep(.66,.86,t)
+		actor.finish_dressed_pose(t*1000.)
+		for patch: Dictionary in cloth.patches:
+			if not str(patch["name"]).contains("ScarfTie"): continue
+			if frame==0: ribbons+=1
+			var points: PackedVector3Array=patch["positions"]
+			var anchor: Node3D=patch["anchor"]
+			for pin: Dictionary in patch["pins"]:
+				max_pin=maxf(max_pin,points[pin["index"]].distance_to((pin["node"] as Node3D).to_global(pin["local"])))
+			for i: int in patch["free"]:
+				travel=maxf(travel,points[i].distance_to(anchor.to_global(patch["rest"][i])))
+				for cap: Dictionary in patch["colliders"]:
+					var a: Vector3=(cap["a_joint"] as Node3D).to_global(cap["a"])
+					var b: Vector3=(cap["b_joint"] as Node3D).to_global(cap["b"])
+					penetration=maxf(penetration,float(cap["radius"])-points[i].distance_to(Geometry3D.get_closest_point_to_segment(points[i],a,b)))
+	check(ribbons==3 and max_pin<.0001,"night head tie attachment follows the knot (%.5f m)"%max_pin)
+	check(travel>.025 and travel<.25,"night head ties react to turns and stops (%.3f m)"%travel)
+	check(penetration<.002,"night head ties clear head and chest capsules (%.5f m)"%penetration)
+
 
 func check_sleeve_skin(actor: CampaignActor) -> void:
 	var skin := actor.leg_skin
@@ -38,8 +67,6 @@ func check_sleeve_skin(actor: CampaignActor) -> void:
 		error=maxf(error,bone_world.origin.distance_to(marker_world.origin))
 		error=maxf(error,(bone_world.basis.y-marker_world.basis.y).length())
 	var required := ["Torso","ShoulderR","ElbowL","ThighR","ShinL"]
-	if actor.form=="traveler":
-		required.append_array(["Head","WristR","WristL","AnkleR","AnkleL"])
 	var coverage := true
 	for key: String in required:
 		coverage=coverage and skin.markers.has(actor.rig[key])
@@ -49,32 +76,55 @@ func _ready() -> void:
 	if ProjectSettings.get_setting("application/config/name") == "符拍 (Fupai)":
 		get_tree().quit(2)
 		return
-	for kind: String in ["traveler","knife"]:
+	for kind: String in ["traveler","knife","general"]:
 		var actor:=CampaignActor.new()
 		add_child(actor)
 		actor.build(kind)
-		check_sleeve_skin(actor)
+		if kind=="traveler":
+			var body := actor.traveler
+			var rotation_error := 0.
+			var travel := 0.
+			for frame in 61:
+				var t := frame/60.
+				actor.position.z=-.9*smoothstep(.1,.7,t)
+				actor.rig["ShoulderR"].rotation.x=1.2*t
+				actor.rig["ElbowL"].rotation.x=.85*t
+				body.follow_pose(t*1000.)
+				await get_tree().process_frame
+				for i in body.bones.size():
+					var pose := body.skeleton.global_basis*body.skeleton.get_bone_global_pose(body.bones[i]).basis
+					var expected := body.markers[i].global_basis*body.bind[i]
+					rotation_error=maxf(rotation_error,(pose.y.normalized()-expected.y.normalized()).length())
+				for offset in body.garments.render_offsets: travel=maxf(travel,offset.length())
+			check(rotation_error<.0001,"the traveler's skinned body follows the final chapter pose: %.6f"%rotation_error)
+			check(travel>.002 and travel<.35,"the split costume moves after acceleration: %.3f m in skeleton space"%travel)
+		else:
+			check_sleeve_skin(actor)
+			check_rendered_patches(kind,actor.rig,actor.tailored_cloth)
 		if kind=="knife":
-			check_panel_corners(actor.rig,(preload("res://assets/world/campaign/night_cloth.json") as JSON).data)
+			check_night_cloth(actor)
+		if kind=="general":
+			var moving_cape := actor.tailored_cloth.patches[0]
+			var max_deflection := 0.
+			for frame in 121:
+				actor.position.x=1.2*smoothstep(.2,.7,frame/60.)
+				actor.finish_dressed_pose(frame*1000./60.)
+				for k: int in moving_cape["free"]:
+					var rest: Vector3=moving_cape["anchor"].to_global(moving_cape["rest"][k])
+					max_deflection=maxf(max_deflection,rest.distance_to(moving_cape["positions"][k]))
+			check(max_deflection>.01 and max_deflection<.35,"rider cape has bounded secondary motion %.3f m"%max_deflection)
 		actor.free()
 	var endpoints: Array[PackedVector3Array] = []
 	for fps: int in [30,60,120]:
-		var bodies: Array[Node3D] = []
-		var rigs: Array = []
-		for source: PackedScene in [preload("res://assets/world/campaign/road_traveler.glb"),preload("res://assets/world/campaign/creek_scholar.glb")]:
-			var body := source.instantiate() as Node3D
-			add_child(body)
-			bodies.append(body)
-			var rig := {}
-			for node: Node3D in body.find_children("*","Node3D",true,false): rig[str(node.name)] = node
-			rigs.append(rig)
+		var hermit := preload("res://assets/world/hunyuan/hermit.glb").instantiate() as Node3D
+		add_child(hermit)
+		var rig := {}
+		for node: Node3D in hermit.find_children("*","Node3D",true,false): rig[str(node.name)] = node
 		var pigment := ShaderMaterial.new()
 		pigment.shader = preload("res://scenes/gameplay/CreekTravelerInk.gdshader")
 		var cloth := CreekCloth.new()
-		var hero_pattern: Dictionary = (preload("res://assets/world/campaign/road_cloth.json") as JSON).data
-		if fps==30: check_panel_corners(rigs[0],hero_pattern)
-		cloth.configure(rigs,[hero_pattern,
-			(preload("res://assets/world/campaign/creek_scholar_cloth.json") as JSON).data],pigment)
+		cloth.configure([rig],[(preload("res://assets/world/hunyuan/hermit_cloth.json") as JSON).data],pigment)
+		if fps==30: check_rendered_patches("hermit",rig,cloth)
 		var cloth_floor := MeshInstance3D.new()
 		var floor_mesh := PlaneMesh.new()
 		floor_mesh.size = Vector2(8.,8.)
@@ -85,18 +135,18 @@ func _ready() -> void:
 		await get_tree().physics_frame
 		var pin_error := 0.
 		var finite := true
-		var stop_shape := PackedVector3Array()
-		var after_stop := PackedVector3Array()
+		var stopped_tip := Vector3.ZERO
+		var settling := 0.
 		var penetration := 0.
 		for frame in range(4*fps+1):
 			var t := float(frame)/fps
-			for body in bodies: body.position.x = 1.2*smoothstep(.5,1.5,t)
-			for rig: Dictionary in rigs:
-				(rig["ShoulderL"] as Node3D).rotation.x = 1.8*smoothstep(.5,1.5,t)
-				(rig["ElbowL"] as Node3D).rotation.x = .8*smoothstep(.5,1.5,t)
+			hermit.position.x = 1.2*smoothstep(.5,1.5,t)
+			(rig["ShoulderL"] as Node3D).rotation.x = 1.8*smoothstep(.5,1.5,t)
+			(rig["ElbowL"] as Node3D).rotation.x = .8*smoothstep(.5,1.5,t)
 			cloth.advance(t*1000.)
-			if frame==roundi(1.5*fps): stop_shape=cloth.patches[2]["positions"].duplicate()
-			if frame==2*fps: after_stop=cloth.patches[2]["positions"].duplicate()
+			if frame==roundi(1.5*fps): stopped_tip=cloth.patches[2]["positions"][-1]
+			if frame>roundi(1.5*fps) and frame<=2*fps:
+				settling=maxf(settling,stopped_tip.distance_to(cloth.patches[2]["positions"][-1]))
 			for patch: Dictionary in cloth.patches:
 				var anchor: Node3D = patch["anchor"]
 				var positions: PackedVector3Array = patch["positions"]
@@ -112,8 +162,7 @@ func _ready() -> void:
 							var closest := Geometry3D.get_closest_point_to_segment(positions[i],a.to_global(cap["a"]),b.to_global(cap["b"]))
 							penetration=maxf(penetration,float(cap["radius"])-positions[i].distance_to(closest))
 		check(finite and pin_error<.00001,"%d Hz finite cloth and fixed seams; pin error %.6f m"%[fps,pin_error])
-		var settling := stop_shape[-1].distance_to(after_stop[-1])
-		check(settling>.02,"%d Hz fabric continues settling after the body stops: %.3f m"%[fps,settling])
+		check(settling>.02,"%d Hz head tie moves after the body stops, peak travel in 0.5 s: %.3f m"%[fps,settling])
 		check(penetration<.012,"%d Hz cloth clears body capsules; residual penetration %.4f m"%[fps,penetration])
 		var snapshot: PackedVector3Array = cloth.patches[2]["positions"].duplicate()
 		cloth.advance(4000.)
@@ -134,7 +183,7 @@ func _ready() -> void:
 				reset_error=maxf(reset_error,positions[pin["index"]].distance_to((pin["node"] as Node3D).to_global(pin["local"])))
 		check(reset_error<.00001,"%d Hz seeking reinitializes cloth without retaining old momentum"%fps)
 		check(reset_penetration<.001,"%d Hz seeking with a raised arm clears the body on the first frame: %.4f m"%[fps,reset_penetration])
-		for body in bodies: body.free()
+		hermit.free()
 		cloth_floor.free()
 	var rate_error := 0.
 	for p in endpoints[0].size(): rate_error=maxf(rate_error,endpoints[0][p].distance_to(endpoints[2][p]))

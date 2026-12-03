@@ -91,6 +91,9 @@ func verify() -> void:
 	var grip_at := ""
 	var penetration := 0.
 	var hand_jump := 0.
+	var deepest_fold := 0.
+	var throw_wrist_bend := 0.
+	var free_elbow_drop := INF
 	var foot_slip := 0.
 	var old_hand := Vector3.INF
 	var old_feet: Array[Vector3]=[]
@@ -102,6 +105,13 @@ func verify() -> void:
 		var feet: Array[Vector3]=[]
 		for actor: CampaignActor in actors:
 			for suffix: String in ["L","R"]:
+				var elbow := actor.rig["Elbow"+suffix].global_position
+				var upper := elbow-actor.rig["Shoulder"+suffix].global_position
+				var lower := actor.rig["Wrist"+suffix].global_position-elbow
+				deepest_fold=maxf(deepest_fold,rad_to_deg(upper.angle_to(lower)))
+				if actor.form=="thrower":
+					if suffix=="R": throw_wrist_bend=maxf(throw_wrist_bend,rad_to_deg(lower.angle_to(-actor.rig["WristR"].global_basis.y)))
+					else: free_elbow_drop=minf(free_elbow_drop,-upper.y)
 				penetration=maxf(penetration,actor.global_position.y-actor.lowest_sole(suffix).y)
 				feet.append(actor.rig["Shoe"+suffix].to_global(actor.boots[suffix][0]))
 				if actor.form=="pole":
@@ -115,16 +125,29 @@ func verify() -> void:
 			for i in feet.size(): foot_slip=maxf(foot_slip,feet[i].distance_to(old_feet[i]))
 		old_feet=feet
 	check(grip_error<.002,"both palms stay on pole: %.6fm %s"%[grip_error,grip_at])
+	check(deepest_fold<150.,"loaded arms retain space between the wrist and shoulder during a volley or staff strike: %.1f degrees"%deepest_fold)
+	check(throw_wrist_bend<32. and free_elbow_drop>.13,
+		"throwing wrist stays aligned and the free elbow stays low: %.1f degrees, %.3f m"%[throw_wrist_bend,free_elbow_drop])
+	var release_gap := 0.
+	var thrower := actors[0]
+	for beat: Dictionary in notes[0].note_data["volley"]:
+		pose(float(beat["time_ms"])-NoteObject.ARROW_FLIGHT_MS,0)
+		release_gap=maxf(release_gap,thrower.rig["StoneHeld"].global_position.distance_to(thrower.bridge_figure.stone_release_position()))
+	check(release_gap<.008,"pebbles launch from the throwing hand: %.5f m"%release_gap)
 	var rod := actors[1]
 	var peak_bend := 0.
+	var rear_elbow_clearance := INF
 	for direction: String in ["left","right","up","down"]:
 		for tick in range(1500,3100,5):
 			rod.bridge_body(tick,tick-2400.,0.,0.,INF,0.,0.,0.,false,direction)
+			var elbow := rod.rig["Torso"].to_local(rod.rig["ElbowR"].global_position)
+			rear_elbow_clearance=minf(rear_elbow_clearance,elbow.x)
 			for suffix: String in ["L","R"]:
 				var wrist := rod.rig["Wrist"+suffix]
 				var fore := wrist.global_position-rod.rig["Elbow"+suffix].global_position
 				peak_bend=maxf(peak_bend,rad_to_deg(fore.angle_to(-wrist.global_basis.y)))
 	check(peak_bend<55.,"neither wrist reverses during a directional pole strike: %.2f degrees"%peak_bend)
+	check(rear_elbow_clearance>.10,"rear elbow stays outside the spine during a staff strike: %.3fm"%rear_elbow_clearance)
 	check(penetration<.003,"soles remain above ground: %.6fm"%penetration)
 	check(foot_slip<.001,"planted feet: %.6fm per 4ms"%foot_slip)
 	check(hand_jump<.035,"three consecutive throws recover continuously: %.6fm per 4ms"%hand_jump)

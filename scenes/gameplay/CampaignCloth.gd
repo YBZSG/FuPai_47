@@ -19,12 +19,13 @@ func build(actor: CampaignActor) -> void:
 		mesh.name=name
 		mesh.mesh=load(folder+name+".res") as ArrayMesh
 		var pigment := actor.pigment.duplicate() as ShaderMaterial
-		pigment.set_shader_parameter("animated_cloth",true)
+		if actor.pigment.next_pass: FigureOutline.attach(pigment)
+		FigureOutline.set_parameter(pigment,&"animated_cloth",true)
 		if actor.form in ["thrower","pole"]:
 			if name.begins_with("LinenSleeve"): pigment.set_shader_parameter("cloth_trim_start",.894)
 			elif name.begins_with("WrapPanel"): pigment.set_shader_parameter("cloth_trim_start",.956)
 		if actor.form=="knife": pigment.set_shader_parameter("cloth_dye",Vector3(.43,.41,.40))
-		pigment.set_shader_parameter("cloth_cache",load(folder+name+"_motion.res"))
+		FigureOutline.set_parameter(pigment,&"cloth_cache",load(folder+name+"_motion.res"))
 		mesh.material_override=pigment
 		actor.rig[piece["parent"]].add_child(mesh)
 		pigments.append(pigment)
@@ -67,17 +68,17 @@ func pose(ms: float,actor: Player) -> void:
 		other=_frames("push",phase*40.,true)
 		blend=actor.push_weight
 	for pigment: ShaderMaterial in pigments:
-		pigment.set_shader_parameter("cloth_frames",Vector4(run.x,run.y,other.x,other.y))
-		pigment.set_shader_parameter("cloth_blend",Vector3(run.z,other.z,blend))
+		FigureOutline.set_parameter(pigment,&"cloth_frames",Vector4(run.x,run.y,other.x,other.y))
+		FigureOutline.set_parameter(pigment,&"cloth_blend",Vector3(run.z,other.z,blend))
 	# The split hems follow the same distance-driven advance as the legs.
 	# Upper garments retain the cut's shoulder and arm collision poses.
 	var advance := _frames("advance",actor.footwork_phase*40.,true)
 	for pigment: ShaderMaterial in hems:
-		pigment.set_shader_parameter("cloth_frames",Vector4(run.x,run.y,walk.x,walk.y))
-		pigment.set_shader_parameter("cloth_blend",Vector3(run.z,walk.z,walking))
-		pigment.set_shader_parameter("cloth_secondary_frames",Vector4(advance.x,advance.y,advance.x,advance.y))
-		pigment.set_shader_parameter("cloth_secondary_blend",Vector3(advance.z,advance.z,0.))
-		pigment.set_shader_parameter("cloth_secondary_weight",actor.footwork_weight)
+		FigureOutline.set_parameter(pigment,&"cloth_frames",Vector4(run.x,run.y,walk.x,walk.y))
+		FigureOutline.set_parameter(pigment,&"cloth_blend",Vector3(run.z,walk.z,walking))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_frames",Vector4(advance.x,advance.y,advance.x,advance.y))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_blend",Vector3(advance.z,advance.z,0.))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_weight",actor.footwork_weight)
 
 func enemy_pose(ms: float,age: float,direction: String,hit_age: float,air: float,push: float,previous_age: float,previous_direction: String,actor: CampaignActor) -> void:
 	var ground := _frames(direction,24.+age*.03,false)
@@ -96,21 +97,21 @@ func enemy_pose(ms: float,age: float,direction: String,hit_age: float,air: float
 		secondary_air=_frames("air_recoil",24.+hit_age*.03,false)
 		weight=smoothstep(0.,70.,hit_age)*(1.-smoothstep(360.,600.,hit_age))
 	for pigment: ShaderMaterial in pigments:
-		pigment.set_shader_parameter("cloth_frames",Vector4(ground.x,ground.y,airborne.x,airborne.y))
-		pigment.set_shader_parameter("cloth_blend",Vector3(ground.z,airborne.z,air))
-		pigment.set_shader_parameter("cloth_secondary_frames",Vector4(secondary_ground.x,secondary_ground.y,secondary_air.x,secondary_air.y))
-		pigment.set_shader_parameter("cloth_secondary_blend",Vector3(secondary_ground.z,secondary_air.z,air))
-		pigment.set_shader_parameter("cloth_secondary_weight",weight)
+		FigureOutline.set_parameter(pigment,&"cloth_frames",Vector4(ground.x,ground.y,airborne.x,airborne.y))
+		FigureOutline.set_parameter(pigment,&"cloth_blend",Vector3(ground.z,airborne.z,air))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_frames",Vector4(secondary_ground.x,secondary_ground.y,secondary_air.x,secondary_air.y))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_blend",Vector3(secondary_ground.z,secondary_air.z,air))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_weight",weight)
 		pigment.set_shader_parameter("hit",actor.pigment.get_shader_parameter("hit"))
-		pigment.set_shader_parameter("dissolve",actor.pigment.get_shader_parameter("dissolve"))
+		FigureOutline.set_parameter(pigment,&"dissolve",actor.pigment.get_shader_parameter("dissolve"))
 	if actor.retreat_weight>0. and not hems.is_empty():
 		# Only the two split hems need the moving legs' collision cache.
 		# Sleeves and tunic keep the matching attack, guard and impact simulation.
 		var steps := _frames("retreat",actor.retreat_phase*15.,true)
 		for pigment: ShaderMaterial in hems:
-			pigment.set_shader_parameter("cloth_frames",Vector4(ground.x,ground.y,steps.x,steps.y))
-			pigment.set_shader_parameter("cloth_blend",Vector3(ground.z,steps.z,actor.retreat_weight*(1.-air)))
-			pigment.set_shader_parameter("cloth_secondary_weight",0.)
+			FigureOutline.set_parameter(pigment,&"cloth_frames",Vector4(ground.x,ground.y,steps.x,steps.y))
+			FigureOutline.set_parameter(pigment,&"cloth_blend",Vector3(ground.z,steps.z,actor.retreat_weight*(1.-air)))
+			FigureOutline.set_parameter(pigment,&"cloth_secondary_weight",0.)
 
 func bridge_pose(ms: float,age: float,push: float,hit_age: float,previous_age: float,air: float,actor: CampaignActor) -> void:
 	var idle := _frames("guard",ms*.03,true)
@@ -127,25 +128,25 @@ func bridge_pose(ms: float,age: float,push: float,hit_age: float,previous_age: f
 		other=_frames("recoil",24.+hit_age*.03,false)
 		overlap=smoothstep(0.,70.,hit_age)*(1.-smoothstep(360.,600.,hit_age))
 	for pigment: ShaderMaterial in pigments:
-		pigment.set_shader_parameter("cloth_frames",Vector4(idle.x,idle.y,motion.x,motion.y))
-		pigment.set_shader_parameter("cloth_blend",Vector3(idle.z,motion.z,blend))
-		pigment.set_shader_parameter("cloth_secondary_frames",Vector4(other.x,other.y,other.x,other.y))
-		pigment.set_shader_parameter("cloth_secondary_blend",Vector3(other.z,other.z,0.))
-		pigment.set_shader_parameter("cloth_secondary_weight",overlap)
+		FigureOutline.set_parameter(pigment,&"cloth_frames",Vector4(idle.x,idle.y,motion.x,motion.y))
+		FigureOutline.set_parameter(pigment,&"cloth_blend",Vector3(idle.z,motion.z,blend))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_frames",Vector4(other.x,other.y,other.x,other.y))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_blend",Vector3(other.z,other.z,0.))
+		FigureOutline.set_parameter(pigment,&"cloth_secondary_weight",overlap)
 		pigment.set_shader_parameter("hit",actor.pigment.get_shader_parameter("hit"))
-		pigment.set_shader_parameter("dissolve",actor.pigment.get_shader_parameter("dissolve"))
+		FigureOutline.set_parameter(pigment,&"dissolve",actor.pigment.get_shader_parameter("dissolve"))
 	if air>0.:
 		var flight := _frames("air_guard",ms*.03,true)
 		if blend>.0: flight=_frames("air_push",ms*.03,true) if push>0. else _frames("air_motion",24.+age*.03,false)
 		if overlap>0.:
 			flight=_frames("air_recoil",24.+hit_age*.03,false) if hit_age>=0. and hit_age<600. else _frames("air_motion",24.+previous_age*.03,false)
 		for pigment: ShaderMaterial in pigments:
-			pigment.set_shader_parameter("cloth_secondary_frames",Vector4(flight.x,flight.y,flight.x,flight.y))
-			pigment.set_shader_parameter("cloth_secondary_blend",Vector3(flight.z,flight.z,0.))
-			pigment.set_shader_parameter("cloth_secondary_weight",air)
+			FigureOutline.set_parameter(pigment,&"cloth_secondary_frames",Vector4(flight.x,flight.y,flight.x,flight.y))
+			FigureOutline.set_parameter(pigment,&"cloth_secondary_blend",Vector3(flight.z,flight.z,0.))
+			FigureOutline.set_parameter(pigment,&"cloth_secondary_weight",air)
 	if actor.retreat_weight>0. and air<.001:
 		var steps := _frames("retreat",actor.retreat_phase*15.,true)
 		for pigment: ShaderMaterial in hems:
-			pigment.set_shader_parameter("cloth_secondary_frames",Vector4(steps.x,steps.y,steps.x,steps.y))
-			pigment.set_shader_parameter("cloth_secondary_blend",Vector3(steps.z,steps.z,0.))
-			pigment.set_shader_parameter("cloth_secondary_weight",actor.retreat_weight*(1.-air))
+			FigureOutline.set_parameter(pigment,&"cloth_secondary_frames",Vector4(steps.x,steps.y,steps.x,steps.y))
+			FigureOutline.set_parameter(pigment,&"cloth_secondary_blend",Vector3(steps.z,steps.z,0.))
+			FigureOutline.set_parameter(pigment,&"cloth_secondary_weight",actor.retreat_weight*(1.-air))

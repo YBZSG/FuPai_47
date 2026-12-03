@@ -43,7 +43,7 @@ func _process(delta: float) -> void:
 		var cols: int = patch["cols"]
 		for i in patch["free"]:
 			var name3: String = patch["name"]
-			if name3.begins_with("1/Sleeve") and i>=cols*3:
+			if patch["wide_sleeve"] and i>=cols*3:
 				var rise: float = p[i].y-p[i-i%cols].y
 				peak=maxf(peak,rise)
 				if rise>float(worst_sleeve.get(name3,[0.])[0]): worst_sleeve[name3]=[rise,roundi(ms),i]

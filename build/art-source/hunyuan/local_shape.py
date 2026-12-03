@@ -18,10 +18,11 @@ def main():
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--view-root", type=Path, help="Directory containing the per-role transparent reference views")
     parser.add_argument("--fields", type=Path)
     parser.add_argument("--resolution", type=int, default=384)
     parser.add_argument("--seed", type=int, default=12345)
-    parser.add_argument("roles", nargs="+", choices=("hero", "hermit", "rider"))
+    parser.add_argument("roles", nargs="+", choices=("hero", "hermit", "rider", "guard"))
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     dest = args.output or root
@@ -51,7 +52,7 @@ def main():
         latents = {}
         views = {}
         for role in args.roles:
-            inputs = {view: root / role / f"{view}.png" for view in ("front", "right", "back")}
+            inputs = {view: (args.view_root or root) / role / f"{view}.png" for view in ("front", "right", "back")}
             views[role] = {view: hashlib.sha256(path.read_bytes()).hexdigest() for view, path in inputs.items()}
             tag = hashlib.sha256("".join(views[role].values()).encode()).hexdigest()[:12]
             cache = args.work / f"{role}-{variant}-{tag}-{args.seed}.pt"

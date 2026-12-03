@@ -41,14 +41,16 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 	atlas = Image.create(WIDTH,height,false,Image.FORMAT_RGBAF)
 	atlas.fill(Color(0,0,0,0))
 	motion = ImageTexture.create_from_image(atlas)
-	pigment.set_shader_parameter("cloth_motion",motion)
+	FigureOutline.set_parameter(pigment,&"cloth_motion",motion)
 	var row_start := 0
 	for role in rigs.size():
 		var rig: Dictionary = rigs[role]
 		var document: Dictionary = documents[role]
-		var whole_figure := rig.get("InkFigure") as MeshInstance3D
-		if whole_figure:
-			whole_figure.set_instance_shader_parameter("pattern_start",float(row_start))
+		var tailored := rig.has("InkPartTunic")
+		if tailored:
+			for name: String in rig:
+				if name.begins_with("InkPart"):
+					(rig[name] as MeshInstance3D).set_instance_shader_parameter("pattern_start",float(row_start))
 		var role_patches := {}
 		var capsules := {}
 		for capsule: Dictionary in document["colliders"]:
@@ -102,6 +104,8 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 			var hem_joints: Array[Node3D] = []
 			var hem_rest := PackedVector3Array()
 			var hem_weights := PackedVector4Array()
+			var rim_directions := PackedVector3Array()
+			var chord_weights := PackedVector2Array()
 			for joint_name: String in source.get("hem_joints",[]):
 				var joint: Node3D = rig[joint_name]
 				hem_joints.append(joint)
@@ -131,6 +135,11 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 						var side := smoothstep(hem_rest[0].x,hem_rest[2].x,rest[i].x)
 						var knee := below_waist*(1.-below_knee)
 						hem_weights.append(Vector4(knee*(1.-side),below_knee*(1.-side),knee*side,below_knee*side))
+					if source.get("stride_envelope",false):
+						rim_directions.append(Vector3(rest[i].x,0.,rest[i].z+.008).normalized())
+					if source.has("free_edge_chord"):
+						var fall := float(i%cols)/(cols-1)
+						chord_weights.append(Vector2(depth,smoothstep(.12,.92,fall)*float(source["free_edge_chord"])))
 				elif fitted:
 					var nearest := INF
 					for pin: Dictionary in pins:
@@ -142,9 +151,10 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 					slack = .045
 				elif scarf:
 					slack = lerpf(.065,.35,depth)
+				if source.has("max_slack"): slack=minf(slack,float(source["max_slack"]))
 				supports.append({"node":support,"local":local,"drop":hanging_offset,"slack":slack})
 			var region := Vector4(.5/WIDTH,(row_start+.5)/height,float(cols-1)/WIDTH,float(rows-1)/height)
-			if not whole_figure:
+			if not tailored:
 				for name: String in source["parts"]:
 					var part := rig[name] as MeshInstance3D
 					part.set_instance_shader_parameter("cloth_region",region)
@@ -154,7 +164,9 @@ func configure(rigs: Array, documents: Array, pigment: ShaderMaterial) -> void:
 				"rest":rest,"positions":PackedVector3Array(),"previous":PackedVector3Array(),
 				"weights":weights,"free":free,"links":links,"colliders":collisions,"pins":pins,"cols":cols,"row_start":row_start,
 				"ground_contact":hem,"wide_sleeve":wide_sleeve,"supports":supports,
+				"drape_residual":source.get("drape_residual",false),
 				"hem_joints":hem_joints,"hem_rest":hem_rest,"hem_weights":hem_weights,
+				"rim_directions":rim_directions,"chord_weights":chord_weights,
 				"drape_frame":rig["Torso"] if wide_sleeve else anchor,
 				"follow":.22 if scarf else (.75 if hem else .62),
 				"previous_anchor":anchor.global_position,"dt":1./120.})
@@ -171,13 +183,15 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 	var reset := elapsed<0. or elapsed>.25
 	if is_zero_approx(elapsed): return
 	previous_ms = ms
-	# Bound catch-up on phones while still sampling moving cuffs and knees
-	# between frames. The collision and sewing passes run on every substep.
-	var frequency := 90. if handheld else 120.
-	var steps := 1 if reset else maxi(1,ceili(elapsed*frequency-.00001))
-	if handheld: steps=mini(steps,3)
-	var dt := 1./120. if reset else elapsed/steps
-	if handheld: dt=minf(dt,1./30.)
+	var steps := 1
+	if not reset:
+		if handheld:
+			steps = clampi(ceili(elapsed * 90. - .00001), 1, 3)
+		else:
+			# Keep two steps when a 60 FPS frame is slightly late, while
+			# allowing four at 30 FPS and bounding work after longer stalls.
+			steps = clampi(roundi(elapsed * 120.), 1, 4)
+	var dt := 1./120. if reset else minf(elapsed / steps, 1./30.)
 	var iterations := 1 if handheld else ITERATIONS
 	for patch: Dictionary in patches:
 		var anchor: Node3D = patch["anchor"]
@@ -196,6 +210,14 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 		var drape := Basis(Vector3.UP,(patch["drape_frame"] as Node3D).global_rotation.y)
 		for support: Dictionary in patch["supports"]:
 			guides.append((support["node"] as Node3D).to_global(support["local"])+drape*(support["drop"] as Vector3))
+		var chord: PackedVector2Array = patch["chord_weights"]
+		# In a broad scholar's sleeve the loose edge spans the bent elbow.
+		# The armhole and the cuff still turn with their own pins.
+		for i in chord.size():
+			var control := chord[i]
+			var pin_id: int = patch["free"][i]
+			var pin_row := floori(float(pin_id)/int(patch["cols"]))
+			guides[i]+=(targets[0].lerp(targets[-1],control.x)-targets[pin_row])*control.y
 		# A rising knee carries its side of a long robe. The foot clears the
 		# rear vent while the opposite side still drags on the stone.
 		if not hem_joints.is_empty():
@@ -213,6 +235,37 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 				var hanging := drop.rotated(Vector3.RIGHT,.62*back*robe_release)
 				guides[i] += drape*(hanging-drop)+robe_trail*smoothstep(.20,1.,-drop.y)
 				guides[i] += carry*Vector3(.77,.57,.77)
+			var rim: PackedVector3Array = patch["rim_directions"]
+			if not rim.is_empty():
+				var hem_rest: PackedVector3Array = patch["hem_rest"]
+				var hips: Vector3 = anchor.global_position
+				var kl := hem_joints[0].global_position
+				var al := hem_joints[1].global_position
+				var kr := hem_joints[2].global_position
+				var ar := hem_joints[3].global_position
+				var hl := anchor.to_global(Vector3(hem_rest[0].x,0,0))
+				var hr := anchor.to_global(Vector3(hem_rest[2].x,0,0))
+				var fl := hem_joints[1].to_global(Vector3(0,-.02,-.12))
+				var fr := hem_joints[3].to_global(Vector3(0,-.02,-.12))
+				var planes := PackedFloat32Array()
+				var directions := PackedVector3Array()
+				var lift_floors := PackedFloat32Array()
+				for i in guides.size():
+					var n := drape*rim[i]
+					var drop: Vector3 = patch["supports"][i]["drop"]
+					var train := smoothstep(.20,.94,-drop.y)
+					guides[i].y+=robe_release*train*lerpf(.13,.22,.5+.5*rim[i].z)
+					var y := guides[i].y
+					var support_height := maxf(_leg_extent(hl,kl,al,fl,n,y),_leg_extent(hr,kr,ar,fr,n,y))
+					var amount := smoothstep(.04,.24,hips.y-y)
+					var outside := maxf(0.,support_height-n.dot(guides[i]))*amount
+					guides[i]+=n*outside
+					planes.append(n.dot(guides[i])-lerpf(.085,.018,amount))
+					directions.append(n)
+					lift_floors.append(guides[i].y-lerpf(.40,.032,train*robe_release))
+				patch["motion_planes"]=planes
+				patch["motion_normals"]=directions
+				patch["lift_floors"]=lift_floors
 		patch["guides"] = guides
 		if reset: patch["last_guides"] = guides
 		var collisions: Array = []
@@ -316,6 +369,19 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 			var previous: PackedVector3Array = patch["previous"]
 			var free: PackedInt32Array = patch["free"]
 			var current: Transform3D = patch["transform"]
+			if not (patch["rim_directions"] as PackedVector3Array).is_empty():
+				var planes: PackedFloat32Array = patch["motion_planes"]
+				var normals: PackedVector3Array = patch["motion_normals"]
+				var lift_floors: PackedFloat32Array = patch["lift_floors"]
+				# A quick step can carry a calf clear through a coarse sheet
+				# between simulation samples. Keep its outer fabric outside both legs.
+				for slot in free.size():
+					var point_id := free[slot]
+					var n := normals[slot]
+					var correction := n*maxf(0.,planes[slot]-n.dot(positions[point_id]))
+					correction.y=maxf(0.,lift_floors[slot]-positions[point_id].y)
+					positions[point_id]+=correction
+					previous[point_id]+=correction
 			for i in free:
 				var point := positions[i]
 				if point.y>ground_ceiling: continue
@@ -348,15 +414,54 @@ func advance(ms: float, robe_release: float=0., robe_trail: Vector3=Vector3.ZERO
 		var current: Transform3D = patch["transform"]
 		var cols: int = patch["cols"]
 		var row_start: int = patch["row_start"]
+		if not (patch["rim_directions"] as PackedVector3Array).is_empty():
+			# The guided train clears the raised leg. Retain the simulated sway
+			# without drawing a single contact particle stretched across the boot.
+			var free: PackedInt32Array = patch["free"]
+			var guides: PackedVector3Array = patch["guides"]
+			var normals: PackedVector3Array = patch["motion_normals"]
+			var slack: PackedFloat32Array = patch["slack"]
+			for slot in free.size():
+				var point := free[slot]
+				var sway := positions[point]-guides[slot]
+				var ease := .62*slack[slot]
+				sway *= ease/sqrt(ease*ease+sway.length_squared())
+				sway += normals[slot]*maxf(0.,-.012-sway.dot(normals[slot]))
+				var delta := guides[slot]+sway-current*rest[point]
+				atlas.set_pixel(point%cols,row_start+floori(float(point)/cols),Color(delta.x,delta.y,delta.z,1.))
+			continue
+		if patch["drape_residual"]:
+			# These sleeves already carry the hanging silhouette on the rig.
+			# Store only the motion of the loose fabric around each moving support.
+			var free: PackedInt32Array = patch["free"]
+			var guides: PackedVector3Array = patch["guides"]
+			var slack: PackedFloat32Array = patch["slack"]
+			for slot in free.size():
+				var point := free[slot]
+				var delta := positions[point]-guides[slot]
+				# The arm and hanging edge already carry the swing. A collision
+				# correction on the coarse grid must not fold the visual sleeve through itself.
+				delta *= slack[slot]/sqrt(slack[slot]*slack[slot]+delta.length_squared())
+				atlas.set_pixel(point%cols,row_start+floori(float(point)/cols),Color(delta.x,delta.y,delta.z,1.))
+			continue
 		for i in positions.size():
 			var offset := positions[i]-current*rest[i]
 			atlas.set_pixel(i%cols,row_start+floori(float(i)/cols),Color(offset.x,offset.y,offset.z,1.))
 	motion.update(atlas)
 
+func _leg_extent(hip: Vector3, knee: Vector3, ankle: Vector3, toe: Vector3, normal: Vector3, y: float) -> float:
+	var thigh := clampf((hip.y-y)/maxf(.05,hip.y-knee.y),0.,1.)
+	var calf := clampf((knee.y-y)/maxf(.05,knee.y-ankle.y),0.,1.)
+	var center := hip.lerp(knee,thigh).lerp(ankle,calf)
+	var radius := lerpf(.117,.079,calf)
+	var sole := (1.-smoothstep(ankle.y+.045,ankle.y+.22,y))*maxf(0.,normal.dot(toe-ankle))
+	return normal.dot(center)+radius+sole
+
 func _collide(patch: Dictionary, after_sewing: bool) -> void:
 	var positions: PackedVector3Array = patch["positions"]
 	var previous: PackedVector3Array = patch["previous"]
 	var free: PackedInt32Array = patch["free"]
+	var radial: PackedVector3Array = patch["motion_normals"] if not (patch["rim_directions"] as PackedVector3Array).is_empty() else PackedVector3Array()
 	var center: Vector3 = (patch["transform"] as Transform3D).origin
 	for capsule: Array in patch["step_capsules"]:
 		var start: Vector3 = capsule[0]
@@ -365,7 +470,8 @@ func _collide(patch: Dictionary, after_sewing: bool) -> void:
 		var radius: float = capsule[3]
 		var box: AABB = capsule[4]
 		var radius2 := radius*radius
-		for i in free:
+		for slot in free.size():
+			var i := free[slot]
 			var point := positions[i]
 			if not box.has_point(point): continue
 			var nearest := start+axis*clampf((point-start).dot(axis)*inv_length,0.,1.)
@@ -374,7 +480,7 @@ func _collide(patch: Dictionary, after_sewing: bool) -> void:
 			if squared>=radius2-.0000001: continue
 			var normal := separation.normalized() if squared>.000000000001 else Vector3.RIGHT
 			if after_sewing:
-				var horizontal := Vector3(point.x-center.x,0.,point.z-center.z).normalized()
+				var horizontal := radial[slot] if not radial.is_empty() else Vector3(point.x-center.x,0.,point.z-center.z).normalized()
 				if horizontal.is_zero_approx(): horizontal=Vector3.RIGHT
 				positions[i] = _exit_overlapping_capsules(point,horizontal,patch["step_capsules"])
 			else:

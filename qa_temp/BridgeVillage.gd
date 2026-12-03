@@ -13,6 +13,8 @@ func _ready() -> void:
 		return
 	GameManager.chapter=1
 	GameManager.current_chart_path=Campaign.path_for(1)
+	if DisplayServer.get_name()=="headless":
+		get_window().size=Vector2i(1280,720)
 	super()
 	set_process(false)
 	Conductor.set_process(false)
@@ -117,6 +119,13 @@ func run() -> void:
 	var readable := true
 	for ms: float in [119050.,119400.,119750.]:
 		sample(ms)
+		var size_px := Vector2(_passage.world.size)
+		var hero_head := _passage.lens.unproject_position(_passage.hero.rig["CrownTop"].global_position)/size_px
+		var hero_foot := _passage.lens.unproject_position(_passage.hero.position)/size_px
+		var hero_height := hero_foot.y-hero_head.y
+		if not Rect2(.08,.08,.84,.83).has_point(hero_head) or hero_height<=.15:
+			print("TRAVELER_FRAME ",ms," crown ",hero_head," height ",hero_height)
+			readable=false
 		for carrier in _passage.porters:
 			var head := carrier.rig["Head"].global_position
 			var eye := _passage.lens.global_position
@@ -124,16 +133,22 @@ func run() -> void:
 			var toe := _passage.lens.unproject_position(carrier.position)/Vector2(_passage.world.size)
 			var frame := Rect2(.04,.08,.92,.84)
 			var block := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,head,8))
-			if not (frame.has_point(top) and frame.has_point(toe) and toe.y-top.y>.10 and block.is_empty()):
+			var height := toe.y-top.y
+			if not (frame.has_point(top) and frame.has_point(toe) and height>.04 and height<hero_height*.62 and block.is_empty()):
 				print("CARRIER_FRAME ",ms," head ",top," foot ",toe," obstacle ",block["collider"].get_parent().name if not block.is_empty() else "-")
 				readable=false
-	check(readable,"three moving carriers stay in the frame, clear of the buildings, from head to foot")
+	check(readable,"the traveler leads the bridge wide shot with smaller moving carriers behind")
 	if "--shots" in OS.get_cmdline_user_args():
-		sample(118900.)
+		sample(119400.)
 		for frame in 3: await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("BRIDGE_CAPTURE")+"/village_118900.png")
+		get_viewport().get_texture().get_image().save_png(OS.get_environment("BRIDGE_CAPTURE")+"/village_119400.png")
 	_reset_notes(117000.)
 	sample(117400.)
 	check(_passage.bridge_open_ms==INF and _passage.porters[0].position.distance_to(waiting)<.01,"rewinding restores the waiting village procession")
 	print("BRIDGE_VILLAGE_DONE failures=",faults)
-	get_tree().quit(1 if faults else 0)
+	var tree:=get_tree()
+	Conductor.stop_song()
+	for player_node: AudioStreamPlayer in find_children("*","AudioStreamPlayer",true,false):
+		player_node.stop()
+	tree.create_timer(.55).timeout.connect(tree.quit.bind(1 if faults else 0))
+	tree.change_scene_to_node(Node.new())

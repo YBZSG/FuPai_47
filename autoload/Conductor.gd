@@ -64,11 +64,9 @@ func play_endless(score: EndlessScore,offset_ms: float) -> void:
 	play_stream(score.stream,120.,offset_ms)
 	_endless=score
 	_elapsed_ms=0.
-	_section_index=0
+	_section_index=-1
+	song_time_ms=-float(EndlessScore.INTRO_MS)
 	score.attach(_audio_player.get_stream_playback() as AudioStreamGeneratorPlayback)
-	var chapter := score.chapter_at(0)
-	song_time_ms=score.start_at(chapter,0)
-	section_changed.emit(0,chapter)
 
 
 func seek_to(ms: float) -> void:
@@ -137,14 +135,14 @@ func _process(delta: float) -> void:
 	if _endless:
 		var interpolation := minf(AudioServer.get_time_since_last_mix(),(Time.get_ticks_usec()-_transport_start_usec)*.000001)
 		_elapsed_ms=maxf(_elapsed_ms,_endless.heard_ms()+(interpolation-AudioServer.get_output_latency())*1000.+audio_offset_ms)
-		var index := floori(_elapsed_ms/EndlessScore.LENGTH_MS)
-		var chapter := _endless.chapter_at(index)
-		song_time_ms=_endless.start_at(chapter,index/Campaign.IDS.size())+fmod(_elapsed_ms,EndlessScore.LENGTH_MS)
+		var boat_ms := _elapsed_ms - EndlessScore.INTRO_MS
+		var index := floori(boat_ms / EndlessScore.LENGTH_MS)
+		song_time_ms = boat_ms if index < 0 else fmod(boat_ms, EndlessScore.LENGTH_MS)
 		if index!=_section_index:
 			_section_index=index
 			current_beat=-1
 			current_measure=-1
-			section_changed.emit(index,chapter)
+			section_changed.emit(index,GameManager.chapter)
 	else:
 		var raw_time_ms := playback_time_ms()
 		if looping and song_time_ms > song_length_ms - 1000.0 and raw_time_ms < 1000.0:

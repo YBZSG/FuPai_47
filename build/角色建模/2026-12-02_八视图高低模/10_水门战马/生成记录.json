@@ -1,0 +1,21 @@
+{
+  "model": "3.1",
+  "type": "Normal",
+  "views": {
+    "front": "c759cc7908e98b09259692d9238465f2c54967a418206e56e144b2ce076aa94e",
+    "left_front": "8487c1eb8500fec7b1397f55379c5f3da459c9be09988ebebc7d1be7c77731b6",
+    "right_front": "8eb8503a95aa7be742d6e41f17a1b8fe719c834aeaccca059e2070d7fe83c593",
+    "left": "af524fc8719cfb12b83fbd38c2fc640ba25c1d83d94be2262744e15aa2ddb6e3",
+    "right": "c742a1bb9dcdfe346ce9b51cb7ce8c39a662d820253d2d5791a7d63d6b52ebd4",
+    "back": "a08ebba62fa2f2c2d77cb0abaa2828ac142c4c1053677d01b4f42f9eb3c05197",
+    "top": "7157a8df42913355cfb010bbe9ba751d3b7d9e5d44aea41c84d8b89fcf16061c",
+    "bottom": "12695ff0b1245d0e3eaacd9447c93f474f3a5a430df0a09abf7fa88aa268b460"
+  },
+  "estimate_credits": 30,
+  "status": "DONE",
+  "job_id": "1519631100648767488",
+  "request_id": "071108c5-65ac-48c4-a4f1-86c5036590f8",
+  "sha256": "bbab17b22fab1c30d6269a10235cdbae485c9a20f5870f83f4c3d96efc1fe6d3",
+  "bytes": 31160700,
+  "reported_credits": "{\"GenerateType-Normal\":20,\"MultiViewImages\":10}"
+}

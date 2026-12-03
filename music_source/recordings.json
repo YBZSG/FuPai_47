@@ -44,6 +44,38 @@
     "seed": 43808,
     "master_song_id": "01a227eb-ce59-7256-b550-748085d1697e"
   },
+  "endless_watergate": {
+    "song_id": "01a237d3-e1ae-77b3-abb6-82c2dd2443fc",
+    "master_song_id": "01a237e1-fa68-7024-85a3-002c5455a93b",
+    "title": "渡口留灯·舟行",
+    "request": {
+      "music_source": {
+        "kind": "local"
+      },
+      "title": "渡口留灯 · 舟行（YuE2 自由作曲）",
+      "style": "120 BPM in 4/4, three-minute acoustic instrumental for a moonlit Chinese river. A small plucked-string ensemble: the pipa states a lilting folk tune that returns in variations, guzheng plays delicate flowing answers, the ruan gives it a rounded, steady pulse. Restrained wood and skin percussion. A clear melodic line with natural breathing room, an unhurried half-time feel, warm analog chamber sound. Gradually open up the middle before turning back to the refrain. Instrumental throughout.",
+      "lyrics": "",
+      "adapters": [
+        {
+          "id": "yue2-instrumental",
+          "scales": {
+            "ar": 1.0
+          }
+        }
+      ],
+      "cot": "full",
+      "seed": 87414,
+      "lm_seed": 87413,
+      "output_format": "flac",
+      "steps": 32,
+      "solver": "ab2",
+      "duration_seconds": 181,
+      "fade_in": 0,
+      "fade_out": 0
+    },
+    "bpm": 120,
+    "edit_start_ms": 14390
+  },
   "stockade": {
     "song_id": "01a227d7-88b3-7526-8b24-53c3bf272a73",
     "title": "迟落一槌",

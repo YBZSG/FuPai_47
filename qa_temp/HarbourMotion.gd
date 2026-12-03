@@ -107,7 +107,12 @@ func inspect() -> void:
 	last._grade="perfect"
 	last.feedback_ms=float(last.note_data["time_ms"])
 	last.note_data["state"]="completed"
-	cast.pose(last.feedback_ms+820.)
-	check(float(rider.pigment.get_shader_parameter("dissolve"))>.99 and float(horse.pigment.get_shader_parameter("dissolve"))<.01,"fourth beat unseats only the commander")
+	cast.pose(last.feedback_ms+CampaignRider.FALL_REST_MS+70.)
+	var resting := rider.rig["Pelvis"].global_position
+	var escaping := horse.global_position
+	cast.pose(last.feedback_ms+CampaignRider.FALL_REST_MS+460.)
+	check(rider.rig["Pelvis"].global_position.distance_to(resting)<.005 and horse.global_position.distance_to(escaping)>.90,
+		"unseated officer stays on the bridge while the horse leaves")
+	check(rider.visible and float(rider.pigment.get_shader_parameter("dissolve"))<.01,"grounded officer stays visible")
 	print("HARBOUR_MOTION_DONE failures=",faults)
 	get_tree().quit(faults)

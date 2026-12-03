@@ -46,7 +46,7 @@ func _ready() -> void:
 	mast.offset_top = -127
 	mast.add_theme_constant_override("separation", 5)
 	var title := Ink.label("符拍", 184,Color("#17241d"))
-	title.add_theme_font_override("font",preload("res://assets/fonts/brush.ttf"))
+	title.add_theme_font_override("font",Ink.BRUSH)
 	mast.add_child(title)
 	var rule := ColorRect.new()
 	rule.color = Ink.RED
@@ -148,6 +148,8 @@ func _home() -> void:
 	_action("见闻录", _journal)
 	_action("节拍校准", _calibrate.bind(_home))
 	_action("设置", _settings)
+	if not OS.has_feature("mobile"):
+		_action("路径编排器", func() -> void: get_tree().change_scene_to_file(GameManager.EDITOR_SCENE))
 	_action("退出游戏", get_tree().quit)
 	if OS.has_feature("pc"):
 		var help := Ink.label("WASD 导航　回车确认　退格返回",22,Ink.BLACK)
@@ -177,15 +179,42 @@ func _intro(i: int) -> void:
 	_page(Campaign.TITLES[i],_chapters)
 	bg.texture = Ink.landscape(Campaign.PLATES[i])
 	book_title.text = "卷%s　·　%s" % ["一二三四五六"[i], Campaign.PLACES[i]]
-	_copy(Campaign.INTROS[i])
+	var lesson: Dictionary = Campaign.chart(Campaign.path_for(i))["rhythm_lesson"]
+	_copy(Campaign.INTROS[i] + "\n\n本卷新节奏　%s\n%s" % [lesson["name"], lesson["count"]])
 	_action("入卷演奏", GameManager.play_chapter.bind(i), true)
+	if i < SaveManager.cleared:
+		_action("重温剧情", GameManager.play_chapter.bind(i, false, true))
 	_action("返回选章", _go_back)
 
 func _endless() -> void:
-	_page("无尽模式",_home)
+	_page("追舟 · 无尽模式", _home)
+	bg.texture = Ink.landscape(Campaign.PLATES[5])
 	if SaveManager.cleared == 6:
-		_copy("随六章原曲轮战，每轮重排。气血与连击随你过关。\n最高分　%d" % int(SaveManager.best_scores.get("endless", 0)))
-		_action("开始演奏", GameManager.play_chapter.bind(0, true), true)
+		var diff_key := GameManager.get_difficulty_key()
+		var rec := SaveManager.get_endless_record(diff_key)
+		var best_score := int(rec.get("best_score", 0))
+		var best_rescued := int(rec.get("best_boats", 0))
+		var best_piers := int(rec.get("best_piers", 0))
+		var best_rank := str(rec.get("best_rank", "问津"))
+		var mult := GameManager.get_endless_mod_multiplier()
+		var legacy := "　旧版最高 %d 分" % SaveManager.legacy_endless_score if SaveManager.legacy_endless_score > 0 else ""
+		_copy("水门已开，沿岸追舟击敌。暖金提灯拍可抢救乡人并抢前船位。\n最高救起 %d 人 · 过 %d 渡 · %d 分 · %s%s\n符禁 %d / 3　×%.2f" % [
+			best_rescued, best_piers, best_score, best_rank, legacy, GameManager.active_endless_mod_names().size(), mult])
+		_action("难度　%s" % GameManager.get_difficulty_name(), func() -> void:
+			GameManager.cycle_difficulty()
+			_endless()
+		)
+		for item: Dictionary in GameManager.ENDLESS_MOD_DEFS:
+			var mod_id := str(item["id"])
+			var active := bool(GameManager.endless_mods.get(mod_id, false))
+			var mark := "■" if active else "□"
+			var label := "%s %s（+%d%%）· %s" % [mark, str(item["name"]), int(round(float(item["bonus"]) * 100.0)), str(item["desc"])]
+			var option := _action(label, func() -> void:
+				GameManager.toggle_endless_mod(mod_id)
+				_endless()
+			)
+			option.disabled = not active and GameManager.active_endless_mod_names().size() >= 3
+		_action("开闸追舟", GameManager.play_chapter.bind(5, true), true)
 	else:
 		_copy("通关第六章《江上留一拍》后开放。")
 	_action("返回", _go_back)
@@ -193,7 +222,7 @@ func _endless() -> void:
 func _journal() -> void:
 	_page("见闻录",_home)
 	if not SaveManager.village_learned:
-		_copy("跟长辈学完村口的四拍，第一则见闻便会写入此卷。")
+		_copy("走完宁村与山径的序章，第一则见闻便会写入此卷。")
 	else:
 		for i in range(mini(SaveManager.cleared + 1, 6)):
 			if i == SaveManager.cleared and i > 0:

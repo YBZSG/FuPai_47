@@ -14,9 +14,14 @@ signal player_defeated()
 signal note_updated(note_data: Dictionary)
 signal hold_state_changed(is_holding: bool, dir: String)
 signal parry_deflected(note_id: int, shot_index: int)
+signal boat_position_changed(tier: int, max_tier: int, rope_charges: int, rope_qte_left_ms: float)
+signal villager_rescued(total_rescued: int, label: String, is_optional: bool)
 
 const MAX_HP: float = 100.0
 const MAX_FEVER: float = 100.0
+const MAX_BOAT_TIER: int = 4
+const TIER_DROP_INVULN_MS: float = 600.0
+const ROPE_QTE_DURATION_MS: float = 2000.0
 const FEVER_DURATION_MS: float = 10000.0
 const HOLD_EARLY_RELEASE_GRACE_MS: float = 150.0
 const HOLD_BREAK_INVULN_MS: float = 500.0
@@ -25,6 +30,7 @@ const PARRY_HIT_INVULN_MS: float = 300.0
 var hp: float = MAX_HP
 var fever_energy: float = 0.0
 var is_fever_active: bool = false
+var _manual_fever := false
 var fever_end_time_ms: float = 0.0
 var fever_lesson_until_ms := 0.0
 var _fever_length_ms := FEVER_DURATION_MS
@@ -44,6 +50,13 @@ var retained_bonus: float = 0.0
 var _invincible_until_ms: float = -1.0
 var _parry_hit_invuln_until_ms: float = -1.0
 var _active_hold_note_id: int = -1
+var boat_tier: int = 3
+var rope_charges: int = 1
+var rope_qte_active: bool = false
+var rope_qte_end_ms: float = 0.0
+var rescued_count: int = 0
+var last_missed_rescue_hint: String = ""
+var _tier_invuln_until_ms: float = -1.0
 
 
 func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> void:
@@ -56,7 +69,7 @@ func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> vo
 		_touch_input.frenzy_tap.connect(_on_frenzy_tap)
 
 	hp = MAX_HP
-	shield_used = false
+	shield_used = GameManager.has_endless_mod("lone_blade")
 	retained_bonus = 0.0
 	fever_energy = 0.0
 	is_fever_active = false
@@ -73,6 +86,15 @@ func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> vo
 	_invincible_until_ms = -1.0
 	_parry_hit_invuln_until_ms = -1.0
 	_active_hold_note_id = -1
+	boat_tier = 4 if GameManager.difficulty == GameManager.Difficulty.STORY else 3
+	rope_charges = 0 if GameManager.has_endless_mod("no_rope") else (2 if GameManager.difficulty == GameManager.Difficulty.STORY else 1)
+	rope_qte_active = false
+	rope_qte_end_ms = 0.0
+	rescued_count = 0
+	last_missed_rescue_hint = ""
+	_tier_invuln_until_ms = -1.0
+	if GameManager.endless:
+		hp = float(boat_tier) / float(MAX_BOAT_TIER) * MAX_HP
 
 	notes.clear()
 	for raw: Dictionary in chart_notes:
@@ -82,6 +104,8 @@ func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> vo
 	hp_changed.emit(hp, MAX_HP)
 	score_changed.emit(score, combo, max_combo)
 	fever_changed.emit(fever_energy, MAX_FEVER, is_fever_active, 0.0)
+	if GameManager.endless:
+		boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, 0.0)
 
 
 func continue_performance(previous: JudgeEngine, previous_end: float, start: float) -> void:
@@ -98,12 +122,81 @@ func continue_performance(previous: JudgeEngine, previous_end: float, start: flo
 	var remaining := maxf(0.,previous.fever_end_time_ms-previous_end)
 	is_fever_active=previous.is_fever_active and remaining>0.
 	fever_end_time_ms=start+remaining
+	_manual_fever=previous._manual_fever
 	_fever_length_ms=previous._fever_length_ms
 	_invincible_until_ms=start+maxf(0.,previous._invincible_until_ms-previous_end)
 	_parry_hit_invuln_until_ms=start+maxf(0.,previous._parry_hit_invuln_until_ms-previous_end)
 	hp_changed.emit(hp,MAX_HP)
 	score_changed.emit(score,combo,max_combo)
 	fever_changed.emit(fever_energy,MAX_FEVER,is_fever_active,remaining)
+
+
+func reset_wave_notes(chart_notes: Array[Dictionary], previous_end: float, start: float) -> void:
+	if _active_hold_note_id != -1 and _touch_input != null:
+		_touch_input.release_hold_owner(_active_hold_note_id)
+		_active_hold_note_id = -1
+		hold_state_changed.emit(false, "")
+	var remaining := maxf(0.0, fever_end_time_ms - previous_end)
+	is_fever_active = is_fever_active and remaining > 0.0
+	fever_end_time_ms = start + remaining
+	_invincible_until_ms = start + maxf(0.0, _invincible_until_ms - previous_end)
+	_parry_hit_invuln_until_ms = start + maxf(0.0, _parry_hit_invuln_until_ms - previous_end)
+	_tier_invuln_until_ms = start + maxf(0.0, _tier_invuln_until_ms - previous_end)
+	if rope_qte_active:
+		rope_qte_end_ms = start + maxf(0.0, rope_qte_end_ms - previous_end)
+	notes.clear()
+	for raw: Dictionary in chart_notes:
+		notes.append(_build_runtime_note(raw))
+	fever_changed.emit(fever_energy, MAX_FEVER, is_fever_active, remaining)
+
+
+func on_harbor_reached(leg_misses: int) -> String:
+	var msgs: Array[String] = []
+	if leg_misses == 0 and boat_tier < MAX_BOAT_TIER:
+		boat_tier += 1
+		hp = float(boat_tier) / float(MAX_BOAT_TIER) * MAX_HP
+		hp_changed.emit(hp, MAX_HP)
+		msgs.append("顺水抢前 +1档")
+	if not GameManager.has_endless_mod("no_rope") and rope_charges < 1:
+		rope_charges = 1
+		msgs.append("灯港补绳")
+	if GameManager.has_art(2) and not GameManager.has_endless_mod("lone_blade") and shield_used:
+		shield_used = false
+		seal_assisted.emit("护心符重燃")
+		msgs.append("护心重燃")
+	boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, 0.0)
+	return " · ".join(msgs)
+
+
+func on_boat_departed(boat_misses: int, boat_goods: int, boats_sent: int, recent_3_misses: int, local_ms: float) -> String:
+	var note_text := ""
+	if boat_misses == 0 and not GameManager.has_endless_mod("no_heal"):
+		var heal := 15.0 if boat_goods == 0 else 10.0
+		if hp >= MAX_HP - 0.01:
+			var added := minf(25., MAX_FEVER - fever_energy)
+			if is_fever_active:
+				fever_end_time_ms += added / MAX_FEVER * _fever_length_ms
+				_update_fever(local_ms)
+			else:
+				_add_fever(added, local_ms)
+			note_text = "澄明" if boat_goods == 0 else "息气"
+			note_text += " · 蓄意 +%d" % roundi(added) if added>=.5 else " · 斩意已满"
+		else:
+			heal = minf(heal, MAX_HP - hp)
+			hp += heal
+			hp_changed.emit(hp, MAX_HP)
+			note_text = "澄明息气 +%d" % int(heal) if boat_goods == 0 else "息气 +%d" % int(heal)
+	if boat_misses == 0 and boat_goods == 0:
+		score += roundi(500.0 * GameManager.endless_score_mult * GameManager.get_endless_mod_multiplier())
+		score_changed.emit(score, combo, max_combo)
+	if boats_sent > 0 and boats_sent % 3 == 0 and recent_3_misses <= 3 and GameManager.has_art(2):
+		if shield_used:
+			shield_used = false
+			if note_text == "":
+				note_text = "护心符重燃"
+			else:
+				note_text += " · 护心重燃"
+	return note_text
 
 func _build_runtime_note(raw: Dictionary) -> Dictionary:
 	var note_type: String = str(raw.get("type", "note"))
@@ -119,6 +212,9 @@ func _build_runtime_note(raw: Dictionary) -> Dictionary:
 		"dir": str(raw.get("dir", "right")),
 		"end_note_dir": str(raw.get("end_note_dir", "")),
 		"enemy_type": str(raw.get("enemy_type", "grunt")),
+		"rescue_role": str(raw.get("rescue_role", "")),
+		"rescue_label": str(raw.get("rescue_label", "")),
+		"grace_tutorial": bool(raw.get("grace_tutorial", false)),
 		"fever_max_taps": int(raw.get("fever_max_taps", 10)),
 		"state": "pending",
 		"hold_touch_id": -1,
@@ -133,6 +229,8 @@ func _build_runtime_note(raw: Dictionary) -> Dictionary:
 		"roll_slot": -1,
 		"frenzy_end_ms": time_ms + maxf(duration_ms, 1400.0),
 	}
+
+	if raw.has("portrait_path"): item["portrait_path"] = raw["portrait_path"]
 
 	# Parry 弹列：将 duration_ms 均分为 4 发来弹
 	if note_type == "parry":
@@ -173,7 +271,7 @@ func try_manual_activate_fever() -> bool:
 		return false
 	if fever_energy < MAX_FEVER:
 		return false
-	_activate_fever(Conductor.song_time_ms)
+	_activate_fever(Conductor.song_time_ms, true)
 	return true
 
 
@@ -182,6 +280,17 @@ func _process(_delta: float) -> void:
 		return
 
 	var now_ms: float = Conductor.song_time_ms
+	if GameManager.endless and rope_qte_active:
+		var left_ms := maxf(0.0, rope_qte_end_ms - now_ms)
+		boat_position_changed.emit(0, MAX_BOAT_TIER, rope_charges, left_ms)
+		if now_ms >= rope_qte_end_ms:
+			rope_qte_active = false
+			is_defeated = true
+			if last_missed_rescue_hint == "":
+				last_missed_rescue_hint = "船尾脱节，未能抓住备用绳"
+			hold_state_changed.emit(false, "")
+			player_defeated.emit()
+			return
 	_update_fever(now_ms)
 	_update_notes(now_ms)
 
@@ -219,14 +328,25 @@ func _update_notes(now_ms: float) -> void:
 		match ntype:
 			"note":
 				var t: float = float(note["time_ms"])
-				if is_fever_active and now_ms > t + good_win:
+				var rescue_role: String = str(note.get("rescue_role", ""))
+				var rescue_label: String = str(note.get("rescue_label", ""))
+				if rescue_role == "optional" and now_ms > t + good_win:
+					note["state"] = "missed"
+					last_missed_rescue_hint = "%s 留在岸台" % rescue_label
+					judgement_made.emit(int(note["id"]), "good", "稳守船位 · 未回头", "note", str(note["dir"]))
+					note_updated.emit(note)
+				elif is_fever_active and now_ms > t + good_win:
 					note["state"] = "completed"
-					_add_score(500, 1)
-					score_changed.emit(score, combo, max_combo)
-					judgement_made.emit(int(note["id"]), "good", "斩意代击 · 半分", "note", str(note["dir"]))
+					if rescue_role == "main":
+						rescued_count += 1
+						villager_rescued.emit(rescued_count, rescue_label, false)
+					_fever_assist(note, 500., "斩意代击")
 				elif now_ms > t + good_win:
 					note["state"] = "missed"
-					_apply_miss(int(note["id"]), "漏击", "note", str(note["dir"]), 10.0, now_ms)
+					if rescue_role == "main":
+						last_missed_rescue_hint = "%s 未能接手" % rescue_label
+					var dmg := 0.0 if bool(note.get("grace_tutorial", false)) else 10.0
+					_apply_miss(int(note["id"]), "稳住脚步" if dmg <= 0.0 else "漏击", "note", str(note["dir"]), dmg, now_ms)
 					note_updated.emit(note)
 
 			"hold":
@@ -242,6 +362,16 @@ func _update_notes(now_ms: float) -> void:
 				_update_frenzy_note(note, now_ms, good_win)
 
 
+func _fever_assist(note: Dictionary, points: float, caption: String) -> void:
+	if GameManager.endless:
+		good_count += 1
+		if GameManager.has_endless_mod("strict_combo"): combo = 0
+	_add_score(points, 1., true)
+	score_changed.emit(score, combo, max_combo)
+	var suffix := " · 保势" if GameManager.endless and not GameManager.endless_auto_fever_scoring else " · 半分"
+	judgement_made.emit(int(note["id"]), "good", caption + suffix, note["type"], note["dir"])
+
+
 func _update_hold_note(note: Dictionary, now_ms: float, good_win: float) -> void:
 	var state: String = str(note["state"])
 	var start_t: float = float(note["time_ms"])
@@ -251,9 +381,7 @@ func _update_hold_note(note: Dictionary, now_ms: float, good_win: float) -> void
 	if state == "pending":
 		if is_fever_active and now_ms > start_t + good_win:
 			note["state"] = "completed"
-			_add_score(500.0 + float(note["duration_ms"]) * 0.25, 1.0)
-			score_changed.emit(score, combo, max_combo)
-			judgement_made.emit(nid, "good", "斩意代推 · 半分", "hold", str(note["dir"]))
+			_fever_assist(note, 500.0 + float(note["duration_ms"]) * 0.25, "斩意代推")
 		elif now_ms > start_t + good_win:
 			note["state"] = "missed"
 			_apply_miss(nid, "漏击", "hold", str(note["dir"]), 10.0, now_ms)
@@ -318,7 +446,7 @@ func _update_parry_note(note: Dictionary, now_ms: float, good_win: float) -> voi
 			continue
 
 		# Fever 期间刀光自动承接
-		if is_fever_active:
+		if is_fever_active and not GameManager.endless:
 			shot["state"] = "parried"
 			_on_parry_shot_success(note, i, now_ms)
 			continue
@@ -344,6 +472,10 @@ func _update_parry_note(note: Dictionary, now_ms: float, good_win: float) -> voi
 		if holding_ok:
 			shot["state"] = "parried"
 			_on_parry_shot_success(note, i, now_ms)
+		elif is_fever_active:
+			shot["state"] = "parried"
+			_fever_assist(note, 175., "斩意代挡")
+			parry_deflected.emit(nid, i)
 		elif now_ms > shot_t + minf(good_win * 0.65, 80.0):
 			shot["state"] = "missed"
 			note["parry_had_miss"] = true
@@ -413,6 +545,17 @@ func _update_frenzy_note(note: Dictionary, now_ms: float, good_win: float) -> vo
 
 func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now_ms: float) -> void:
 	if is_defeated or not Conductor.is_playing or Conductor.is_paused:
+		return
+
+	if GameManager.endless and rope_qte_active:
+		rope_qte_active = false
+		rope_charges = maxi(0, rope_charges - 1)
+		boat_tier = 1
+		hp = float(boat_tier) / float(MAX_BOAT_TIER) * MAX_HP
+		_tier_invuln_until_ms = now_ms + 900.0
+		hp_changed.emit(hp, MAX_HP)
+		boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, 0.0)
+		judgement_made.emit(-1, "perfect", "抓住船尾绳！", "note", dir)
 		return
 
 	var good_win: float = GameManager.get_good_window_ms()
@@ -487,12 +630,31 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 
 	if best_kind == "note":
 		var target_dir: String = str(best_note["dir"])
+		var rescue_role: String = str(best_note.get("rescue_role", ""))
+		var rescue_label: String = str(best_note.get("rescue_label", ""))
 		if dir == target_dir:
 			best_note["state"] = "completed"
-			_apply_hit(target_id, best_diff, 1000.0, "note", dir, "", now_ms)
+			var detail_text := ""
+			if rescue_role == "main":
+				rescued_count += 1
+				detail_text = "接手登船 · %d人" % rescued_count
+				villager_rescued.emit(rescued_count, rescue_label, false)
+			elif rescue_role == "optional":
+				var gain := 2 if GameManager.endless_double_optional_rescue else 1
+				rescued_count += gain
+				boat_tier = mini(MAX_BOAT_TIER, boat_tier + 1)
+				hp = float(boat_tier) / float(MAX_BOAT_TIER) * MAX_HP
+				hp_changed.emit(hp, MAX_HP)
+				boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, 0.0)
+				detail_text = "险手救人 · 抢前+1档"
+				villager_rescued.emit(rescued_count, rescue_label, true)
+			_apply_hit(target_id, best_diff, 1000.0, "note", dir, detail_text, now_ms)
 		else:
 			best_note["state"] = "missed"
-			_apply_miss(target_id, "方向错误", "note", target_dir, 10.0, now_ms)
+			if rescue_role != "":
+				last_missed_rescue_hint = "%s 接手失手" % rescue_label
+			var dmg := 0.0 if bool(best_note.get("grace_tutorial", false)) else 10.0
+			_apply_miss(target_id, "抢救失手 · 掉档" if rescue_role == "optional" else "方向错误", "note", target_dir, dmg, now_ms)
 		note_updated.emit(best_note)
 
 	elif best_kind == "hold":
@@ -622,9 +784,13 @@ func _apply_hit(
 	detail: String,
 	now_ms: float
 ) -> void:
-	combo += 1
-	max_combo = maxi(max_combo, combo)
-	if is_fever_active or error_ms <= GameManager.get_perfect_window_ms():
+	var perfect := is_fever_active or error_ms <= GameManager.get_perfect_window_ms()
+	if not perfect and GameManager.has_endless_mod("strict_combo"):
+		combo = 0
+	else:
+		combo += 1
+		max_combo = maxi(max_combo, combo)
+	if perfect:
 		var has_wind_help := not is_fever_active and error_ms > GameManager.get_base_perfect_window_ms()
 		perfect_count += 1
 		_add_score(base_score, 1.0)
@@ -637,7 +803,7 @@ func _apply_hit(
 		_add_score(base_score, 0.6)
 		_add_fever(3.0, now_ms)
 		score_changed.emit(score, combo, max_combo)
-		judgement_made.emit(note_id, "good", detail, note_type, dir)
+		judgement_made.emit(note_id, "good", "一念断连" if GameManager.has_endless_mod("strict_combo") else detail, note_type, dir)
 
 
 func _apply_miss(
@@ -653,6 +819,33 @@ func _apply_miss(
 	combo = 0
 	miss_count += 1
 	score_changed.emit(score, combo, max_combo)
+
+	if GameManager.endless:
+		if base_damage > 0.0 and (bypass_invuln or now_ms >= _tier_invuln_until_ms):
+			if GameManager.has_art(2) and not shield_used:
+				shield_used = true
+				reason = "护心符 · 保住船位"
+			else:
+				boat_tier = maxi(0, boat_tier - 1)
+				_tier_invuln_until_ms = now_ms + TIER_DROP_INVULN_MS
+				hp = float(boat_tier) / float(MAX_BOAT_TIER) * MAX_HP
+				if boat_tier == 0:
+					if rope_charges > 0:
+						rope_qte_active = true
+						rope_qte_end_ms = now_ms + ROPE_QTE_DURATION_MS
+						reason = "落至船尾！四拍内划动抓绳"
+					else:
+						if last_missed_rescue_hint == "":
+							last_missed_rescue_hint = "船尾绳已用尽，灯船远去"
+			hp_changed.emit(hp, MAX_HP)
+			boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, maxf(0.0, rope_qte_end_ms - now_ms) if rope_qte_active else 0.0)
+		judgement_made.emit(note_id, "miss", reason, note_type, dir)
+		if retained_bonus > 0.0: seal_assisted.emit("续势符留分")
+		if boat_tier == 0 and not rope_qte_active and not is_defeated:
+			is_defeated = true
+			hold_state_changed.emit(false, "")
+			player_defeated.emit()
+		return
 
 	if base_damage > 0.0 and (bypass_invuln or now_ms >= _invincible_until_ms):
 		var actual_dmg: float = base_damage * GameManager.get_damage_multiplier()
@@ -672,11 +865,21 @@ func _apply_miss(
 		player_defeated.emit()
 
 
-func _add_score(base_pts: float, judge_mult: float) -> void:
+func _add_score(base_pts: float, judge_mult: float, assisted: bool = false) -> void:
 	var combo_bonus: float = minf(0.5, floor(float(combo) / 10.0) * 0.1)
 	var combo_mult: float = 1.0 + maxf(combo_bonus, retained_bonus)
-	var fever_mult: float = 1.5 if is_fever_active else 1.0
-	var gained: int = int(round(base_pts * judge_mult * combo_mult * fever_mult))
+	var fever_mult: float = 1.0
+	if is_fever_active:
+		fever_mult = 1.8 if (GameManager.endless and _manual_fever) else 1.5
+	var endless_mult: float = 1.0
+	if GameManager.endless:
+		endless_mult = GameManager.endless_score_mult * GameManager.get_endless_mod_multiplier()
+		if assisted and not GameManager.endless_auto_fever_scoring: return
+		if not assisted and boat_tier >= MAX_BOAT_TIER:
+			endless_mult *= 1.25
+		elif not assisted and boat_tier == 1:
+			endless_mult *= 1.20
+	var gained: int = int(round(base_pts * judge_mult * combo_mult * fever_mult * endless_mult))
 	score += gained
 
 
@@ -685,11 +888,12 @@ func _add_fever(amount: float, now_ms: float) -> void:
 		return
 	fever_energy = minf(MAX_FEVER, fever_energy + amount)
 	fever_changed.emit(fever_energy, MAX_FEVER, false, 0.0)
-	if fever_energy >= MAX_FEVER and GameManager.auto_fever:
+	if fever_energy >= MAX_FEVER and GameManager.auto_fever and not GameManager.has_endless_mod("lone_blade"):
 		_activate_fever(now_ms)
 
 
-func _activate_fever(now_ms: float) -> void:
+func _activate_fever(now_ms: float, manual: bool = false) -> void:
+	_manual_fever = manual
 	is_fever_active = true
 	_fever_length_ms = maxf(FEVER_DURATION_MS, fever_lesson_until_ms - now_ms)
 	fever_end_time_ms = now_ms + _fever_length_ms

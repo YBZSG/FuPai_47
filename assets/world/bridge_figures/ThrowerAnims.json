@@ -1,0 +1,30 @@
+{
+  "fps": 60,
+  "clips": {
+    "throw": {
+      "duration": 1.3667,
+      "frames": 82,
+      "release_time": 0.7333,
+      "source": {
+        "collection": "KayKit Character Animations 1.1",
+        "creator": "Kay Lousberg",
+        "file": "Rig_Medium_General.glb",
+        "clip": "Throw",
+        "license": "CC0-1.0",
+        "url": "https://kaylousberg.itch.io/kaykit-character-animations"
+      }
+    },
+    "idle": {
+      "duration": 1.0667,
+      "frames": 64
+    },
+    "hit": {
+      "duration": 0.6667,
+      "frames": 40
+    },
+    "melee": {
+      "duration": 1.1667,
+      "frames": 70
+    }
+  }
+}

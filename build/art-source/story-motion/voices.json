@@ -1,0 +1,443 @@
+{
+  "ch0_valley_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 6.9,
+    "signature": "0666628865c9863d3869802b05ccdf875296bb9e9db0d2a125f6fa56eed2ed41",
+    "speaker": "隐士",
+    "voice": "onyx"
+  },
+  "ch0_valley_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.2,
+    "signature": "b4518ef1cdf4d4bfd423bee1fb1d2ea416e988c34aabfc781c0e4e69290888f7",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch0_valley_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.2,
+    "signature": "85a8e8a0d117d67f8cc86d60561214becde31c3f08d00cbb2de225c0be126730",
+    "speaker": "隐士",
+    "voice": "onyx"
+  },
+  "ch0_valley_outro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.0,
+    "signature": "66ffca71c197c1020302bf6b06d55285ba0df011b1397689ec6f4064dd72f5e7",
+    "speaker": "隐士",
+    "voice": "onyx"
+  },
+  "ch0_valley_outro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.9,
+    "signature": "24de7386010137c368a26a42323035053dcd5b19cc7e0fe8d96ec7af11fcaafb",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch0_valley_outro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 8.0,
+    "signature": "407f68b4f954fb7725fd0c885de1c5d67b7bdd96ae9ddeae7355e4413ae414e6",
+    "speaker": "隐士",
+    "voice": "onyx"
+  },
+  "ch0_valley_outro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 2.3,
+    "signature": "bf4e81a432fc0a26f068915c552803edca10d50108104a125716dcb0e42be58a",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch1_bridge_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.8,
+    "signature": "f1f0bd17598c9541a1c9ba6358fe68247b75e7bed2da5901c4b070dddcbb14d9",
+    "speaker": "挑担人",
+    "voice": "cedar"
+  },
+  "ch1_bridge_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 2.85,
+    "signature": "3fc46b9fcfe76681b65165fc6ffb65bb8426cbb452ece646df5988a8ced26e1c",
+    "speaker": "拦桥恶徒",
+    "voice": "onyx"
+  },
+  "ch1_bridge_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.2,
+    "signature": "78d827d2e8eaa3178c27836f76ad03ee2f2c7957cec40d5857a430ffd417d800",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch1_bridge_outro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.6,
+    "signature": "b380a9fef94a007ba2d1c8394d0e8038870bb9bf1fc2619797e6a5ce2b376e0b",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch1_bridge_outro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 10.7,
+    "signature": "68e0256bb6693572228b01d9b14f3899e6df3a1a5aaec84e9667545f7897030e",
+    "speaker": "挑担人",
+    "voice": "cedar"
+  },
+  "ch1_bridge_outro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.1,
+    "signature": "8a79749db238ac23632c6411299cf206a1c3215529370c288550353f18d5c51d",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch1_bridge_outro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.0,
+    "signature": "05ecfc8dcda4b73ad46e5d12949f7d15fd6fe35d2a2760cc3ffa1a210db72e69",
+    "speaker": "挑担人",
+    "voice": "cedar"
+  },
+  "ch1_bridge_outro_05": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 6.5,
+    "signature": "7ce7cf4f98f0a09c308388d779f225da934a8c465a17807e941ca10ce1f0b6aa",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch2_stockade_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.4,
+    "signature": "e3c161592a4e9bb93f25cf93c30d7d2559f172c69035869a55561c3186ce69b6",
+    "speaker": "流寇寨主",
+    "voice": "echo"
+  },
+  "ch2_stockade_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.460667,
+    "signature": "447fc8690478dbf4dca9f231f5cba3d8888978f06e3a69e71d9ac837d4bb13aa",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch2_stockade_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.0,
+    "signature": "bd8b18e470a5c2fb71658d757ed768a5e2826611a1ee2d4c455bd1ba6753f63d",
+    "speaker": "流寇寨主",
+    "voice": "echo"
+  },
+  "ch2_stockade_outro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 10.4,
+    "signature": "3e73b1ddc6d564dbbcb0b4973384d57413ff33e48f9ef328445a16ec61493781",
+    "speaker": "赶车人",
+    "voice": "ballad"
+  },
+  "ch2_stockade_outro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 6.0,
+    "signature": "74256b73c2d3c54995b2bfbcc05413fa96d350af9656c919bfde13f708aa2fd5",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch2_stockade_outro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 12.2,
+    "signature": "b57e548160021b72924175318d58a1ee3a2d16bd1d7942675f2ed6e55685ab0f",
+    "speaker": "赶车人",
+    "voice": "ballad"
+  },
+  "ch2_stockade_outro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 8.5,
+    "signature": "c9d599da7992301cbf377c1444c275d3141b3f148da3c12b01a013b01081b7b7",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch3_lantern_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 11.3,
+    "signature": "ca8f78c29df22e1bf90bce1634e650b5c9bee7ae7c6453a05474d430f99fe6a3",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "ch3_lantern_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 8.1,
+    "signature": "ac322d2e6414418f1e430632992d49198ed024ec60cd3770e89fa2fc563888a6",
+    "speaker": "店主",
+    "voice": "sage"
+  },
+  "ch3_lantern_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.0,
+    "signature": "b4b29f68ee04d12f7c7dc0d498e31465d7eefcf5a99db19b759e567e719ad3c8",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch3_lantern_intro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.4,
+    "signature": "92b0e02969f33c1b93baf6b185f2348f04b7aca64d82eb1cddf13bcb4994ec37",
+    "speaker": "店主",
+    "voice": "sage"
+  },
+  "ch3_lantern_intro_05": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 1.9,
+    "signature": "140e1e5211a7e92ff1fdea8752a971272d83d7481c8e77ea5a3c928dc8ec1842",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch3_lantern_outro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 12.8,
+    "signature": "eb2abb05cf8a9af456ec8f547b3b57ee9357a4333c618c7ab886abbd422def4c",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "ch3_lantern_outro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.4,
+    "signature": "e6c918d3800051f8b39e60a7936ae11872c893000d2167cf421c28db59c253c3",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch3_lantern_outro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 10.7,
+    "signature": "76f636a2466500c2b9d735aa3b63d3e2a4705ce571daa37320fc55f7bd2056cb",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "ch3_lantern_outro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.8,
+    "signature": "688139320753b5925a155d13fbb6bbdabdf2d4273d3e07961cd06cf33b2e1715",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch4_watergate_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.6,
+    "signature": "755d59aed67eb1ecdf90a3ec0c925ff08930aba0cee51bcc3b1b71c7be193214",
+    "speaker": "糕铺摊主",
+    "voice": "coral"
+  },
+  "ch4_watergate_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.7,
+    "signature": "5e4f8cfce58122a64e2acc919e7a61d1034f0668e4dd8b49f35fde80cda4e29d",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch4_watergate_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 10.4,
+    "signature": "7143af30140d6a654c13646dd2f9a2b9bd1bd83efd816f0c105159abaab68910",
+    "speaker": "守门管事",
+    "voice": "cedar"
+  },
+  "ch4_watergate_intro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.9,
+    "signature": "e0a53c09ec25b0910840ef98d95e62dc93a41f82876a0d59ee0a0c55610c2a01",
+    "speaker": "守门管事",
+    "voice": "cedar"
+  },
+  "ch4_watergate_intro_05": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.1,
+    "signature": "e72315ba353ddb157c3c0ba763af5e7ba148678c997a648d4d429d63b5880b45",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch4_watergate_intro_06": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.460667,
+    "signature": "bd039d85a12eec8318fcc6ab2c562534eaeb3c2643839cc0d378d72ab89f10be",
+    "speaker": "守门管事",
+    "voice": "cedar"
+  },
+  "ch4_watergate_outro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.5,
+    "signature": "80733ded6c87a0cd3ee433715b600f1ac0f7d0f338ceab0de91b740089148d62",
+    "speaker": "外地船工",
+    "voice": "echo"
+  },
+  "ch4_watergate_outro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.2,
+    "signature": "716c9a4cadc1d5d1867049dc4f40c7aa6625dc5ad01acd30e433067aabfbe1c8",
+    "speaker": "船家",
+    "voice": "ballad"
+  },
+  "ch4_watergate_outro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.4,
+    "signature": "ff3d79f1a5fc6ab8d980636b9aa4ae55fd237f73be41dace36d33f90ba520f74",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch5_beacons_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.8,
+    "signature": "d28b28bf1d11a3aeff5265526f9236b6b926849da364e05cf3305aa6ecf08071",
+    "speaker": "外地船工",
+    "voice": "echo"
+  },
+  "ch5_beacons_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 6.0,
+    "signature": "8b0a343abd406bc79fffea257072c1f9fbc0db78ed23c73dc6b69f105de509b0",
+    "speaker": "岸上乡亲",
+    "voice": "sage"
+  },
+  "ch5_beacons_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.6,
+    "signature": "eb34edccc6b94028567af95cfc783b1bf5efc75ff3421b7443b8a0d760bffbea",
+    "speaker": "船家",
+    "voice": "ballad"
+  },
+  "ch5_beacons_intro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.760667,
+    "signature": "a3d818bac279d39d98d358734e67daf7c3e04c28c09944dbfa11f0b25fe4289c",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch5_beacons_outro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 2.75,
+    "signature": "153db55816e5bac8db5ff95aa05600c88fc43f866d5d0d035b535f74ff174673",
+    "speaker": "孩子",
+    "voice": "nova"
+  },
+  "ch5_beacons_outro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 7.3,
+    "signature": "094ed61f97af555dda85f23cdda64d3d2cd75be3503d6a62a88f2745f9f0a55a",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch5_beacons_outro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 1.5,
+    "signature": "574cd032af26817d94697ba19b1dac43c6ce482e14ca7c3404f8a99382047e8a",
+    "speaker": "孩子",
+    "voice": "nova"
+  },
+  "ch5_beacons_outro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 6.0,
+    "signature": "ac6388826dbe77eb6e7c263e2b377f5a75b0483ae5bb38bf0ed65dfb7157630d",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "ch5_beacons_outro_05": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.9,
+    "signature": "edfc0a39e7ea38ec6caebf0a2311a7aa83786ea97009d7796f76883275f07652",
+    "speaker": "船家",
+    "voice": "ballad"
+  },
+  "prologue_bamboo_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 7.7,
+    "signature": "9ccca6dc9e514bda5396e0c36e99d9e224969729c512f86c439c0c731a70d41c",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "prologue_bamboo_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 8.8,
+    "signature": "d1a7d66824cbce816301df9f380304f3fbc717096059c4f082342ef5e1741d97",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "prologue_bamboo_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.3,
+    "signature": "d5323c91ceb166367013a076d8aa445305df267d7999422c12c0756e2b6eb388",
+    "speaker": "少年",
+    "voice": "ash"
+  },
+  "prologue_bamboo_outro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.8,
+    "signature": "979598352c3e5bbd10bbbbce050bd4ef540671c34ea14c253211b0df96a51c67",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "prologue_village_intro_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 14.5,
+    "signature": "11fb8c4d4e5cb43c34edf86fff54a7d2e581042e523106b06f345e2599391e83",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "prologue_village_intro_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.8,
+    "signature": "436d20b658d86fafd13f69f79f4a70943c761a8cdf17c3b2efd7ac9900d00680",
+    "speaker": "男孩",
+    "voice": "shimmer"
+  },
+  "prologue_village_intro_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 6.6,
+    "signature": "d95aa67d43495e4283b9ea9a1f0d4d8ee7c3858633da5b263fb09eadc80a5417",
+    "speaker": "阿公",
+    "voice": "cedar"
+  },
+  "prologue_village_intro_04": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 2.75,
+    "signature": "509fec6ee956ecaf4389f4ee7b5f8ec7c6ed38622f997c2359c1a9ab567200aa",
+    "speaker": "男孩",
+    "voice": "shimmer"
+  },
+  "prologue_village_intro_05": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.8,
+    "signature": "46146470102906430913da21a9c5fc61dbedcf1d09b1ad7c1af8b6c46eae422f",
+    "speaker": "阿公",
+    "voice": "cedar"
+  },
+  "prologue_village_lamp_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 4.1,
+    "signature": "e9a176a778a515721773d06cf1388fc74c61f8199ed2258028b8aca7658541e8",
+    "speaker": "男孩",
+    "voice": "shimmer"
+  },
+  "prologue_village_lamp_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 6.4,
+    "signature": "8d35b441ad310678b9404400a47796d64b1cab968df537be7cb25f82a84cecb0",
+    "speaker": "阿公",
+    "voice": "cedar"
+  },
+  "prologue_village_raid_01": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 13.3,
+    "signature": "6f3c1aa101f4d9ad5270c3eb17561a68ca75de9f9432f49add09ea831a673d5b",
+    "speaker": "旁白",
+    "voice": "marin"
+  },
+  "prologue_village_raid_02": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 3.360667,
+    "signature": "1be8ce72f57a4fcf391fa0f288c312ac7377fb63df41a66a733b0c17dd9137cd",
+    "speaker": "乡邻",
+    "voice": "echo"
+  },
+  "prologue_village_raid_03": {
+    "model": "gpt-4o-mini-tts",
+    "seconds": 5.8,
+    "signature": "3c34d91831b71812b8aa071b2f4b7b0d052c434a0733ff3790f550f4aa86a1d0",
+    "speaker": "旁白",
+    "voice": "marin"
+  }
+}

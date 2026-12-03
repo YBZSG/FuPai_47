@@ -38,7 +38,7 @@ func run() -> void:
 	var space := _passage.world.find_world_3d().direct_space_state
 	var environment := (_passage.world.find_children("*","WorldEnvironment",true,false)[0] as WorldEnvironment).environment
 	check(environment.volumetric_fog_enabled and environment.volumetric_fog_density==0.,"local volumetric fog is enabled without a global grey veil")
-	check(_passage.mist_inks.size()==10,"six valley fog banks and four sunlit woodland volumes are present")
+	check(_passage.world.find_children("*","FogVolume",false,false).size()==10,"six valley fog banks and four sunlit woodland volumes are present")
 	check(environment.ssao_enabled and environment.glow_enabled,"contact occlusion and selective highlight glow are enabled")
 	var sun := _passage.world.find_children("*","DirectionalLight3D",true,false)[0] as DirectionalLight3D
 	check((_passage.daylight_sky.get_shader_parameter("sun_direction") as Vector3).normalized().dot(sun.basis.z)>.999,"sky sun and actual shadow light point in the same direction")
@@ -56,14 +56,17 @@ func run() -> void:
 		else: print("MISSING_SUPPORT ",ms," ",root)
 	check(supported==samples,"mountain fort supports %d/%d planted route samples"%[supported,samples])
 	var clear_frames := 0
+	var visible_frames := 0
 	for i in range(481):
 		var ms := minf(119650.,i*250.)
 		sample(ms)
+		if not _passage.hero.visible: continue
+		visible_frames+=1
 		var head := _passage.hero.rig["Head"].global_position+Vector3.UP*.15
 		var obstacle := space.intersect_ray(PhysicsRayQueryParameters3D.create(_passage.lens.global_position,head,8))
 		if obstacle.is_empty(): clear_frames+=1
 		else: print("HEAD_OBSCURED ",ms," ",obstacle["collider"].get_parent().name)
-	check(clear_frames==481,"full chapter head visibility %d/481 samples"%clear_frames)
+	check(visible_frames>0 and clear_frames==visible_frames,"head clear in every sampled 3D appearance: %d/%d"%[clear_frames,visible_frames])
 	var framed := 0
 	var encounters := 0
 	var enemy_clear := 0
@@ -72,25 +75,32 @@ func run() -> void:
 		var ms := float(data["time_ms"])-120.
 		_reset_notes(ms-2000.)
 		sample(ms)
+		if not _passage.cast_visible: continue
 		var actor: CampaignActor=_passage.opponents[int(data["id"])]
 		var head := actor.rig["Head"].global_position+Vector3.UP*.15
 		var pixel := _passage.lens.unproject_position(head)
-		var inside := Rect2(Vector2(32,72),Vector2(_passage.world.size)-Vector2(64,104)).has_point(pixel) and not _passage.lens.is_position_behind(head)
+		var inside := Rect2(.025,.10,.95,.855).has_point(pixel/Vector2(_passage.world.size)) and not _passage.lens.is_position_behind(head)
 		encounters+=1
 		if inside: framed+=1
 		else: print("ENEMY_OUT_OF_FRAME ",data["id"]," ",ms," ",pixel)
 		var blocked := space.intersect_ray(PhysicsRayQueryParameters3D.create(_passage.lens.global_position,head,8))
 		if blocked.is_empty(): enemy_clear+=1
 		else: print("ENEMY_OBSCURED ",data["id"]," ",ms," ",blocked["collider"].get_parent().name)
-	check(framed==encounters,"incoming enemies remain inside the combat frame %d/%d"%[framed,encounters])
+	check(encounters>0 and framed==encounters,"incoming 3D enemies remain inside the combat frame %d/%d"%[framed,encounters])
 	check(enemy_clear==encounters,"incoming enemy heads clear of architecture %d/%d"%[enemy_clear,encounters])
 	for ms: float in MOMENTS:
 		_reset_notes(ms-2000.)
 		sample(ms)
 		var head := _passage.hero.rig["Head"].global_position+Vector3.UP*.15
 		var obstruction := space.intersect_ray(PhysicsRayQueryParameters3D.create(_passage.lens.global_position,head,8))
-		check(obstruction.is_empty(),"hero head visible at %dms %s"%[ms,str(obstruction.get("position",""))])
-		check(_passage.cast_visible and _passage.printing.visible and not player.visible and not terrain.visible,"shared cast and landscape at %dms"%ms)
+		if _passage.hero.visible:
+			check(obstruction.is_empty(),"hero head visible at %dms %s"%[ms,str(obstruction.get("position",""))])
+		if ms in [7500.,17000.,71500.,116500.]:
+			check(player.visible and terrain.visible and not _passage.printing.visible,"painted route and runner at %dms"%ms)
+		elif ms in [38500.,47500.,79500.]:
+			check(terrain.visible and _passage.printing.visible,"paper and depth share the route during the turn at %dms"%ms)
+		else:
+			check(_passage.cast_visible and _passage.printing.visible and not player.visible and not terrain.visible,"shared cast and landscape at %dms"%ms)
 		if "--shots" in OS.get_cmdline_user_args():
 			for frame in 3: await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(OS.get_environment("STOCKADE_CAPTURE")+"/stockade_%06d.png"%int(ms))

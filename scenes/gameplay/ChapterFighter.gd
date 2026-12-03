@@ -23,7 +23,7 @@ var air := 0.
 var ascent := 0.
 var load_weight := 0.
 const COLUMNS := [-136.,-78.,-34.,0.,34.,78.,136.]
-const ROWS := [-214.,-149.,-107.,-71.,-35.,0.,10.]
+const ROWS := [-214.,-149.,-107.,-71.,-35.,-16.,0.,10.]
 static var pose_grid := PackedVector2Array()
 static var faces := PackedInt32Array()
 var shape := PackedVector2Array()
@@ -33,7 +33,6 @@ var attacks := PackedFloat64Array()
 
 func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
 	launch_from=launch
-	finale=last and chapter==5
 	var kind: String=data["enemy_type"]
 	match chapter:
 		1: form="pole" if kind in ["pole","elite"] else "thrower"
@@ -43,6 +42,10 @@ func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
 			horse=float(data["time_ms"])>=CampaignRider.ENCOUNTER_MS and data["type"]!="parry"
 			if horse: form="general"
 			elif kind in ["pole","elite"]: form="pole"
+	finale=last and horse
+	if GameManager.endless:
+		horse = kind == "rider"
+		form = "general" if horse else (kind if kind in ["knife","captain","pole"] else ("thrower" if data["type"]=="parry" else "pole"))
 	match data["type"]:
 		"parry":
 			for shot: Dictionary in data["volley"]: attacks.append(float(shot["time_ms"])-NoteObject.ARROW_FLIGHT_MS)
@@ -81,7 +84,7 @@ func stroke_frame(ms: float) -> float:
 	var age := ms-after
 	if age< -lead: return 0.
 	var hold_at := -lead*(.46 if form=="captain" else .30)
-	var release := -82. if form=="captain" else -123.
+	var release := -72. if form=="captain" else -106.
 	if age<hold_at: return 24.*smoothstep(-lead,hold_at,age)
 	if age<release: return 24.+8.*smoothstep(hold_at,release,age)
 	return 32.+8.*smoothstep(release,0.,age)
@@ -102,11 +105,14 @@ func paint(canvas: Node2D,note: NoteObject,opacity: float) -> void:
 	var key := roundi(pose)
 	var palm: Array=HANDS.data[form][key]
 	var hit_age := ms-note.feedback_ms
-	var recoil := smoothstep(5.,85.,hit_age)*(1.-smoothstep(85.,280.,hit_age)) if note._grade!="miss" else 0.
+	var recoil := smoothstep(5.,74.,hit_age)*(1.-smoothstep(80.,265.,hit_age)) if note._grade!="miss" else 0.
+	var light := note.is_light_impact()
+	var reaction := InkRun.action_pose(&"light_hit" if light else &"hit",hit_age/(210. if light else 265.)) if note._grade!="miss" else Vector3.ZERO
+	if light: recoil*=.64
 	var frame := Transform2D(.045*recoil,Vector2.ONE*paper_scale,0.,paper_root)
 	var rest := 1.-smoothstep(0.,17.,pose)*(1.-smoothstep(48.,56.,pose))
 	var breath := sin(ms*.00285+float(note.note_data["id"])*2.1)
-	var weight := Vector2(4.2*breath*rest+4.5*recoil,1.8*cos(ms*.0033)*rest+18.*load_weight)
+	var weight := Vector2(4.2*breath*rest+4.5*recoil+15.*reaction.y,1.8*cos(ms*.0033)*rest+18.*load_weight-95.*reaction.x)
 	var reaching := smoothstep(-.64,.60,-ascent)
 	hand=frame*paper_pose(Vector2(palm[0],palm[1]),weight,reaching)
 	canvas.draw_set_transform_matrix(frame)
@@ -128,5 +134,8 @@ func paper_pose(p: Vector2,weight: Vector2,reaching: float) -> Vector2:
 	var shift := weight*trunk
 	shift.y-=air*boot*tuck
 	shift.x+=air*boot*(-p.x*.27-13.*lead*reaching)
+	var ankle := Vector2(lerpf(61.,-54.,lead),-16.)
+	var pitch := air*lerpf(lerpf(.62,.32,reaching),-lerpf(.36,.06,reaching),lead)
+	shift+=((p-ankle).rotated(pitch)-(p-ankle))*(1.-smoothstep(12.,42.,-p.y))
 	shift.x-=load_weight*9.*sin(PI*clampf(-p.y/109.,0.,1.))
 	return p+shift

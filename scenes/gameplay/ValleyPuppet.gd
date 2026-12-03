@@ -6,6 +6,8 @@ const ART := preload("res://assets/art/valley_enemy_parts.png")
 const RIGS := preload("res://assets/art/valley_enemy_rigs.json")
 const ARROW_LENGTH := 165.
 const SAGE_STRIDE := 360. # One complete retreat cycle in the painting's pixels.
+const FAN_REST_ANGLE := -.66
+const FAN_RADIUS := 92. # Painted pixels from the hinge to the rim.
 const NAMES := ["hip","chest","head","ribbon","sleeve","grip","elbow","hand","hem","knee_l","foot_l","knee_r","foot_r"]
 enum { HIP,CHEST,HEAD,RIBBON,SLEEVE,GRIP,ELBOW,HAND,HEM,KNEE_L,FOOT_L,KNEE_R,FOOT_R }
 
@@ -21,6 +23,7 @@ var form_name: StringName
 var atlas: Texture2D
 var fan_open := .7
 var fan_turn := 0.
+var fan_radius := FAN_RADIUS
 var bow_draw := 0.
 var arrow_ready := false
 var bow_pitch := 0.
@@ -68,7 +71,7 @@ func draw(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
 
 func _draw_fan(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
 	var hand := bones[GRIP]*anchor[GRIP]
-	canvas.draw_set_transform_matrix(frame*Transform2D(fan_turn-.66,Vector2.ONE*.80,0.,hand))
+	canvas.draw_set_transform_matrix(frame*Transform2D(fan_turn+FAN_REST_ANGLE,hand))
 	# The painting opens straight up. Only the on-screen ribs fold and turn.
 	var pin := Vector2(724+181,200)
 	var points := PackedVector2Array([Vector2.ZERO])
@@ -77,7 +80,7 @@ func _draw_fan(canvas: CanvasItem, frame: Transform2D, tint: Color) -> void:
 	for i in 19:
 		var angle := lerpf(-PI,0.,float(i)/18.)
 		var folded := -PI*.5+(angle+PI*.5)*fan_open
-		points.append(Vector2.from_angle(folded)*115.)
+		points.append(Vector2.from_angle(folded)*fan_radius)
 		texcoords.append((pin+Vector2.from_angle(angle)*115.)/ART.get_size())
 		if i>0: indices.append_array(PackedInt32Array([0,i,i+1]))
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),indices,points,
@@ -128,8 +131,8 @@ func archer_pose(ms: float, pull: float, release: float, receive: float, hurt: f
 	var rear := Vector2(-side*17.,-39.)*airborne
 	joint(KNEE_L,hip*.48+Vector2(-11.,-2.)*receive+Vector2(-6.,1.)*pull+Vector2.DOWN*sole_heights.x*.57+lead*.65)
 	joint(KNEE_R,hip*.43+Vector2(12.,4.)*hurt+Vector2(5.,-3.)*release+Vector2.DOWN*sole_heights.y*.57+rear*.69)
-	joint(FOOT_L,Vector2.DOWN*sole_heights.x+lead,.13*airborne)
-	joint(FOOT_R,Vector2.DOWN*sole_heights.y+Vector2(7.,-6.)*hurt+rear,-.22*airborne)
+	joint(FOOT_L,Vector2.DOWN*sole_heights.x+lead,-lerpf(.37,.06,reaching)*airborne)
+	joint(FOOT_R,Vector2.DOWN*sole_heights.y+Vector2(7.,-6.)*hurt+rear,.55*airborne)
 	bow_draw = pull
 	bow_pitch = -.16+.13*pull-.30*hurt
 	var bow_frame := Transform2D(bow_pitch,anchor[GRIP]+grip_shift)
@@ -150,6 +153,7 @@ const SAGE_BODY: Array[Vector4] = [
 	Vector4(2,-5,-.09,-46), Vector4(4,0,-.08,-39), Vector4(14,39,-.16,-26), Vector4(2,4,0,0)]
 
 func sage_pose(ms: float, step: float, route_phase: float, prep: float, cast: float, recoil: float, bow: float, low_sweep: float, planted := Vector4.ZERO) -> void:
+	fan_radius = FAN_RADIUS
 	var wind := sin(ms*.008)
 	var flight := clampf((route_phase-.08)/.84,0.,1.)
 	var leap := InkRun.leap_weight(route_phase)
@@ -194,7 +198,7 @@ func sage_pose(ms: float, step: float, route_phase: float, prep: float, cast: fl
 	joint(HEM,hip+Vector2(3.*wind+.58*body.w+9.*cast,3.*sin(ms*.008-.7)+body.w-.36*body.y),.024*wind+.0040*body.w)
 	joint(KNEE_L,hip*.40+feet[0]*.57+Vector2(-29.*opened-.54*maxf(0.,body.y),-23.*opened))
 	joint(KNEE_R,hip*.40+feet[1]*.56+Vector2(-17.*opened-.43*maxf(0.,body.y),-28.*opened))
-	joint(FOOT_L,feet[0],-.36*opened)
-	joint(FOOT_R,feet[1],.24*passing)
+	joint(FOOT_L,feet[0],-.60*opened)
+	joint(FOOT_R,feet[1],.32*opened*(1.-smoothstep(.52,.91,flight)))
 	fan_open = clampf(.54+.42*prep+.37*cast-.31*recoil-.46*bow,.09,1.)
 	fan_turn = -.15+.13*carried+.38*prep+lerpf(-.79,-1.33,low_sweep)*cast+.40*recoil+.58*bow+.10*passing+.025*counter

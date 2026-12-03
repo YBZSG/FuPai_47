@@ -1,0 +1,9 @@
+{
+  "Version": 3,
+  "Meta": {"Duration":1,"Fps":60,"Loop":false,"AreBeziersRestricted":true,"CurveCount":2,"TotalSegmentCount":10,"TotalPointCount":32,"UserDataCount":0,"TotalUserDataSize":0,"FadeInTime":0,"FadeOutTime":0},
+  "Curves": [
+    {"Target":"Parameter","Id":"ParamGesture","Segments":[0,0,1,0.043333,0,0.086667,0.022058,0.13,0.044,1,0.2,0.079445,0.27,0.167513,0.34,0.255,1,0.453333,0.396645,0.566667,0.699216,0.68,0.817,1,0.743333,0.88282,0.806667,0.933776,0.87,0.961,1,0.913333,0.979627,0.956667,1,1,1]},
+    {"Target":"Parameter","Id":"ParamFootTransfer","Segments":[0,0,1,0.05,0,0.1,0.02366,0.15,0.05,1,0.21,0.081608,0.27,0.191028,0.33,0.276,1,0.413333,0.394017,0.496667,0.573551,0.58,0.682,1,0.65,0.773097,0.72,0.866981,0.79,0.91,1,0.86,0.953019,0.93,1,1,1]}
+  ],
+  "UserData": []
+}

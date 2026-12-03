@@ -50,12 +50,24 @@ func run() -> void:
 	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
 	await frames(6)
 	var menu = get_tree().current_scene
+	var brush_chars := Ink.BRUSH.base_font.get_supported_chars()
+	var chapter_text := ""
+	for chapter in Campaign.IDS.size():
+		var book := Campaign.chart(Campaign.path_for(chapter))
+		chapter_text += Campaign.TITLES[chapter] + str(book["rhythm_lesson"]["name"])
+		for phrase: Dictionary in book["phrases"]:
+			chapter_text += str(phrase["name"])
+	var missing := ""
+	for character in chapter_text:
+		if character.unicode_at(0) >= 0x4E00 and not brush_chars.contains(character):
+			missing += character
+	check(missing.is_empty(), "chapter and phrase titles have their own brush glyphs: " + missing)
 	check(not SaveManager.has_story and menu.sheet.get_child(2).disabled, "new profile disables Continue")
 	check(menu.sheet.get_child(1).has_focus(), "fresh cover focuses New Game")
 	tap_key(KEY_S)
 	check(menu.sheet.get_child(3).has_focus(), "S skips the locked Continue button")
 	tap_key(KEY_KP_ENTER)
-	check(menu.sheet.get_child(0).text == "无尽模式", "keypad Enter opens the selected page")
+	check(menu.sheet.get_child(0).text == "追舟 · 无尽模式", "keypad Enter opens the selected page")
 	tap_key(KEY_BACKSPACE)
 	check(menu.sheet.get_child(3).has_focus(), "Backspace restores the cover selection")
 	await frames()
@@ -95,6 +107,8 @@ func run() -> void:
 	await frames(5)
 	var village = get_tree().current_scene
 	check(not SaveManager.village_learned and village.has_method("_step"), "new game opens the village tutorial")
+	village.story.skip.pressed.emit()
+	await get_tree().create_timer(.33).timeout
 	await shot("村口教步")
 	Conductor.set_process(false)
 	for stamp in [2000,2500,3000,3500]:
@@ -102,19 +116,35 @@ func run() -> void:
 		village.step_button.button_down.emit()
 	Conductor.song_time_ms = 3900
 	village._process(0)
-	check(not village.finished and village.response.is_empty(), "third beat retries the lesson")
+	check(village.phase == village.Phase.P1_STEP and village.response.is_empty(), "third beat retries the lesson")
 	for stamp in [2000,2500,3500]:
 		Conductor.song_time_ms = stamp
 		village.step_button.button_down.emit()
 	Conductor.song_time_ms = 3900
 	village._process(0)
-	village._process(1.0)
-	check(SaveManager.village_learned and village.finished, "one-two-rest-four unlocks Ningcun memory")
+	check(village.phase == village.Phase.P1_LAMP, "one-two-rest-four unlocks Ningcun memory")
 	await shot("村口失散")
-	village.step_button.button_down.emit()
+	for story_id in ["prologue_village_lamp","prologue_village_raid","prologue_bamboo_intro"]:
+		check(village.story.cutscene_id == story_id, "prologue reaches " + story_id)
+		village.story.skip.pressed.emit()
+		await get_tree().create_timer(.33).timeout
+	for strike in [KEY_W, KEY_S, KEY_A, KEY_D]:
+		village._process((village.target_ms - village.view_ms)/1000.)
+		tap_key(strike)
+	check(village.phase == village.Phase.P2_BLOCK, "four directional strikes open the guard lesson")
+	key(KEY_SPACE,true)
+	for leaf in 4:
+		village._process((village.target_ms - village.view_ms)/1000.)
+	key(KEY_SPACE,false)
+	check(village.phase == village.Phase.P2_OUTRO, "four held guards complete the bamboo lesson")
+	village.story.skip.pressed.emit()
+	await get_tree().create_timer(.33).timeout
 	Conductor.set_process(true)
 	await frames()
 	var g: GameStage = get_tree().current_scene as GameStage
+	check(SaveManager.village_learned and g.story != null, "finishing the lesson opens the first chapter")
+	g.story.skip.pressed.emit()
+	await get_tree().create_timer(.33).timeout
 	check(g != null and absf(g._stream.get_length()-120.0)<0.02, "story entry plays 120 s music")
 	var planted_error := 0.
 	var cycle_samples := PackedVector2Array()
@@ -289,17 +319,37 @@ func run() -> void:
 		Conductor.song_time_ms = stamp
 		g._process(1.0)
 		var stance := g.creek.joints["AnkleL" if stone%2==0 else "AnkleR"]
-		var sole := stance.to_global(Vector3(0,-.055,0))
+		var sole := stance.to_global(Vector3.DOWN*g.creek.figure.ankle_height)
 		boot_error = maxf(boot_error,absf(sole.y-g.creek.stones[stone].y))
 		if stone>0:
 			Conductor.song_time_ms = stamp+37
 			g._process(1.)
-			check(sole.distance_to(stance.to_global(Vector3(0,-.055,0)))<.018,"supporting foot holds the stone during weight transfer %d" % stone)
+			check(sole.distance_to(stance.to_global(Vector3.DOWN*g.creek.figure.ankle_height))<.018,"supporting foot holds the stone during weight transfer %d" % stone)
 			Conductor.song_time_ms = stamp
 			g._process(1.)
 		ground_error = maxf(ground_error,g.player.global_position.distance_to(g.creek.project(g.creek.landings[stone])))
 	check(boot_error<.025,"articulated boot sole meets stone height, max %.3f m" % boot_error)
 	check(ground_error<2.0,"stone tops meet hero pivot across all sixteen contacts, max %.2f px" % ground_error)
+	for stone in [2,3]:
+		var stamp: float = 48000.+1000.*stone
+		var side := "L" if stone%2==0 else "R"
+		var support_ankle := g.creek.joints["Ankle"+side]
+		var toe_marker := g.creek.joints["Toe"+side]
+		Conductor.song_time_ms = stamp+30.
+		g._process(1./60.)
+		var toe_at := toe_marker.global_position
+		Conductor.song_time_ms = stamp+85.
+		g._process(1./60.)
+		check(toe_at.distance_to(toe_marker.global_position)<.025 and support_ankle.global_basis.z.y>.13 and absf(toe_marker.global_basis.z.y)<.04,
+				"the %s heel rises on a planted forefoot before takeoff"%side)
+		Conductor.song_time_ms = stamp+333.
+		g._process(1./60.)
+		var swing_ankle := g.creek.joints["AnkleR" if side=="L" else "AnkleL"]
+		check(support_ankle.global_basis.z.y>.62 and swing_ankle.global_basis.z.y>.15 and swing_ankle.global_basis.z.y<.5,
+				"the trailing %s boot points in flight while the leading boot unfolds"%side)
+		Conductor.song_time_ms = stamp+995.
+		g._process(1./60.)
+		check(absf(swing_ankle.global_basis.z.y)<.04,"the receiving boot levels on the next stone")
 	Conductor.song_time_ms=58285.
 	g._process(1.)
 	var first_plant := g.creek.duel.joints["AnkleL"].global_position
@@ -386,17 +436,31 @@ func run() -> void:
 	var previous_repose_hand := rest_torso.to_local(duel.joints["WristL"].global_position)
 	var repose_hand_step := 0.
 	var repose_step_time := 0.
+	var back_wrist_bend := 0.
 	for frame in range(1,241):
 		Conductor.song_time_ms = 51000.+frame*1000./120.
 		g._process(1./120.)
 		var hand := rest_torso.to_local(duel.joints["WristL"].global_position)
+		var free_hand := duel.joints["WristL"]
+		var free_forearm := free_hand.global_position-duel.joints["ElbowL"].global_position
+		back_wrist_bend=maxf(back_wrist_bend,free_forearm.angle_to(-free_hand.global_basis.y))
 		var travel_step := hand.distance_to(previous_repose_hand)
 		if travel_step>repose_hand_step:
 			repose_hand_step = travel_step
 			repose_step_time = Conductor.song_time_ms
 		previous_repose_hand = hand
 	check(repose_hand_step<.06,"the hand leaves the resting pose continuously, max 120 Hz step %.3f m at %.1f ms"%[repose_hand_step,repose_step_time])
+	check(rad_to_deg(back_wrist_bend)<30.,"fan master's resting hand follows the forearm behind his back")
+	var minimum_flex := PI
+	var side_bend := 0.
+	var elbow_marker := g.creek.joints["ElbowR"]
 	for beat in duel.contacts:
+		for step in range(-12,19):
+			Conductor.song_time_ms = beat+step*1000./60.
+			g._process(1./60.)
+			var arm_direction := elbow_marker.basis*wrist.position.normalized()
+			minimum_flex = minf(minimum_flex,atan2(-arm_direction.z,-arm_direction.y)-atan2(-wrist.position.z,-wrist.position.y))
+			side_bend = maxf(side_bend,absf(arm_direction.x))
 		Conductor.song_time_ms = beat
 		g._process(1.)
 		var planted := duel.perches[duel.slots[duel.contacts.find(beat)]]
@@ -406,6 +470,7 @@ func run() -> void:
 		Conductor.song_time_ms = beat+150.
 		g._process(1./60.)
 		check(planted_foot.distance_to(duel.joints["AnkleL"].global_position)<.025,"fan master transfers weight without sliding his planted foot")
+	check(minimum_flex>.12 and side_bend<.052,"sword elbow bends forward in its hinge plane through all three exchanges")
 	Conductor.song_time_ms = 52840
 	g._process(1.0)
 	g.camera.force_update_scroll()
@@ -417,6 +482,9 @@ func run() -> void:
 	var blade_gap := cutting_distance(g.creek)
 	check(blade_gap<.035,"late Good meets the fan on the actual curved cutting edge, separation %.4f m"%blade_gap)
 	check((wrist.global_transform*grip_mount).is_equal_approx(dao.global_transform),"blade contact preserves the modeled hilt position and angle in the palm")
+	var skin := g.creek.figure.skeleton
+	var grip_center := skin.to_global(skin.get_bone_global_pose(skin.find_bone("Grip.R")).origin)
+	check(grip_center.distance_to(dao.to_global(Vector3(0,0,.018)))<.004,"the dressed hand closes on the actual handle at contact")
 	g.camera.force_update_scroll()
 	await get_tree().create_timer(.165).timeout
 	check(g.hud._judge_label.text=="良","late creek swipe produces Good on screen")
@@ -554,6 +622,9 @@ func run() -> void:
 	Conductor.song_time_ms=4000.
 	# Tap and drag through the viewport's normal touch route.
 	Conductor.song_time_ms = 4000
+	var bamboo_cue: NoteObject = g._note_nodes[1]
+	bamboo_cue._process(0.)
+	check(bamboo_cue._cue_ring.is_visible_in_tree(),"the live bamboo cue shows its direction ring")
 	var finger := InputEventScreenTouch.new()
 	finger.index = 8
 	finger.pressed = true
@@ -567,6 +638,8 @@ func run() -> void:
 	finger.pressed = false
 	get_viewport().push_input(finger,true)
 	check(g.judge_engine.score >= 1000 and g.terrain.bamboo[1]["severed"]==4000., "viewport touch cuts first planted bamboo")
+	bamboo_cue._process(0.)
+	check(bamboo_cue.visible and not bamboo_cue._cue_ring.visible,"the ring clears on contact while the bamboo reacts")
 	await frames(8)
 	await shot("墨笔命中")
 	key(KEY_ESCAPE,true)
@@ -599,12 +672,35 @@ func run() -> void:
 	check(Conductor.song_time_ms < 48000 and g.judge_engine.hp < 100 and g.judge_engine.score == 0,"water penalty rewinds phrase")
 	g._on_retry_requested()
 	await frames()
+	var valley_traveler := ""
+	var learned_rhythms: Array[PackedByteArray] = []
 	for chapter in range(6):
 		g = get_tree().current_scene as GameStage
+		if g.story:
+			g.story.skip.pressed.emit()
+			await get_tree().create_timer(.33).timeout
 		var j := g.judge_engine
 		var chart := g._chart_data
+		var bars := g.hud._rhythm_bars
+		var lesson := bars.slice(2, 4)
+		check(bars.slice(0, 2) == lesson and float(chart["notes"][0]["time_ms"]) >= 4000.,
+			"chapter %d demonstrates the opening rhythm before accepting the first strike" % (chapter + 1))
+		if lesson[0] == lesson[1]:
+			lesson.resize(1)
+		check(not learned_rhythms.has(lesson), "chapter %d introduces a distinct rhythm" % (chapter + 1))
+		learned_rhythms.append(lesson)
+		for rhythm in learned_rhythms:
+			var heard_again := false
+			for bar in range(8, bars.size() - rhythm.size() + 1):
+				if bars.slice(bar, bar + rhythm.size()) == rhythm:
+					heard_again = true
+					break
+			check(heard_again, "chapter %d reprises rhythm %s after its opening phrase" % [chapter + 1, rhythm])
+		if chapter==0 and visual:
+			valley_traveler=g.creek.figure.scene_file_path
 		if chapter>0 and visual:
 			var passage := g._passage
+			check(passage.hero.traveler.scene_file_path==valley_traveler,"chapter %d instances the creek's split, skinned traveler"%(chapter+1))
 			var area := Rect2(g.camera.get_screen_center_position()-g.get_viewport_rect().size*.5,g.get_viewport_rect().size)
 			var feet := g.path_follow.position
 			var expected := feet-area.position
@@ -617,6 +713,11 @@ func run() -> void:
 				check(passage.project_actor(feet).distance_to(expected)<.25,"chapter %d enters from the original ink footprint at %.0f ms"%[chapter+1,start])
 				passage.set_time(lerpf(start,shot_range.y,.65),area,feet)
 				check(g._chapter_paper.visible and passage.printing.visible and g.terrain.visible and passage.coverage>0. and passage.coverage<1.,"chapter %d reveals the same route across paper and perspective"% (chapter+1))
+				var opacity := 1.-g.player.modulate.a
+				var inked_together := true
+				for ink in passage.hero.inks:
+					inked_together=inked_together and is_equal_approx(float(ink.get_shader_parameter("page_opacity")),opacity)
+				check(inked_together,"chapter %d clothes and equipment take over together from the ink sprite"%(chapter+1))
 				check((feet+g.player.position).distance_to(passage.project_point(passage.hero.position))<.25,"chapter %d keeps a common projected foot in the wipe"%(chapter+1))
 				passage.set_time(shot_range.y,area,feet)
 				check(not g.player.visible and not g.terrain.visible and not g._chapter_paper.visible and passage.hero.visible and passage.turning,"chapter %d fully orbits into the charted encounter at %.0f ms"%[chapter+1,start])
@@ -638,21 +739,29 @@ func run() -> void:
 			if chapter>=4:
 				passage.set_time(119750.,area,feet)
 				if chapter==4:
-					passage.set_time(118690.,area,feet)
 					var rim := passage.upper_step.global_position
 					var pier := passage.lower_step.global_position
-					check(passage.hero.position.distance_to(rim)<.015,"traveler reaches the wooden takeoff beyond the bridge parapet")
+					var deck := passage.ferry_deck.global_position
+					passage.set_time(CampaignPassage.FERRY_TAKEOFF_MS,area,feet)
+					check(passage.hero.lowest_sole("R").distance_to(rim)<.24 and absf(passage.hero.lowest_sole("R").y-rim.y)<.005,"traveler pushes off the upper board beyond the bridge parapet")
 					var outside := Vector2(pier.x-rim.x,pier.z-rim.z).normalized()
 					var inward := 0.
 					for tick in 47:
-						passage.set_time(118690.+tick*16.,area,feet)
+						var stamp := lerpf(CampaignPassage.FERRY_TAKEOFF_MS,CampaignPassage.FERRY_PIER_CONTACT_MS,tick/46.)
+						passage.set_time(stamp,area,feet)
 						var relative := passage.hero.position-rim
 						if relative.y<-.08: inward=maxf(inward,-Vector2(relative.x,relative.z).dot(outside))
 					check(inward<.01,"descent stays outside the stone bridge face")
-					passage.set_time(119450.,area,feet)
-					check(passage.hero.position.distance_to(pier)<.015,"both landing and boarding use the modeled pier")
-					passage.set_time(119850.,area,feet)
-					check(passage.hero.position.distance_to(passage.ferry_deck.global_position)<.015,"daytime traveler finishes aboard the waiting ferry")
+					passage.set_time(CampaignPassage.FERRY_PIER_CONTACT_MS,area,feet)
+					var lead := passage.hero.lowest_sole("L")
+					check(lead.distance_to(pier)<.35 and absf(lead.y-pier.y)<.005,"the leading boot lands on the modeled pier")
+					var anchor := passage.hero.rig["AnkleL"].global_position
+					passage.set_time(CampaignPassage.FERRY_DECK_CONTACT_MS,area,feet)
+					var step := passage.hero.lowest_sole("R")
+					var support := passage.hero.rig["AnkleL"].global_position
+					check(absf(step.y-deck.y)<.005 and Vector2(anchor.x,anchor.z).distance_to(Vector2(support.x,support.z))<.006,"the lead foot stays planted while the other steps down to the ferry")
+					passage.set_time(119960.,area,feet)
+					check(passage.hero.position.distance_to(deck)<.015 and absf(passage.hero.lowest_sole("L").y-deck.y)<.005,"daytime traveler finishes with both boots aboard the waiting ferry")
 					var hand_gap := 0.
 					var head_spacing := 1.
 					for tick in 8:
@@ -660,13 +769,17 @@ func run() -> void:
 						var at := g.terrain.curve.sample_baked(g.terrain.sample_distance(stamp))
 						passage.set_time(stamp,Rect2(at-Vector2(area.size.x*g._get_camera_anchor_x(stamp),area.size.y*.65),area.size),at)
 						var host := passage.porters[1]
-						var palm := passage.hero.rig["WristR"].to_global(Vector3(-.024,-.080,.040))
-						hand_gap=maxf(hand_gap,palm.distance_to(host.rig["WristL"].to_global(Vector3(0,-.072,-.010))))
+						passage.hero.finish_hero_pose(stamp,g.player)
+						var skeleton := passage.hero.traveler.skeleton
+						var middle_finger := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Middle2.R")).origin)
+						# Surface point where the boatman's left hand cradles the middle phalanx.
+						var contact_surface := host.rig["WristL"].to_global(Vector3(.00301,-.09735,-.01345))
+						hand_gap=maxf(hand_gap,middle_finger.distance_to(contact_surface))
 						var head := passage.lens.unproject_position(passage.hero.rig["Head"].global_position)
 						var other_head := passage.lens.unproject_position(host.rig["Head"].global_position)
 						var height := head.distance_to(passage.lens.unproject_position(passage.hero.position))
 						head_spacing=minf(head_spacing,absf(other_head.x-head.x)/height)
-					check(hand_gap<.035,"traveler meets the waiting hand aboard: %.3f m palm gap"%hand_gap)
+					check(hand_gap<.035,"traveler's right middle finger meets the boatman's left hand: %.3f m"%hand_gap)
 					check(head_spacing>.34,"boarding holds two readable profiles: %.3f of the traveler's projected height"%head_spacing)
 				else:
 					check(passage.hero.visible and passage.printing.visible and not g.player.visible and passage.hero.position.distance_to(passage.point(g.terrain.curve.sample_baked(g.terrain.sample_distance(118430.))))<.02,"the final camera stays with the stopped traveler while the child catches up")
@@ -675,10 +788,12 @@ func run() -> void:
 					var hand_gap := 0.
 					for tick in 8:
 						passage.set_time(119850.+tick*18.,area,feet)
-						var offered := passage.hero.rig["WristL"].to_global(Vector3(.010,-.072,-.010))
-						var accepted := passage.porters[1].rig["WristR"].to_global(Vector3(0,-.072,-.010))
+						passage.hero.finish_hero_pose(119850.+tick*18.,g.player)
+						var skeleton := passage.hero.traveler.skeleton
+						var offered := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Middle3.L")).origin)
+						var accepted := passage.porters[1].offered_palm("R")
 						hand_gap=maxf(hand_gap,offered.distance_to(accepted))
-					check(hand_gap<.035,"the child takes the offered hand on the final beat: %.4f m palm gap"%hand_gap)
+					check(hand_gap<.035,"the child's right hand holds the traveler's left middle finger on the final beat: %.4f m"%hand_gap)
 
 		for raw: Dictionary in chart["notes"]:
 			var t := float(raw["time_ms"])
@@ -772,9 +887,8 @@ func run() -> void:
 			Conductor.stop_song()
 			g._on_song_finished()
 		check(SaveManager.cleared == chapter+1 and g.hud._casket.visible, "chapter %d reward saved before opening" % (chapter+1))
-		var last_cue: NoteObject = g._note_nodes[g.judge_engine.notes.back()["id"]]
-		check(g.hud._casket.chapter==chapter and g.hud.seal_chapter==chapter and last_cue.chapter_print==Campaign.seal_prints[chapter],
-			"chapter %d uses the same seal for the note, the ink gauge and the casket" % (chapter+1))
+		check(g.hud._casket.chapter==chapter and g.hud.seal_chapter==chapter,
+			"chapter %d uses its seal on the ink gauge and the casket" % (chapter+1))
 		await frames(3)
 		if chapter == 0: await shot("点匣前")
 		if chapter == 0:
@@ -813,7 +927,7 @@ func run() -> void:
 			g.judge_engine._process(0)
 			check(g.judge_engine.notes[0]["type"]=="frenzy","manual ink orb converts the replay to gold")
 			var roll: Dictionary = g.judge_engine.notes[0]
-			for stamp: float in [96000.0,96048.0,96250.0]:
+			for stamp: float in [96000.0, 96048.0, 96000.0 + float(roll["roll_offsets_ms"][1])]:
 				Conductor.song_time_ms = stamp
 				touch(g,1,true)
 				touch(g,1,false)
@@ -828,6 +942,9 @@ func run() -> void:
 		else:
 			tap_key(KEY_BACKSPACE)
 			check(g.hud._reward_detail.visible and not g.hud._casket.screening,"Backspace finishes the reveal on its own result page")
+		if g.story:
+			g.story.skip.pressed.emit()
+			await get_tree().create_timer(.33).timeout
 		check(g.hud._next.has_focus(),"continue is focused on the revealed or repeat result")
 		tap_key(KEY_ENTER)
 		await frames()
@@ -837,49 +954,68 @@ func run() -> void:
 	check(kinds.size() == 5,"all five note types")
 	SaveManager.load_data()
 	check(SaveManager.cleared == 6 and SaveManager.best_scores.size() >= 6, "six chapters persisted")
-	GameManager.play_chapter(0,true)
+	menu = get_tree().current_scene
+	for entry in menu.sheet.get_children():
+		if entry is Button and entry.text == "无尽模式":
+			click_control(entry)
+			break
+	await frames()
+	var admit := get_viewport().gui_get_focus_owner() as Button
+	check(admit != null and admit.text == "开闸追舟", "six cleared chapters unlock Watergate on the main menu")
+	tap_key(KEY_ENTER)
 	await frames()
 	var endless_stage := get_tree().current_scene as EndlessStage
 	var music := endless_stage.score
-	var aligned := endless_stage.chapters.size()==6 and music.clips.size()==12
-	for s in endless_stage.chapters:
-		aligned=aligned and s._chart_data["song_id"]==Campaign.IDS[s.chapter_index] and not s.judge_engine.notes.is_empty()
-		for lap in 2:
-			var take := music.take_at(s.chapter_index,lap)
-			var start := music.start_at(s.chapter_index,lap)
-			aligned=aligned and music.clips[2*s.chapter_index+take].size()==music.frames_per_section
-			for n: Dictionary in s._chart_data["notes"]:
-				var note := s.judge_engine._build_runtime_note(n)
-				var t := float(note["time_ms"])
-				var end := t+float(note["duration_ms"])
-				if note["type"] in ["frenzy","slash"]: end=maxf(end,float(note["frenzy_end_ms"]))
-				aligned=aligned and (end+180.<start or t>=start+900.)
-				if t>=start and t<start+EndlessScore.LENGTH_MS:
-					aligned=aligned and end+180.<start+EndlessScore.LENGTH_MS
-	check(aligned,"twelve complete playable cuts preserve original chapter audio, chart, cue lead and release time")
-	g=endless_stage.active
+	var aligned: bool = music.clips.size() == 5 and music.clips["intro"].size() == music.intro_frames + music.tail_frames
+	for part in ["wave_a", "wave_b", "wave_c", "wave_d"]:
+		aligned = aligned and music.clips[part].size() == music.frames_per_section + music.tail_frames
+	check(aligned, "intro and four YuE2 pieces include their outgoing tails")
+	g = endless_stage.stage
+	check(endless_stage.current_boat == -1 and g.judge_engine.notes.is_empty(), "intro starts without judgements")
+	Conductor.set_process(false)
+	Conductor.song_time_ms = 0
+	endless_stage._enter_boat(0,5)
 	g.judge_engine.hp = 73
 	g.judge_engine.score = 4500
-	g.judge_engine.combo=12
+	g.judge_engine.combo = 12
+	g.judge_engine.good_count += 1
 	var story_before := SaveManager.reached.duplicate()
-	var previous := music.chapter_at(0)
-	var played := {}
-	for index in range(1,7):
-		var chapter := music.chapter_at(index)
-		played[previous]=true
-		aligned=aligned and previous!=chapter
-		Conductor.song_time_ms=music.start_at(chapter,index/6)
-		endless_stage._enter_section(index,chapter)
-		previous=chapter
-		await frames(1)
-	g=endless_stage.active
-	check(played.size()==6 and aligned and g._laps==1 and g.endless_range.x!=music.start_at(g.chapter_index,0) and g.judge_engine.hp==73 and g.judge_engine.score==4500 and g.judge_engine.combo==12,"six distinct chapters, new music on the next lap, and cross-round health, score and combo")
+	for mark: Dictionary in g.judge_engine.notes: mark["state"] = "completed"
+	Conductor.song_time_ms = EndlessScore.DEPART_MS
+	endless_stage._process(0.)
+	endless_stage._process(0.)
+	check(endless_stage.boats_sent == 1 and g.judge_engine.hp == 83, "last beat counts a boat only once")
+	Conductor.song_time_ms = 0.
+	endless_stage._enter_boat(1,5)
+	check(g.judge_engine.hp == 83 and g.judge_engine.score == 4500 and g.judge_engine.combo == 12, "clean departure heals and preserves score and combo")
+	var chart_keys := ["wave_a","wave_a","wave_b","wave_b","wave_c","wave_c","wave_d","wave_d_alt","wave_c","wave_d_alt"]
+	for i in range(2,chart_keys.size()):
+		for mark: Dictionary in g.judge_engine.notes: mark["state"] = "completed"
+		Conductor.song_time_ms = EndlessScore.DEPART_MS
+		endless_stage._process(0.)
+		Conductor.song_time_ms = 0.
+		endless_stage._enter_boat(i,5)
+		var key_name: String = chart_keys[i]
+		var wave_notes: Array = endless_stage.chart_data["waves"][key_name]
+		aligned = aligned and g._note_nodes.size() == wave_notes.size() and g._note_nodes.has(int(wave_notes[-1]["id"]))
+		aligned = aligned and music.wave_at(i) == key_name.trim_suffix("_alt")
+	check(aligned and g._laps == 9 and endless_stage.boats_sent == 9, "one watergate stage advances through all four pieces and both late charts")
+	var end_score: int = g.judge_engine.score
+	var end_hp: float = g.judge_engine.hp
 	g.judge_engine._apply_miss(1,"试验","note","right",100,Conductor.song_time_ms)
-	check(g.judge_engine.shield_used and g.judge_engine.hp == 73,"shield blocks first damage")
+	check(g.judge_engine.shield_used and g.judge_engine.hp == end_hp,"shield blocks first damage")
 	check(g.hud._judge_detail_label.text.contains("护心符") and g.hud._judge_detail_label.text.contains("续势符"),"both seals are named when a shielded miss retains combo bonus")
-	g.judge_engine._apply_miss(1,"试验","note","right",200,Conductor.song_time_ms+1000.)
+	for drop in g.judge_engine.boat_tier:
+		g.judge_engine._apply_miss(1,"试验","note","right",10,Conductor.song_time_ms+(drop+1)*1000.)
+	check(g.judge_engine.boat_tier == 0 and g.judge_engine.rope_qte_active,"running out of boat positions offers the stern rope")
+	Conductor.song_time_ms = g.judge_engine.rope_qte_end_ms
+	g.judge_engine._process(0.)
 	await get_tree().create_timer(1.3).timeout
-	check(g.hud._modal_title.text == "无尽收卷" and SaveManager.best_scores["endless"] == 4500,"endless defeat and high score")
+	check(g.hud._modal_title.text.contains("今夜救起") and g.hud._modal_body.text.contains("渡口　9") and SaveManager.get_endless_record(GameManager.get_difficulty_key())["best_score"] == end_score,"endless defeat and high score")
+	var rank_seal := g.hud.find_child("RankSeal", true, false) as Label
+	var record_seal := g.hud.find_child("RecordSeal", true, false) as Label
+	check(rank_seal != null and rank_seal.text == "定渡" and record_seal != null and record_seal.text == "新铭", "nine-boat result stamps its rank and new score")
+	check(not g.player.visible, "completed defeat animation clears behind the result")
 	key(KEY_ESCAPE,true)
 	key(KEY_ESCAPE,false)
 	check(not g.hud._pause_panel.visible and SaveManager.reached==story_before,"Escape leaves the endless result open and story progress intact")

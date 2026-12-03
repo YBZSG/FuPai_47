@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="Traveler.glb" id="1"]
+[ext_resource type="Script" path="TravelerCloth.gd" id="2"]
+
+[node name="Traveler" instance=ExtResource("1")]
+
+[node name="GarmentMotion" type="SkeletonModifier3D" parent="Traveler/Skeleton3D"]
+script = ExtResource("2")
+
+[node name="RightGrip" type="BoneAttachment3D" parent="Traveler/Skeleton3D"]
+bone_name = "Grip.R"
+
+[node name="LeftGrip" type="BoneAttachment3D" parent="Traveler/Skeleton3D"]
+bone_name = "Grip.L"

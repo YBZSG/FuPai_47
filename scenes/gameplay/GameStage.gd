@@ -4,6 +4,7 @@ extends Node2D
 ## 主游玩场景：管理 Path2D 路线、水墨背景绘制、摄像机锚点、音符生成、音效与战败遮罩演出
 
 const NOTE_SCENE: PackedScene = preload("res://scenes/gameplay/NoteObject.tscn")
+const STORY_SCENE := preload("res://scenes/story/StoryCutscene.tscn")
 
 @onready var path_2d: Path2D = $RoutePath
 @onready var path_follow: PathFollow2D = $RoutePath/PlayerFollow
@@ -15,8 +16,15 @@ const NOTE_SCENE: PackedScene = preload("res://scenes/gameplay/NoteObject.tscn")
 @onready var hud: GameHUD = $HUD
 
 var _chart_data: Dictionary = {}
+var path_camera: PathCameraRig
+var _rhythm_lane: RhythmLane
+var _performance: PerformancePlayer
+var _rhythm_lesson: Dictionary = {}
 var chapter_index := 0
 var endless_range := Vector2.ZERO
+var endless_result_provider: Callable = Callable()
+var _endless_anchor_bias: float = 0.0
+var _endless_anchor_target: float = 0.0
 var _speed_segments: Array[Dictionary] = []
 var _phrases: Array[Dictionary] = []
 var _note_nodes: Dictionary = {} ## note_id (int) -> NoteObject
@@ -39,6 +47,11 @@ var _defeat_mask_alpha: float = 0.0
 var terrain: RouteTerrain
 var creek: CreekCrossing
 var _stage_cleared: bool = false
+var story: StoryCutscene
+var _outro_id := ""
+var _story_camera: Tween
+var _story_zoom := Vector2.ONE
+var _story_offset := Vector2.ZERO
 
 
 var _stream: AudioStream
@@ -75,10 +88,24 @@ func _ready() -> void:
 	figure_ink.shader = preload("res://scenes/gameplay/PaperFigure.gdshader")
 	figure_ink.set_shader_parameter("night", chapter_index in [3,5])
 	player.material = figure_ink
-	_chart_data = Campaign.chart(Campaign.path_for(chapter_index) if endless_range!=Vector2.ZERO else GameManager.current_chart_path)
-	_valley = _chart_data["song_id"] == "valley"
+	_chart_data = GameManager.editor_session["chart"] if GameManager.editor_preview else Campaign.chart("res://data/charts/endless_chasing_boat.json" if endless_range!=Vector2.ZERO else GameManager.current_chart_path)
+	_chart_data = ChartDocument.gameplay_data(_chart_data)
+	var performance: Dictionary = _chart_data.get("performance", {})
+	if not performance.get("events", []).is_empty():
+		_performance = PerformancePlayer.new()
+		_performance.z_index = 19
+		add_child(_performance)
+		_performance.configure(performance)
+	if _chart_data.has("hit_point_offset"):
+		_rhythm_lane = RhythmLane.new()
+		_rhythm_lane.z_index = 23
+		add_child(_rhythm_lane)
+	_rhythm_lesson = _chart_data.get("rhythm_lesson", {})
+	if not _rhythm_lesson.is_empty():
+		hud.set_rhythm_score(_chart_data)
+	_valley = _chart_data.get("stage_profile", _chart_data["song_id"]) == "valley"
 	_backdrop = Ink.landscape(Campaign.PLATES[chapter_index])
-	if Campaign.IDS.find(_chart_data["song_id"])>0:
+	if Campaign.IDS.find(_chart_data["song_id"])>0 or endless_range!=Vector2.ZERO:
 		_chapter_paper = Sprite2D.new()
 		var number := chapter_index
 		_chapter_paper.texture = load("res://assets/art/campaign/%s_paper.png"%Campaign.IDS[number])
@@ -122,7 +149,7 @@ func _ready() -> void:
 		creek = CreekCrossing.new()
 		creek.z_index = 2
 		add_child(creek)
-		creek.configure(terrain,_chart_data["notes"])
+		creek.configure(terrain,_chart_data["notes"], _performance.timeline if _performance else null)
 		var bank_ink := ShaderMaterial.new()
 		bank_ink.shader = preload("res://scenes/gameplay/CreekPrint.gdshader")
 		terrain.material = bank_ink
@@ -140,26 +167,95 @@ func _ready() -> void:
 		_underbrush = ValleyUnderbrush.new()
 		_underbrush.z_index = 24
 		add_child(_underbrush)
-	var start: float = endless_range.x
+	var start: float = GameManager.editor_session["start_ms"] if GameManager.editor_preview else endless_range.x
 	if GameManager.practice_phrase >= 0:
 		_seek_target = GameManager.practice_phrase
 		start = maxf(0, float(_phrases[_seek_target]["start_ms"]) - 1400)
-	var from_ms: float = float(_phrases[_seek_target]["start_ms"]) if _seek_target >= 0 else 0.0
+	var from_ms: float = float(_phrases[_seek_target]["start_ms"]) if _seek_target >= 0 else start
 	_reset_notes(from_ms)
 	var rate: float = GameManager.practice_rate if GameManager.practice_phrase >= 0 else 1.0
 	path_follow.progress = terrain.sample_distance(start)
 	camera.position = Vector2(path_follow.position.x + get_viewport_rect().size.x * (0.5 - _get_camera_anchor_x(start)), terrain.ground_at(start) - get_viewport_rect().size.y*0.15 + terrain.canopy_camera_offset(start))
+	if path_camera:
+		camera.position = path_camera.seek(start, get_viewport_rect().size, _get_camera_anchor_x(start), terrain.canopy_camera_offset(start))
 	camera.reset_smoothing()
-	hud.set_stage_title("无尽　·　"+Campaign.TITLES[chapter_index] if GameManager.endless else Campaign.TITLES[chapter_index])
+	hud.set_stage_title("追舟" if GameManager.endless else Campaign.TITLES[chapter_index])
 	if str(_chart_data["song_id"]) == "demo_slice":
 		hud.set_stage_title("初版四拍鼓谱")
-	hud.set_practice_available(not GameManager.endless)
+	hud.set_practice_available(not GameManager.endless and not GameManager.editor_preview)
+	if GameManager.editor_preview:
+		var title := str(_chart_data["song_id"])
+		if title in Campaign.IDS: title = Campaign.TITLES[chapter_index]
+		hud.set_stage_title("编排试玩 · " + title)
 	if GameManager.practice_phrase >= 0:
 		hud.set_stage_title("乐句练习　×%.2f" % rate)
 	if (creek or _passage) and DisplayServer.get_name() != "headless":
 		_prepare_depth_view(start)
 	if endless_range==Vector2.ZERO:
-		Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate)
+		var campaign_stage: bool = not GameManager.editor_preview and _chart_data["song_id"] == Campaign.IDS[chapter_index]
+		var intro: bool = campaign_stage and GameManager.should_play_intro(chapter_index)
+		if campaign_stage and GameManager.should_play_outro(chapter_index, chapter_index == SaveManager.cleared):
+			_outro_id = StoryScript.get_outro_id(chapter_index)
+		if not GameManager.editor_preview:
+			GameManager.is_retrying = false
+			GameManager.replay_story_once = false
+		if intro:
+			Conductor.stop_song()
+			Conductor.song_time_ms = start
+			camera.force_update_scroll()
+			if _chapter_paper: _position_chapter_paper(start, start, get_viewport_rect().size)
+			_play_story(StoryScript.get_intro_id(chapter_index), _start_song.bind(start, rate))
+		else:
+			_start_song(start, rate)
+
+func _start_song(start: float, rate: float) -> void:
+	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate)
+
+func _play_story(id: String, finished: Callable) -> void:
+	_story_zoom = camera.zoom
+	_story_offset = camera.offset
+	var restore: Array[Callable] = []
+	for actor in [player, _sage, _passage.hero if _passage else null]:
+		if actor != null and actor.visible:
+			actor.hide()
+			restore.append(Callable(actor,"show"))
+	if id == "ch1_bridge_outro" and _passage and _passage.printing.visible:
+		restore.append(_passage.frame_bridge_porters())
+	hud.hide()
+	hud.set_process_input(false)
+	touch_input.input_enabled = false
+	notes_layer.hide()
+	story = STORY_SCENE.instantiate()
+	add_child(story)
+	story.camera_cue_requested.connect(_cue_story_camera)
+	story.cutscene_finished.connect(func(done: String, _skipped: bool) -> void:
+		_story_camera.kill()
+		camera.zoom = _story_zoom
+		camera.offset = _story_offset
+		camera.force_update_scroll()
+		for reset in restore: reset.call()
+		story = null
+		SaveManager.mark_cutscene_seen(done)
+		hud.show()
+		hud.set_process_input(true)
+		touch_input.input_enabled = not _stage_cleared
+		notes_layer.visible = not _stage_cleared
+		finished.call(), CONNECT_ONE_SHOT)
+	story.play(id)
+
+func _cue_story_camera(cue: String) -> void:
+	if _story_camera: _story_camera.kill()
+	_story_camera = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var reset := cue == "reset"
+	var pull := cue in ["trail","porters","drivers","boat","two_lights"]
+	var dx := 0.0 if reset else get_viewport_rect().size.x * (-.025 if pull else .026)
+	var zoom := 1.0 if reset else (1.08 if pull else 1.10)
+	var duration := .25 if reset else 2.3
+	_story_camera.tween_property(camera,"zoom",_story_zoom*zoom,duration)
+	_story_camera.tween_property(camera,"offset",_story_offset+Vector2(dx,0),duration)
+
+func _play_outro() -> void:
+	_play_story(_outro_id, hud.resume_result.bind(chapter_index))
 
 
 func _prepare_depth_view(start_ms: float) -> void:
@@ -198,7 +294,7 @@ func _prepare_depth_view(start_ms: float) -> void:
 
 func _place_depth_camera(ms: float, foot: Vector2, rect: Rect2) -> void:
 	if creek:
-		creek.set_view(ms, foot, rect, player, _sage.position)
+		creek.set_view(ms, foot, rect, player, _sage)
 	else:
 		_passage.set_time(ms, rect, foot)
 		for note: NoteObject in _note_nodes.values():
@@ -241,7 +337,8 @@ func _connect_signals() -> void:
 	judge_engine.parry_deflected.connect(_on_parry_deflected)
 
 	touch_input.guard_changed.connect(player.set_guard)
-	touch_input.swipe_detected.connect(func(_id: int,dir: String,_tail: bool,_ms: float) -> void:
+	touch_input.swipe_detected.connect(func(_id: int,dir: String,_tail: bool,ms: float) -> void:
+		if GameManager.endless and absf(ms-EndlessScore.DEPART_MS)<=GameManager.get_good_window_ms(): return
 		if player.state in [Player.ActionState.RUN,Player.ActionState.SLASH,Player.ActionState.RECOVER]:
 			player.play_slash(dir,true)
 	)
@@ -261,6 +358,7 @@ func _connect_signals() -> void:
 
 func _reset_notes(from_ms: float) -> void:
 	_strike_ms = -1000
+	_shake_intensity = 0.
 	if _valley:
 		_sage.impacts.clear()
 		creek.reset_impacts()
@@ -280,12 +378,11 @@ func _reset_notes(from_ms: float) -> void:
 	_spawn_notes()
 
 func _build_route_curve() -> void:
-	var routes: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/story/routes.json"))
-	var layout: Array = _chart_data.get("route", routes[mini(chapter_index, 4)])
-	var duration := float(_phrases.back()["end_ms"])
-	terrain.ink_valley = _valley
-	terrain.chapter_style = chapter_index if _chapter_paper else -1
-	terrain.build(layout,duration,_time_ms_to_horizontal)
+	terrain.build_chart(_chart_data, chapter_index, endless_range != Vector2.ZERO)
+	if terrain.motion_path:
+		path_camera = PathCameraRig.new()
+		path_camera.configure(terrain.position_at_time)
+		add_child(path_camera)
 	add_child(terrain)
 	terrain.z_index = 1
 	path_2d.curve = terrain.curve
@@ -294,6 +391,7 @@ func _build_route_curve() -> void:
 
 
 func _spawn_notes() -> void:
+	if _rhythm_lane: _rhythm_lane.configure(judge_engine.notes, _projected_route_at, _chart_data["hit_point_offset"])
 	if _passage: _passage.reset_cast()
 	for child: Node in notes_layer.get_children():
 		child.queue_free()
@@ -322,25 +420,25 @@ func _spawn_notes() -> void:
 
 		var node: NoteObject = NOTE_SCENE.instantiate() as NoteObject
 		node.valley = _valley
-		node.chapter_print = Campaign.seal_prints[chapter_index]
+		node.custom_lane = _rhythm_lane != null
 		if _valley:
 			var kind := str(note["enemy_type"])
 			if kind == "bamboo":
 				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
 		notes_layer.add_child(node)
-		node.setup(note, world_pos, local_trail)
 		if _chapter_paper:
 			node.spatial_world=true
 			node.visibility_layer=CampaignPassage.ACTORS
-			if node._seal: node._seal.visibility_layer=CampaignPassage.ACTORS
 			var departure := terrain.landing_near(t_ms)-world_pos if terrain.flight_at(t_ms)>.1 else Vector2.ZERO
-			node.fighter = ChapterFighter.new(chapter_index,note,departure,nid==int(_chart_data["notes"].back()["id"]))
+			var story_finale := not GameManager.endless and nid == int(_chart_data["notes"].back()["id"])
+			node.fighter = ChapterFighter.new(chapter_index,note,departure,story_finale)
 			if node.fighter.horse:
 				_passage.mounted.marks.append(node)
 				_passage.mounted.starts.append(t_ms)
 			if note["type"]=="parry":
 				node.arrow_origins.resize(note["volley"].size())
 				node.arrow_origins.fill(Vector2.INF)
+		node.setup(note, world_pos, local_trail)
 		_note_nodes[nid] = node
 		if _valley and note["enemy_type"]=="leaf_fan":
 			node.fan_source = _sage
@@ -357,6 +455,8 @@ func _spawn_notes() -> void:
 				volley.arrow_origins = node.arrow_origins
 				volley = null
 			else: node.prepare_archer([],terrain)
+		if node.fighter or node.archer:
+			node.material=player.material
 	if _passage: _passage.prepare_cast(_note_nodes)
 
 
@@ -373,25 +473,34 @@ func _process(delta: float) -> void:
 	if not Conductor.is_playing or Conductor.is_paused:
 		return
 
-	var now_ms: float = Conductor.song_time_ms
+	var now_ms: float = maxf(0.0, Conductor.song_time_ms)
+	if _performance: _performance.set_time(now_ms)
 	var impact_age := clampf((now_ms-_strike_ms)/135.0,0,1)
-	camera.offset = _strike_axis*cos(impact_age*PI*1.38)*pow(1.-impact_age,2.)
+	var shake := _shake_intensity*Vector2(.63*sin(now_ms*.064),.37*sin(now_ms*.079+1.2))
+	camera.offset = _strike_axis*cos(impact_age*PI*1.38)*pow(1.-impact_age,2.)+shake
 	if GameManager.practice_phrase >= 0 and now_ms >= float(_phrases[GameManager.practice_phrase]["end_ms"]):
 		_rewind(GameManager.practice_phrase, false)
 		return
-	var motion_ms := minf(now_ms,118200) if _valley else now_ms
+	var motion_ms := now_ms
+	if _valley:
+		player.salute_step = Player.salute_phase_at(now_ms)
+		if not terrain.motion_path: motion_ms = Player.salute_motion_time(now_ms)
 	var dist: float = _time_ms_to_distance(motion_ms)
-	path_follow.progress = dist
-	player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain)
-	player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
+	if endless_range != Vector2.ZERO:
+		player.set_watch_stance(Conductor.song_time_ms)
+	else:
+		path_follow.progress = dist
+		player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain)
+		player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
 
 	# 根据 speed_segments 的 camera_anchor_x 定位摄像机（主角位于屏幕偏左 25%~30%）
+	if GameManager.endless:
+		_endless_anchor_bias = lerpf(_endless_anchor_bias, _endless_anchor_target, clampf(delta * 4.5, 0.0, 1.0))
 	var anchor_x: float = _get_camera_anchor_x(now_ms)
 	var vp_size: Vector2 = get_viewport_rect().size
 	var target_cam_x: float = path_follow.global_position.x + vp_size.x * (0.5 - anchor_x)
 	terrain.clock_ms = now_ms
 	terrain.queue_redraw()
-	player.saluting = _valley and now_ms >= 118200
 	if _valley:
 		_sage.set_time(now_ms)
 		_underbrush.travel = path_follow.position.x
@@ -402,31 +511,28 @@ func _process(delta: float) -> void:
 			_underbrush.creek = move_toward(_underbrush.creek, 1.0 if waterside else 0.0, delta * 0.75)
 		_underbrush.queue_redraw()
 	var target_cam_y := lerpf(terrain.ground_at(motion_ms),terrain.ground_at(motion_ms+1450),0.40) - vp_size.y*0.15 + terrain.canopy_camera_offset(motion_ms)
-	var shake_offset: Vector2 = Vector2(
-		randf_range(-_shake_intensity, _shake_intensity),
-		randf_range(-_shake_intensity, _shake_intensity)
-	)
 	var bank_pan := creek.bank_pan(now_ms) if _valley else 0.0
-	camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0)) + shake_offset
+	if path_camera:
+		camera.global_position = path_camera.follow(motion_ms, vp_size, anchor_x, delta, terrain.canopy_camera_offset(motion_ms), Vector2(64., -26.)*bank_pan)
+	else:
+		camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0))
 	if _chapter_paper:
-		var paper_size := _chapter_paper.texture.get_size()
-		_chapter_paper.scale = Vector2.ONE*maxf(vp_size.x/paper_size.x,vp_size.y/paper_size.y)*1.12
-		var margin := (paper_size*_chapter_paper.scale-vp_size)*.5
-		var progress := path_follow.progress_ratio
-		_chapter_paper.position = camera.get_screen_center_position()+Vector2(margin.x*(.9-1.8*progress),clampf((terrain.ground_at(motion_ms)-590.)*.06,-margin.y,margin.y))
-		(_chapter_paper.material as ShaderMaterial).set_shader_parameter("clock",now_ms*.001)
-		_passage.set_time(now_ms,Rect2(camera.get_screen_center_position()-vp_size*.5,vp_size),path_follow.position)
+		camera.force_update_scroll()
+		_position_chapter_paper(motion_ms, now_ms, vp_size)
+		_passage.set_time(Conductor.song_time_ms if endless_range!=Vector2.ZERO else now_ms,Rect2(camera.get_screen_center_position()-vp_size*.5,vp_size),path_follow.position)
 
 	if _valley:
-		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player,_sage.position)
+		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player,_sage)
 		player.position = creek.project(path_follow.position)-path_follow.position
 		player.modulate.a = creek.traveler_2d_alpha
 		if _sage.visible:
-			_sage.position = creek.project(_sage.position)
-			_sage.modulate.a = creek.paper_visibility((_sage.position-Vector2(0,70)-creek.area.position)/creek.area.size)
+			creek.place_painted_sage(_sage)
 		terrain.visible = creek.coverage < .999
 		terrain.modulate.a = creek.bank_foreground
 		_underbrush.modulate.a = (1.0-creek.coverage)*creek.bank_foreground
+
+	if _rhythm_lane:
+		_rhythm_lane.set_time(now_ms, _projected_route_at(motion_ms), 900. * GameManager.get_approach_multiplier())
 
 	# 更新当前乐句名称
 	_update_active_phrase(now_ms)
@@ -462,7 +568,7 @@ func _process(delta: float) -> void:
 		if n_obj.visible and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
 			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
 			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:
-				n_obj.position = path_follow.position + Vector2(92 if _valley else 36,0)
+				n_obj.position = (terrain.curve.sample_baked(dist) if endless_range!=Vector2.ZERO else path_follow.position) + Vector2(92 if _valley else 36,0)
 		if _valley and n_obj.note_data["enemy_type"] == "leaf_fan":
 			n_obj.guard_position = player.global_position+Vector2(43,-81)
 			var clear_x := maxf(player.global_position.x+146.,_sage.position.x+133.)
@@ -478,16 +584,19 @@ func _process(delta: float) -> void:
 						lead = float(sub["time_ms"])-now_ms
 						direction = sub["dir"]
 						break
-			if n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
+			if n_obj.note_data["enemy_type"] != "farewell" and n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
 				next_cut = lead
 				next_dir = direction
-		if n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
+		if not _rhythm_lane and n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
 			var badge := n_obj.cue_center()
 			cue_at = n_obj.get_global_transform_with_canvas()*badge
 			cue_radius = n_obj.scale.x*n_obj.cue_scale*57
 			cue_time = eta
-	if _passage and _passage.cast_visible: _passage.hero.finish_dressed_pose(now_ms)
+	if _passage and _passage.cast_visible: _passage.hero.finish_hero_pose(now_ms,player)
 	player.prepare_cut(next_dir,next_cut)
+	if _rhythm_lane:
+		cue_at = get_canvas_transform() * _rhythm_lane.target_position()
+		cue_radius = 40.
 	hud.protect_cue(cue_at,cue_radius)
 
 	# Drive global audio-reactive shader uniforms smoothly (combo momentum & Fever gold-leaf aura).
@@ -502,6 +611,14 @@ func _process(delta: float) -> void:
 
 	queue_redraw()
 
+
+func _position_chapter_paper(motion_ms: float, now_ms: float, vp_size: Vector2) -> void:
+	var paper_size := _chapter_paper.texture.get_size()
+	_chapter_paper.scale = Vector2.ONE*maxf(vp_size.x/paper_size.x,vp_size.y/paper_size.y)*1.12
+	var margin := (paper_size*_chapter_paper.scale-vp_size)*.5
+	var progress := path_follow.progress_ratio
+	_chapter_paper.position = camera.get_screen_center_position()+Vector2(margin.x*(.9-1.8*progress),clampf((terrain.ground_at(motion_ms)-590.)*.06,-margin.y,margin.y))
+	(_chapter_paper.material as ShaderMaterial).set_shader_parameter("clock",now_ms*.001)
 
 func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"combo_energy", 0.0)
@@ -551,32 +668,16 @@ func _time_ms_to_distance(target_ms: float) -> float:
 	return terrain.sample_distance(target_ms)
 
 func _time_ms_to_horizontal(target_ms: float) -> float:
-	if _speed_segments.is_empty():
-		return maxf(0.0, target_ms) * 0.28
-	var dist: float = 0.0
-	for i in range(_speed_segments.size()):
-		var seg: Dictionary = _speed_segments[i]
-		var seg_start: float = float(seg.get("start_ms", 0.0))
-		var seg_speed: float = float(seg.get("move_speed", 260.0))
-		var seg_end: float = target_ms
-		if i + 1 < _speed_segments.size():
-			seg_end = minf(target_ms, float(_speed_segments[i + 1].get("start_ms", target_ms)))
-		if seg_end > seg_start:
-			dist += ((seg_end - seg_start) / 1000.0) * seg_speed
-		if target_ms <= seg_end:
-			break
-	return dist
-
+	return RouteTerrain.horizontal_at(target_ms, _speed_segments)
 
 func _get_camera_anchor_x(now_ms: float) -> float:
-	var anchor: float = 0.25
-	for seg: Dictionary in _speed_segments:
-		if now_ms >= float(seg.get("start_ms", 0.0)):
-			var target := float(seg.get("camera_anchor_x", 0.25))
-			var start := float(seg.get("start_ms", 0.0))
-			anchor=lerpf(anchor,target,smoothstep(start,start+800.,now_ms)) if chapter_index==2 and start>0. else target
-	return anchor
+	return PathCameraRig.anchor_at(now_ms, _speed_segments, chapter_index, _endless_anchor_bias if GameManager.endless else 0.)
 
+func _projected_route_at(ms: float) -> Vector2:
+	var p := terrain.position_at_time(ms)
+	if creek: return creek.project(p)
+	if _passage: return _passage.area.position + _passage.project_actor(p)
+	return p
 
 func _update_active_phrase(now_ms: float) -> void:
 	if _seek_target >= 0 and now_ms < float(_phrases[_seek_target]["start_ms"]):
@@ -587,12 +688,18 @@ func _update_active_phrase(now_ms: float) -> void:
 		var p := _phrases[i]
 		if now_ms < float(p["start_ms"]) or now_ms >= float(p["end_ms"]):
 			continue
+		var opening := i == 0 and not _rhythm_lesson.is_empty()
+		var demonstration_ms := 8. * Conductor.get_ms_per_beat()
+		var caption := str(p["name"])
+		if opening and now_ms < 2. * demonstration_ms:
+			var cue := "先听" if now_ms < demonstration_ms else "跟拍"
+			caption = "%s　·　%s" % [cue, _rhythm_lesson["name"]]
+		hud.update_phrase(caption)
 		if i != _active_phrase:
 			_active_phrase = i
 			_phrase_score = judge_engine.score
 			_phrase_perfects = judge_engine.perfect_count
 			_phrase_goods = judge_engine.good_count
-			hud.update_phrase(Campaign.TITLES[chapter_index]+"　·　"+str(p["name"]) if GameManager.endless else str(p["name"]))
 			if _valley:
 				var plate := 4 if i <= 1 else (1 if i == 3 or i == 4 else (2 if i >= 5 else 0))
 				var next := ValleyArt.landscape(plate)
@@ -600,16 +707,21 @@ func _update_active_phrase(now_ms: float) -> void:
 					_previous_backdrop = _backdrop
 					_wash_started = float(p["start_ms"])
 					_backdrop = next
+			if opening:
+				var hint := str(_rhythm_lesson["count"])
+				if _valley:
+					hint += "　·　方向键出刀，空格格挡" if OS.has_feature("pc") else "　·　顺箭滑动，黄月牙按住"
+				hud.set_lesson_hint(hint, now_ms / 1000., 2. * demonstration_ms / 1000.)
+			elif _valley:
 				var hint := str(p["hint"])
 				if OS.has_feature("pc"):
 					match i:
-						0: hint = "WASD 或方向键斩竹，为符蓄墨　·　见黄月牙按住空格"
-						1: hint = "顺箭出刀，接住半拍短音"
+						1: hint = "听竹声隔拍应答，第三拍顺箭出刀"
 						2: hint = "按住起始方向推敌，线尾按箭头收刀"
 						4: hint = "按住空格接竹叶，收扇后出刀"
 						6: hint = "跟金点连按 WASD 或方向键"
 				if not GameManager.endless: hud.set_lesson_hint(hint,(now_ms-float(p["start_ms"]))/1000.0)
-			if not GameManager.endless and GameManager.practice_phrase == -1:
+			if not GameManager.editor_preview and not GameManager.endless and GameManager.practice_phrase == -1:
 				GameManager.furthest_phrase = maxi(GameManager.furthest_phrase,i)
 				if _chart_data["song_id"] != "demo_slice":
 					SaveManager.mark_phrase(str(_chart_data["song_id"]), i)
@@ -648,11 +760,21 @@ func _on_beat_changed(_beat_index: int, beat_in_measure: int) -> void:
 
 
 func _on_judgement_made(note_id: int, result: String, detail: String, note_type: String, dir: String) -> void:
+	if _rhythm_lane: _rhythm_lane.feedback(result)
 	hud.show_judgement(result, detail)
 	var steel := false
+	var light_impact := false
 	if _note_nodes.has(note_id):
 		var n_obj: NoteObject = _note_nodes[note_id] as NoteObject
+		if n_obj.note_data["enemy_type"] == "farewell":
+			if result == "miss":
+				_play_sfx(_sfx_miss, -3.)
+				player.play_hurt()
+			else:
+				hud.show_judgement(result, "收刀送渡")
+			return
 		n_obj.trigger_hit_feedback(result,dir)
+		light_impact=n_obj.is_light_impact()
 		if _valley and detail == "完破弹列": return
 		if _valley and result != "miss":
 			var mark := n_obj.note_data
@@ -704,12 +826,12 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 
 	match result:
 		"perfect":
-			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_perfect, 0.5 if steel else 0.0, _hit_pitch(1.03 if detail == "收刀斩" else 1.0))
+			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_perfect, 0.65 if steel else (-1.7 if light_impact else 0.35), _hit_pitch(1.03 if detail == "收刀斩" else 1.0))
 			if note_type != "hold" or detail == "收刀斩":
 				player.play_slash(dir)
 			_shake_intensity = maxf(_shake_intensity, 2.0)
 		"good":
-			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_good, -1.2, _hit_pitch(0.98, false))
+			if not _valley: _play_sfx(_sfx_duel if steel else _sfx_good, -2.1, _hit_pitch(0.98, false))
 			if note_type != "hold" or detail == "收刀斩":
 				player.play_slash(dir)
 			_shake_intensity = maxf(_shake_intensity, 1.5)
@@ -778,6 +900,8 @@ func _on_player_defeated() -> void:
 	_is_defeat_mask_active = true
 	_defeat_mask_alpha = 0.0
 	notes_layer.visible = false
+	if _rhythm_lane: _rhythm_lane.hide()
+	if _performance: _performance.hide()
 	terrain.hide()
 	if _chapter_paper: _chapter_paper.hide()
 	if _passage: _passage.stop()
@@ -795,11 +919,19 @@ func _on_player_defeated() -> void:
 
 
 func _on_player_defeat_anim_finished() -> void:
+	var summary: Dictionary = {}
 	if GameManager.endless:
-		SaveManager.record_score("endless", judge_engine.score)
+		if endless_result_provider.is_valid():
+			summary = endless_result_provider.call()
+		else:
+			SaveManager.record_score("endless", judge_engine.score)
 	hud.show_defeat_modal()
 	if GameManager.endless:
-		hud.show_endless_result(judge_engine.score, _laps, int(SaveManager.best_scores.get("endless", 0)))
+		if not summary.is_empty():
+			player.hide()
+			hud.show_endless_watergate_result(summary)
+		else:
+			hud.show_endless_result(judge_engine.score, _laps, int(SaveManager.best_scores.get("endless", 0)))
 
 
 func _on_song_finished() -> void:
@@ -811,12 +943,18 @@ func _on_song_finished() -> void:
 	_stage_cleared = true
 	touch_input.input_enabled = false
 	hud.show_clear_modal(judge_engine.score, judge_engine.max_combo, judge_engine.perfect_count, judge_engine.good_count, judge_engine.miss_count)
+	if GameManager.editor_preview: return
 	if _chart_data["song_id"] == "demo_slice":
 		SaveManager.record_score("demo_slice", judge_engine.score)
 		hud.show_demo_clear()
 	else:
 		var first := SaveManager.finish_chapter(GameManager.chapter, judge_engine.score)
-		hud.show_reward(first, GameManager.chapter)
+		hud.show_reward(first, chapter_index, not _outro_id.is_empty())
+		if not _outro_id.is_empty():
+			if first:
+				hud.reward_revealed.connect(_play_outro, CONNECT_ONE_SHOT)
+			else:
+				_play_outro()
 
 func _on_pause_toggled(is_paused: bool) -> void:
 	Conductor.set_paused(is_paused)
@@ -909,6 +1047,38 @@ func set_endless_active(active: bool) -> void:
 		if _passage:
 			_passage.world.render_target_update_mode=SubViewport.UPDATE_DISABLED
 			_passage.reflection.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+
+func load_endless_wave(wave_notes: Array[Dictionary], boat_index: int, profile: Dictionary) -> void:
+	_strike_ms = -1000
+	_shake_intensity = 0.0
+	camera.offset = Vector2.ZERO
+	_active_phrase = -1
+	if boat_index == 0:
+		touch_input.reset()
+		player.reset()
+		judge_engine.setup(touch_input, wave_notes)
+	else:
+		judge_engine.reset_wave_notes(wave_notes, float(EndlessScore.LENGTH_MS), 0.0)
+	player.is_fever = judge_engine.is_fever_active
+	_spawn_notes()
+	var ms := 0.0
+	path_follow.progress = 0.
+	var size := get_viewport_rect().size
+	camera.position = Vector2(path_follow.position.x + size.x * (0.5 - _get_camera_anchor_x(ms)), terrain.ground_at(ms) - size.y * 0.15 + terrain.canopy_camera_offset(ms))
+	camera.reset_smoothing()
+	camera.force_update_scroll()
+	hud.set_stage_title("追舟　·　%s" % str(profile["stage_name"]))
+	hud.refresh_settings()
+
+
+func set_endless_boat_tier(tier: int) -> void:
+	match tier:
+		4: _endless_anchor_target = 0.08
+		3: _endless_anchor_target = 0.0
+		2: _endless_anchor_target = -0.05
+		1: _endless_anchor_target = -0.10
+		_: _endless_anchor_target = -0.14
 
 
 func _on_difficulty_cycled() -> void:

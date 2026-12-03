@@ -3,6 +3,7 @@ uniform float light_blend = 0.;
 render_mode cull_disabled, specular_disabled;
 #include "res://scenes/gameplay/InkFields.gdshaderinc"
 #include "CreekSideInk.gdshaderinc"
+#include "CreekPalette.gdshaderinc"
 uniform sampler2D fissures : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform vec4 dry : source_color=vec4(.82,.81,.73,1);
 uniform vec4 pool : source_color=vec4(.16,.23,.22,1);
@@ -33,27 +34,42 @@ void fragment(){
 	float value=dot(pigment,vec3(.25,.61,.14));
 	float light=dot(n,CREEK_KEY);
 	float mark=smoothstep(.04,.57,value);
-	float split=.55*smoothstep(-.20,.12,light)+.45*smoothstep(.42,.76,light);
-	float plane=smoothstep(.55,.90,n.y);
-	float ink=(.11+.79*mark)*(.57+.43*split);
-	ink=mix(ink,.32+.53*mark,.31*plane);
-	if(distant_ridge){
-		ink=mix(.32+.48*split,ink,.46);
-		vec2 forest_uv=(vec2(p.x,-p.z)+vec2(48.,32.))/vec2(96.,168.);
-		float roots=texture(grove_floor,forest_uv).r;
-		ink*=1.-roots*(.46+.22*(1.-mark));
-	}
-	vec3 stone=mix(pool.rgb,dry.rgb,ink);
-	vec3 bank_tone=mix(vec3(.63,.76,.79),vec3(1.08,1.00,.89),split);
-	stone*=distant_ridge ? mix(bank_tone,vec3(1.),.42) : bank_tone;
-	// Let broken mineral marks show on the rock, even in the broad lit plane.
-	stone*=1.-(1.-smoothstep(.09,.35,value))*(.25+.16*plane);
+	// Wash out transitions with distance so the ridge has no hard light steps.
+	vec2 bands = distant_ridge
+		? vec2(smoothstep(-.64,.32,light), smoothstep(-.16,.89,light))
+		: creek_ink_bands(light + .075*(mark-.5), .075);
+	float split = dot(bands, vec2(.55, .45));
+	vec3 stone;
 	float dist=length(CAMERA_POSITION_WORLD-p);
 	float air=creek_veil(dist,p.y);
-	float mist=distant_ridge ? min(.88,.15+.98*air) : .76*air;
-	vec3 graded=bank_pigment(p,mix(stone,fog.rgb,mist),distant_ridge ? .72 : .45,CAMERA_POSITION_WORLD.z);
+	float mist = .76*air;
+	if (distant_ridge) {
+		// Closer slopes keep their mineral grain and cool ink. The yellow sky
+		// wash reaches the summits behind them, leaving the bank readable below.
+		float near_bank = 1. - smoothstep(32., 107., dist);
+		float layer = smoothstep(42., 136., dist);
+		vec2 slope_uv = vec2(p.z*.047+p.x*.029,-p.y*.066+.012*p.x);
+		vec3 feldspar = mix(texture(fissures,mirror_tile(p.xz*.046)).rgb,
+			texture(fissures,mirror_tile(slope_uv)).rgb, .28+.55*(1.-abs(n.y)));
+		float strata = dot(feldspar,vec3(.24,.60,.16));
+		float grain = smoothstep(.07,.64,strata);
+		float crest = smoothstep(.27,.95,n.y);
+		vec3 shale = mix(vec3(.075,.104,.092),vec3(.35,.405,.314),
+			clamp(.10+.26*split+.38*grain+.10*crest+.12*mark,0.,1.));
+		stone = mix(shale,vec3(.38,.42,.335),layer*.49);
+		vec2 root_uv = (vec2(p.x,-p.z)+vec2(48.,32.))/vec2(96.,168.);
+		stone *= 1. - texture(grove_floor,root_uv).r*.49*near_bank;
+		mist = .035+.77*layer+.08*air;
+	} else {
+		float plane=smoothstep(.55,.90,n.y);
+		float ink=(.11+.79*mark)*(.57+.43*split);
+		ink=mix(ink,.32+.53*mark,.31*plane);
+		stone=mix(pool.rgb,dry.rgb,ink)*(creek_ink_palette(bands)+vec3(.18));
+		stone*=1.-(1.-smoothstep(.09,.35,value))*(.25+.16*plane);
+	}
+	vec3 graded=bank_pigment(p,mix(stone,fog.rgb,mist),distant_ridge ? .08 : .45,CAMERA_POSITION_WORLD.z);
 	ALBEDO=dither_tpdf(graded,FRAGCOORD.xy);
-	float sunlight=light_blend*(distant_ridge ? .63 : 1.);
+	float sunlight = light_blend*(distant_ridge ? .53 : 1.);
 	EMISSION=ALBEDO*(1.-sunlight*.82);
 	ALBEDO*=sunlight;
 }

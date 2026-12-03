@@ -9,6 +9,7 @@ signal retry_requested()
 signal practice_requested()
 signal practice_selected(index: int, rate: float)
 signal next_requested()
+signal reward_revealed()
 signal difficulty_cycled()
 signal auto_fever_toggled()
 
@@ -28,6 +29,8 @@ var _combo_label: Label = null
 var _phrase_label: Label = null
 var _beat_dots := Control.new()
 var _beat_index := 0
+var _rhythm_bars := PackedByteArray()
+var _eighth_ms := 0.0
 var _judge_label: InkVerdict = null
 var _hint_time := 0.0
 var _judge_detail_label: Label = null
@@ -59,6 +62,16 @@ var _practice_panel: PanelContainer
 var _stage_label: Label
 var _curtain: ColorRect
 var _hint: Label
+var _lamp_rack := Control.new()
+var _boat_gauge := Control.new()
+var _endless_boats: int = 0
+var _lamp_birth := 0.0
+var _blood_edges: ColorRect
+var _endless_mult: float = 1.0
+var _boat_tier: int = 3
+var _boat_max_tier: int = 4
+var _boat_ropes: int = 1
+var _rope_qte_left_ms: float = 0.0
 var seal_chapter := 0
 
 func _ready() -> void:
@@ -85,6 +98,11 @@ func _process(delta: float) -> void:
 			_judge_label.modulate.a = smoothstep(0,.14,_judge_timer)
 			_judge_detail_label.modulate.a = _judge_label.modulate.a
 	_beat_dots.queue_redraw()
+	if _lamp_rack.visible:
+		if not Conductor.is_paused: _lamp_birth = maxf(0., _lamp_birth - delta)
+		_lamp_rack.queue_redraw()
+	if _boat_gauge.visible:
+		_boat_gauge.queue_redraw()
 	if _fever_orb != null:
 		_fever_orb.queue_redraw()
 
@@ -95,6 +113,16 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	if GameManager.endless:
+		_blood_edges = ColorRect.new()
+		_blood_edges.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_blood_edges.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var shade := ShaderMaterial.new()
+		shade.shader = preload("res://scenes/gameplay/EndlessLowHealth.gdshader")
+		_blood_edges.material = shade
+		_blood_edges.hide()
+		root.add_child(_blood_edges)
 
 	# 安全区外边距
 	var safe_rect: Rect2i = DisplayServer.get_display_safe_area()
@@ -146,7 +174,14 @@ func _build_ui() -> void:
 	_hp_bar_container.alignment = BoxContainer.ALIGNMENT_CENTER
 	_hp_bar_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hp_bar_container.add_theme_constant_override("separation", 6)
+	_hp_bar_container.visible = not GameManager.endless
 	center_box.add_child(_hp_bar_container)
+
+	_boat_gauge.custom_minimum_size = Vector2(360.0, 28.0)
+	_boat_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boat_gauge.visible = GameManager.endless
+	_boat_gauge.draw.connect(_draw_boat_gauge)
+	center_box.add_child(_boat_gauge)
 
 	_hp_segments.clear()
 	for i in range(HP_SEGMENTS):
@@ -217,6 +252,12 @@ func _build_ui() -> void:
 	_combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score_box.add_child(_combo_label)
 
+	_lamp_rack.custom_minimum_size = Vector2(240.0, 42.0)
+	_lamp_rack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lamp_rack.visible = GameManager.endless
+	_lamp_rack.draw.connect(_draw_lamp_rack)
+	score_box.add_child(_lamp_rack)
+
 	# 中央判定飘字
 	_judge_label = InkVerdict.new()
 	_judge_label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -259,10 +300,13 @@ func _build_ui() -> void:
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.text = ""
 	hint_label.hide()
-	hint_label.add_theme_font_size_override("font_size", 25)
+	var hint_paper := Ink.box(Color("#f6eedeea"))
+	hint_paper.set_content_margin_all(4.)
+	hint_paper.content_margin_left = 12.
+	hint_paper.content_margin_right = 12.
+	hint_label.add_theme_stylebox_override("normal", hint_paper)
+	hint_label.add_theme_font_size_override("font_size", 28)
 	hint_label.add_theme_color_override("font_color", Ink.BLACK)
-	hint_label.add_theme_constant_override("outline_size",4)
-	hint_label.add_theme_color_override("font_outline_color",Color("#fcf3dfe8"))
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hints.add_child(hint_label)
 	_score_label.add_theme_font_override("font",Ink.BRUSH)
@@ -299,6 +343,7 @@ func _build_ui() -> void:
 	var settings_row := VBoxContainer.new()
 	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	p_vbox.add_child(settings_row)
+	settings_row.visible = not GameManager.editor_preview
 	_diff_btn.reparent(settings_row)
 	_fever_mode_btn.reparent(settings_row)
 	var water_quality := _create_ink_button(GameManager.water_quality_caption())
@@ -328,13 +373,13 @@ func _build_ui() -> void:
 		seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		seal.accessibility_name = Campaign.REWARDS[chapter]
 		abilities.add_child(seal)
-	var restart_btn: Button = _create_ink_button("从关首重试")
+	var restart_btn: Button = _create_ink_button("重试这段" if GameManager.editor_preview else "从关首重试")
 	restart_btn.pressed.connect(func() -> void: retry_requested.emit())
 	p_vbox.add_child(restart_btn)
 	_pause_practice = _create_ink_button("乐句练习")
 	_pause_practice.pressed.connect(func() -> void: practice_requested.emit())
 	p_vbox.add_child(_pause_practice)
-	var leave := _create_ink_button("返回行卷")
+	var leave := _create_ink_button("返回编排器" if GameManager.editor_preview else "返回行卷")
 	leave.pressed.connect(GameManager.return_home)
 	p_vbox.add_child(leave)
 	_pause_panel.visible = false
@@ -344,7 +389,7 @@ func _build_ui() -> void:
 	var m_vbox: VBoxContainer = _modal_panel.get_child(0) as VBoxContainer
 	_modal_title = m_vbox.get_child(0) as Label
 	_modal_body = m_vbox.get_child(1) as Label
-	_retry_btn = _create_ink_button("从关首重试")
+	_retry_btn = _create_ink_button("重试这段" if GameManager.editor_preview else "从关首重试")
 	_retry_btn.pressed.connect(func() -> void: retry_requested.emit())
 	m_vbox.add_child(_retry_btn)
 	_modal_practice_btn = _create_ink_button("乐句练习")
@@ -366,7 +411,7 @@ func _build_ui() -> void:
 	_next.pressed.connect(func() -> void: next_requested.emit())
 	m_vbox.add_child(_next)
 	_next.hide()
-	_result_home = _create_ink_button("返回行卷")
+	_result_home = _create_ink_button("返回编排器" if GameManager.editor_preview else "返回行卷")
 	_result_home.pressed.connect(GameManager.return_home)
 	m_vbox.add_child(_result_home)
 	_modal_panel.visible = false
@@ -419,6 +464,7 @@ func _create_ink_button(label_text: String) -> Button:
 
 func update_hp(current_hp: float, max_hp: float) -> void:
 	_hp_ratio = clampf(current_hp / maxf(max_hp, 1.0), 0.0, 1.0)
+	if _blood_edges: _blood_edges.visible = _hp_ratio <= .20
 	var lit_count: int = int(ceil(_hp_ratio * float(HP_SEGMENTS)))
 	for i in range(_hp_segments.size()):
 		if i < lit_count:
@@ -444,12 +490,12 @@ func update_fever(energy: float, _max_energy: float, is_active: bool, time_left_
 
 
 func update_phrase(phrase_name: String) -> void:
-	if _phrase_label != null:
+	if _phrase_label != null and _phrase_label.text != phrase_name:
 		_phrase_label.text = phrase_name
 
-func set_lesson_hint(words: String, elapsed: float = 0.0) -> void:
+func set_lesson_hint(words: String, elapsed: float = 0.0, duration: float = 3.2) -> void:
 	_hint.text = words
-	_hint_time = maxf(0.0,3.2-elapsed)
+	_hint_time = maxf(0.0,duration-elapsed)
 	_hint.modulate.a = smoothstep(0,.34,_hint_time)
 	_hint.visible = _hint_time > 0
 
@@ -457,7 +503,50 @@ func on_beat(beat_in_measure: int) -> void:
 	_beat_pulse = 1.0
 	_beat_index = posmod(beat_in_measure,4)
 
+func set_rhythm_score(chart: Dictionary) -> void:
+	_eighth_ms = 30000.0 / float(chart["bpm"])
+	_rhythm_bars.resize(ceili(float(chart["phrases"][-1]["end_ms"]) / (8.0 * _eighth_ms)))
+	_rhythm_bars.fill(0)
+	for note: Dictionary in chart["notes"]:
+		var offsets := PackedFloat64Array([0.0])
+		if note["type"] == "hold":
+			offsets.append(float(note["duration_ms"]))
+		elif note["type"] == "slash":
+			offsets.clear()
+			for stroke: Dictionary in note["sub_hits"]:
+				offsets.append(float(stroke["offset_ms"]))
+		for offset in offsets:
+			var eighth := roundi((float(note["time_ms"]) + offset) / _eighth_ms)
+			if eighth >> 3 < _rhythm_bars.size(): _rhythm_bars[eighth >> 3] |= 1 << (eighth % 8)
+	# The recording demonstrates bars three and four before the player echoes them.
+	for bar in mini(2, _rhythm_bars.size()-2): _rhythm_bars[bar] = _rhythm_bars[bar+2]
+	_beat_dots.custom_minimum_size.x = 146.0
+
 func _draw_beat_dots() -> void:
+	if not _rhythm_bars.is_empty():
+		var phase := clampf(Conductor.song_time_ms / _eighth_ms, 0.0, _rhythm_bars.size() * 8.0 - .001)
+		var eighth := floori(phase)
+		var mask := _rhythm_bars[eighth >> 3]
+		var y := _beat_dots.size.y * .5 - 2.
+		var night := seal_chapter in [3,5]
+		var ink := Ink.PAPER if night else Ink.BLACK
+		var edge := Ink.BLACK if night else Ink.PAPER
+		var accent := Color("#ffd080") if night else Ink.RED
+		for slot in 8:
+			var point := Vector2(10. + 18.*slot, y)
+			var radius := 5.8 if slot % 2 == 0 else 3.8
+			var current := slot == eighth % 8
+			if mask & (1 << slot):
+				if current: radius += 1.8 * (1.-fmod(phase,1.))
+				_beat_dots.draw_circle(point, radius + 1.5, edge, true, -1, true)
+				_beat_dots.draw_circle(point, radius, accent if current else ink, true, -1, true)
+			elif slot % 2 == 0:
+				_beat_dots.draw_arc(point, radius, 0., TAU, 24, edge, 4., true)
+				_beat_dots.draw_arc(point, radius, 0., TAU, 24, ink, 1.7, true)
+			if current:
+				_beat_dots.draw_line(point + Vector2(-5,10), point + Vector2(5,10), edge, 4., true)
+				_beat_dots.draw_line(point + Vector2(-4,10), point + Vector2(4,10), accent, 2., true)
+		return
 	for i in 4:
 		var at := Vector2(9+19*i,_beat_dots.size.y*.5)
 		var active := _beat_index == i
@@ -524,20 +613,23 @@ func show_defeat_modal() -> void:
 
 
 func show_clear_modal(score: int, max_combo: int, perfects: int, goods: int, misses: int) -> void:
-	_modal_title.text = Campaign.TITLES[GameManager.chapter]
+	_modal_title.text = "编排试玩完成" if GameManager.editor_preview else Campaign.TITLES[GameManager.chapter]
 	_curtain.show()
 	_modal_body.show()
 	_modal_body.text = "总分　%d　　最高连击　%d\n极 %d　良 %d　失 %d" % [score, max_combo, perfects, goods, misses]
 	_modal_practice_btn.visible = false
 	_modal_panel.visible = true
+	if GameManager.editor_preview: _result_home.grab_focus()
 	Ink.unfold(_modal_panel)
 
 
 func _refresh_mode_buttons() -> void:
 	if _diff_btn != null:
+		_diff_btn.disabled = GameManager.endless
 		_diff_btn.text = "难度　%s" % GameManager.get_difficulty_name()
 	if _fever_mode_btn != null:
-		_fever_mode_btn.text = "斩意　自动" if GameManager.auto_fever else "斩意　手动"
+		_fever_mode_btn.disabled = GameManager.has_endless_mod("lone_blade")
+		_fever_mode_btn.text = "孤刀　手动斩意" if _fever_mode_btn.disabled else ("斩意　自动" if GameManager.auto_fever else "斩意　手动")
 
 
 func _update_fever_orb_mouse_filter() -> void:
@@ -547,7 +639,7 @@ func _update_fever_orb_mouse_filter() -> void:
 	var can_manual_click: bool = (
 		_fever_energy >= JudgeEngine.MAX_FEVER
 		and not _fever_active
-		and not GameManager.auto_fever
+		and (not GameManager.auto_fever or GameManager.has_endless_mod("lone_blade"))
 	)
 	_fever_orb.mouse_filter = Control.MOUSE_FILTER_STOP if can_manual_click else Control.MOUSE_FILTER_IGNORE
 
@@ -642,6 +734,7 @@ func set_stage_title(title: String) -> void:
 			caption.add_theme_color_override("font_color",Color("#e8dfc7"))
 			caption.add_theme_color_override("font_outline_color",Color("#203441c0"))
 			caption.add_theme_constant_override("outline_size",2)
+		_phrase_label.add_theme_constant_override("outline_size",4)
 		_combo_label.add_theme_color_override("font_color",Color("#edba89"))
 		_pause_btn.add_theme_color_override("font_outline_color",Color("#203441e8"))
 		for state: String in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
@@ -659,23 +752,159 @@ func hide_performance() -> void:
 func show_endless_result(points: int, laps: int, best: int) -> void:
 	_modal_title.text = "无尽收卷"
 	_modal_body.show()
-	_modal_body.text = "总分　%d　　最高　%d\n完整轮次　%d" % [points, best, laps]
+	_modal_body.text = "总分　%d　　最高　%d\n送走船数　%d" % [points, best, laps]
 
-func show_reward(first: bool, index: int) -> void:
-	_next.show()
+
+func set_endless_boats(boats: int, total_mult: float) -> void:
+	if boats > _endless_boats: _lamp_birth = .65
+	_endless_boats = boats
+	_endless_mult = total_mult
+	_lamp_rack.visible = true
+	_lamp_rack.queue_redraw()
+
+
+func set_chasing_boat_state(tier: int, max_tier: int, rope_charges: int, rope_qte_left_ms: float) -> void:
+	_boat_tier = tier
+	_boat_max_tier = maxi(max_tier, 1)
+	_boat_ropes = rope_charges
+	_rope_qte_left_ms = rope_qte_left_ms
+	_boat_gauge.visible = true
+	_hp_bar_container.visible = false
+	_boat_gauge.queue_redraw()
+
+
+func _draw_boat_gauge() -> void:
+	var w := _boat_gauge.size.x
+	var cy := 14.0
+	var tier_names: Array[String] = ["船尾绳", "船尾", "船中", "船首", "领跑"]
+	var label: String = tier_names[clampi(_boat_tier, 0, tier_names.size() - 1)]
+	if _rope_qte_left_ms > 0.0:
+		label = "抓绳! %.1fs" % (_rope_qte_left_ms / 1000.0)
+	var font := _boat_gauge.get_theme_default_font()
+	var left_x := 16.0
+	var right_x := w - 122.0
+	_boat_gauge.draw_line(Vector2(left_x, cy), Vector2(right_x, cy), Color(0.86, 0.80, 0.68, 0.38), 3.0, true)
+	for i in range(_boat_max_tier + 1):
+		var px := lerpf(left_x, right_x, float(i) / float(_boat_max_tier))
+		var active := i <= _boat_tier
+		var dot_col := Color(0.98, 0.74, 0.34, 0.95) if active else Color(0.55, 0.52, 0.48, 0.45)
+		if _boat_tier <= 1 and i == _boat_tier:
+			dot_col = Color(0.92, 0.28, 0.20, 0.98)
+		_boat_gauge.draw_circle(Vector2(px, cy), 6.2 if i == _boat_tier else 3.8, dot_col)
+	var status_col := Color(0.96, 0.36, 0.24, 1.0) if (_boat_tier <= 1 or _rope_qte_left_ms > 0.0) else Color(0.95, 0.86, 0.68, 0.95)
+	var rope_tag := "  绳×%d" % _boat_ropes if _boat_ropes > 0 else "  无绳"
+	_boat_gauge.draw_string(font, Vector2(right_x + 12.0, cy + 6.0), label + rope_tag, HORIZONTAL_ALIGNMENT_LEFT, 114.0, 17, status_col)
+
+
+func _draw_lamp_rack() -> void:
+	var w := _lamp_rack.size.x
+	var cy := 20.0
+	var x := w - 12.0
+	var small_count := _endless_boats % 10
+	var big_count := _endless_boats / 10
+	var glow := 0.25 + 0.14 * _beat_pulse
+
+	if _lamp_birth > 0. and small_count == 0:
+		var spread := smoothstep(0., .65, _lamp_birth)
+		for i in 9:
+			_lamp_rack.draw_circle(Vector2(x-(9-i)*18.*spread,cy-12.*sin(PI*spread)), 3.7, Color(1.,.83,.44,spread))
+	if big_count > 3:
+		_lamp_rack.draw_string(Ink.BRUSH, Vector2(0.,cy+6.), "河灯 %d　舟灯 %d" % [big_count,small_count], HORIZONTAL_ALIGNMENT_RIGHT,w,24,Color("#ffdb91"))
+		return
+	# 小船灯（1–9）
+	for i in small_count:
+		_lamp_rack.draw_circle(Vector2(x, cy), 9.5 + 2.0 * _beat_pulse + (7.*_lamp_birth if i == 0 else 0.), Color(0.98, 0.74, 0.34, glow))
+		_lamp_rack.draw_circle(Vector2(x, cy), 3.6, Color(1.0, 0.91, 0.66, 0.96))
+		x -= 18.0
+	# 十进制长明河灯（每满 10 船聚为一盏）
+	for i in big_count:
+		x -= 6.0
+		_lamp_rack.draw_circle(Vector2(x, cy), 14.5 + 3.0 * _beat_pulse, Color(0.98, 0.62, 0.24, glow * 1.15))
+		_lamp_rack.draw_circle(Vector2(x, cy), 6.5, Color(1.0, 0.86, 0.52, 0.98))
+		_lamp_rack.draw_string(Ink.BRUSH, Vector2(x - 10.0, cy + 7.0), "拾", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 16, Color(0.28, 0.12, 0.06, 0.95))
+		x -= 22.0
+	if _endless_boats == 0:
+		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), "渡口候灯", HORIZONTAL_ALIGNMENT_RIGHT, w, 18, Color(0.91, 0.87, 0.78, 0.72))
+	elif _endless_mult > 1.01:
+		var mult_text := "×%.2f" % _endless_mult
+		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), mult_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(64.0, x), 18, Color(0.93, 0.73, 0.54, 0.88))
+
+
+static func _boat_numeral(count: int) -> String:
+	const DIGITS := "零壹贰叁肆伍陆柒捌玖"
+	if count < 10: return DIGITS[count]
+	if count >= 100: return str(count)
+	return ("" if count < 20 else DIGITS[count / 10]) + "拾" + ("" if count % 10 == 0 else DIGITS[count % 10])
+
+
+func show_endless_watergate_result(summary: Dictionary) -> void:
+	var rescued := int(summary.get("rescued", summary.get("boats", 0)))
+	var best_rescued := int(summary.get("best_rescued", summary.get("best_boats", rescued)))
+	var piers := int(summary.get("piers", 0))
+	var closest_miss := str(summary.get("closest_miss", ""))
+	_modal_title.text = "今夜救起 %s 人 · 渡口灯未熄" % _boat_numeral(rescued)
+	var highlights := HBoxContainer.new()
+	highlights.name = "WatergateScore"
+	highlights.alignment = BoxContainer.ALIGNMENT_CENTER
+	highlights.add_theme_constant_override("separation", 18)
+	var column := _modal_body.get_parent() as VBoxContainer
+	column.add_child(highlights)
+	column.move_child(highlights, _modal_body.get_index())
+	highlights.add_child(_watergate_seal(summary.rank, false))
+	highlights.add_child(Ink.label("总分　%d" % summary.score, 35))
+	if summary.is_new_record:
+		highlights.add_child(_watergate_seal("新铭", true))
+
+	_modal_body.show()
+	_modal_body.add_theme_font_size_override("font_size", 26)
+	_modal_body.add_theme_constant_override("line_spacing", 7)
+	var miss_line := "\n惜别　%s" % closest_miss if closest_miss != "" else ""
+	_modal_body.text = "救起　%d 人（最高 %d）　　渡口　%d\n最高分　%d　　最高连击　%d\n极 %d　良 %d　漏 %d　　符禁　%s%s" % [
+		rescued, best_rescued, piers, summary.best_score, summary.max_combo,
+		summary.perfect, summary.good, summary.miss,
+		"无" if summary.mods.is_empty() else " · ".join(summary.mods), miss_line
+	]
+	_retry_btn.text = "同路再试"
+
+func _watergate_seal(words: String, record: bool) -> Label:
+	var pigment := Ink.RED if record else Ink.BLACK
+	var seal := Ink.label(words, 29 if record else 38, Ink.PAPER if record else pigment)
+	seal.name = "RecordSeal" if record else "RankSeal"
+	seal.accessibility_name = "新纪录" if record else "段位　%s" % words
+	seal.add_theme_font_override("font", Ink.BRUSH)
+	seal.custom_minimum_size = Vector2(76, 44) if record else Vector2(110, 60)
+	seal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	seal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var imprint := StyleBoxTexture.new()
+	imprint.texture = preload("res://assets/art/seals/watergate_imprints.svg")
+	imprint.region_rect = Rect2(104 if record else 0, 0, 104, 56)
+	imprint.modulate_color = pigment
+	seal.add_theme_stylebox_override("normal", imprint)
+	return seal
+
+func show_reward(first: bool, index: int, story_follows: bool = false) -> void:
+	_next.visible = not story_follows
 	_next.text = "返回行卷" if index == 5 else "进入下一章"
-	_result_home.visible = index != 5
+	_result_home.visible = not story_follows and index != 5
+	_retry_btn.visible = not story_follows
 	if index == 4:
-		_modal_body.text += "\n敌将逼近，你退下桥头。船家伸手，把你拉进舟中。"
+		_modal_body.text += "\n堡外桥头，船家伸手接住了少年。"
 	elif index == 5:
-		_modal_body.text += "\n第四拍落定。你在村口停了一拍，等孩子跟上。\n已解锁无尽模式"
+		_modal_body.text += "\n第四拍落定。少年在堡外桥头等孩子跟上。\n已解锁无尽模式"
 	if first:
 		_casket.chapter = index
 		_casket.show()
 		_casket.grab_focus()
 	else:
 		_modal_body.text += "\n已藏符印　%s" % Campaign.REWARDS[index]
-		_next.grab_focus()
+		if _next.visible: _next.grab_focus()
+
+func resume_result(index: int) -> void:
+	_next.show()
+	_retry_btn.show()
+	_result_home.visible = index != 5
+	_next.grab_focus()
 
 func _open_chest() -> void:
 	if _casket.disabled: return
@@ -703,7 +932,8 @@ func _open_chest() -> void:
 		for item in siblings: item.show()
 		_reward_detail.text = Campaign.REWARD_DETAILS[_casket.chapter]
 		_reward_detail.show()
-		_next.grab_focus())
+		if _next.visible: _next.grab_focus()
+		reward_revealed.emit())
 
 func show_practice(phrases: Array[Dictionary], last: int) -> void:
 	_pause_panel.hide()

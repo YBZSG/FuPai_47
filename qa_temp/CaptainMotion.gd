@@ -10,23 +10,29 @@ func _ready() -> void:
 	var actor := CampaignActor.new()
 	add_child(actor)
 	actor.build("captain")
+	var steel: MeshInstance3D=actor.rig["Blade"]
+	var vertices: PackedVector3Array=steel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var note := NoteObject.new()
 	var axes := []
 	for direction: String in ["right","left","up","down"]:
 		note.note_data={"id":0,"type":"note","time_ms":2500.,"dir":direction,"state":"pending"}
 		var last := Vector3.ZERO
 		var worst := 0.
+		var clearance := INF
 		for frame in 1501:
 			actor.enemy_pose(1800.+frame,note)
+			for vertex in vertices:
+				clearance=minf(clearance,steel.to_global(vertex).y)
 			var tip := actor.rig["SwordGrip"].to_global(Vector3(0,0,-.98))
 			if frame: worst=maxf(worst,tip.distance_to(last))
 			last=tip
 		check(worst<.085,"%s 80 ms saber attack stays within 85 m/s at 1 ms sampling: %.4f m/ms"%[direction,worst])
+		check(clearance>=0.,"%s cut keeps the blade above the deck: %.3f m"%[direction,clearance])
 		actor.enemy_pose(2500.,note)
 		check(absf(actor.lowest_sole("L").y)<.015 and absf(actor.lowest_sole("R").y)<.015,"%s stance keeps both soles on the ground: %.4f / %.4f m"%[direction,actor.lowest_sole("L").y,actor.lowest_sole("R").y])
 		axes.append(-actor.rig["SwordGrip"].global_basis.z.normalized())
 	check((axes[0] as Vector3).dot(axes[1])<0. and (axes[2] as Vector3).dot(axes[3])<0.,"horizontal and vertical cuts have opposing contact axes")
-	note.note_data={"id":0,"type":"slash","time_ms":2500.,"state":"pending","sub_hits":[{"time_ms":2500.,"dir":"up"},{"time_ms":3000.,"dir":"left"},{"time_ms":3500.,"dir":"down"}]}
+	note.note_data={"id":0,"type":"slash","time_ms":2500.,"state":"pending","sub_hits":[{"time_ms":2500.,"dir":"up","state":"pending"},{"time_ms":3000.,"dir":"left","state":"pending"},{"time_ms":3500.,"dir":"down","state":"pending"}]}
 	var last := Vector3.ZERO
 	var worst := 0.
 	var previous_torso := Quaternion.IDENTITY

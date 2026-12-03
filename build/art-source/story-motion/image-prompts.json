@@ -1,0 +1,131 @@
+{
+  "tool": "OpenAI ImageGen",
+  "assets": [
+    {
+      "file": "assets/art/story/cg_village_lamp_lost.png",
+      "prompt": "Use case: illustration-story. Paint a single premium 16:9 1920×1080 landscape story still for a Chinese ink-wash rhythm game, Ming dynasty Wenzhou, 1558. Ningcun ferry in the dusk, seen from the river-facing end of a weathered plank landing. A small dropped square of white steamed rice cake, chipped corner, resting prominently on a board in foreground left. In the middle a ten-year-old boy in simple grey-blue Ming clothes, dark hair tied up, seated in a low wooden skiff moving away, looks back over his shoulder to the crowded landing; a village boatman steadies the boy with a protective hand. One warm amber lantern on that landing still glows, its long reflection in the grey river. Crowd suggested in spare calligraphic strokes. Poignant reserve, generous pale mist. Sophisticated hand-painted traditional Chinese ink and muted mineral pigments on finely textured warm ivory xuan paper, decisive dense pine-soot brush shapes, river blue-grey and a tiny touch of vermilion, clear silhouette and beautifully detailed focal point, atmospheric perspective. Upper and middle 70 percent contain boy, lantern, cake; lower 24 percent can be covered by game dialogue. One continuous cinematic landscape, no border, lettering, labels, captions, watermark or UI. No contemporary items, no battle or fire.",
+      "edit": "Edit this Ningcun ferry painting for the final game. Preserve the beautiful entire horizontal composition, boat, warm lantern, illustration quality and rice cake. Mandatory art direction: EVERY person is an ink-puppet, irrespective of age. Paint over the ENTIRE face, ear, neck and exposed skin of the boy, boatman, and each distant bystander as a single perfectly flat dark matte pine-black ink shape, literally blank solid silhouettes with no eyes, eyelids, nose lines, mouth, eyebrow, skin highlights, or skin color anywhere. Keep expressive head turns, profiles, hair silhouettes, grey-blue period garments and poses. Distinguish the child's small topknot. The boy looks back by head angle alone; the boatman steadies him. Keep a tiny vermilion cloth scarf on the boy. Lift the cake on its ledge a little into the middle-height busy zone so it remains visible above a bottom dialogue panel. No text. 16:9 canvas."
+    },
+    {
+      "file": "assets/art/story/cg_lantern_map.png",
+      "prompt": "Use case: illustration-story. A single 16:9 1920×1080 landscape close-up still, from a refined Chinese ink-and-watercolor illustrated historical game. A warm guttering candle in the upper left of an empty Ming dynasty counting room casts raking light over an untitled hand-painted coastal river chart spread diagonally on a dark table. The chart is the hero, filling the central two thirds: loose tidal blue-grey waterways, tiny stylized grain-sack tally symbols at unloading points, a fresh black ink route curving inland that ends at a simple ink circle around a miniature hand-drawn stone water gate. Beside this circle there are exactly two small legible handwritten Chinese characters 明夜, horizontal or vertical, black brush ink. No other writing, no title, no modern cartography, no coordinates, no compass or grid, no captions or UI. Slightly oblique overhead view, tight readable framing, reserve the lowest quarter for an in-game text overlay; focal route, circle and two characters above the lowest quarter. Warm ivory fibrous xuan paper, soot ink, muted blue-grey mineral pigment, amber flame, dense dry brush and restrained translucent wash. Real desk and map rendered as one coherent painting. Quiet discovery, nothing gruesome.",
+      "edit": "Edit this wide map painting for use as a single full-bleed cinematic shot. Remove the entire artificial blank rectangular caption plaque and ornate rectangular border in the bottom quarter. Continue the natural wooden surface and curled fore-edge of the loose map organically all the way to the bottom of the image, little dark pen shadows. The painting must contain no panels or borders. Keep the existing delicate hand painted waterways and grain sack symbols, slanted candle, circled little water gate, and exactly the beautiful two vertically written Chinese characters 明夜 beside the circle. Keep them legible. Shift that circle and its lettering a touch inwards from the right edge if needed, at x=75%, y=40%. Painterly pine-soot ink and warm parchment. Continuous 16:9 scene, no faces."
+    },
+    {
+      "file": "assets/art/story/cg_bridge_hand_lamp.png",
+      "prompt": "Use case: illustration-story. Single continuous panoramic 16:9 1920×1080 narrative watercolor for the Ming China game 符拍. Low river view from beneath a stone bridge arch at the Yongchang ferry at dusk, juxtapose two distant crews greeting each other. In the middle foreground a wiry ferry boatman in plain grey cross-collar clothes is raising an old glowing amber lantern high in one hand and has just helped a teenage traveler into his little boat; their supporting hands meet clearly. The traveler is a slim 15–16-year-old faceless ink silhouette in plain grey short tunic and black trousers, very broad black conical straw hat, exactly two loose vermilion scarf tails behind his shoulder, face perfectly featureless in solid black beneath brim. Farther up the misty water, a separate working grain boat with loosely folded tarpaulin approaches, its crew returns the greeting. Old low arched bridge from the side, local granite, intact river town. Painterly, delicate Ming Jiangnan landscape, strong dark indigo pine-soot brush contours, sparing ochre light and red, mottled warm xuan paper. The closest joined hands, lantern and second boat all prominently in middle 55% of height with breathing room. Bottom 22% only water and wood grain. No calligraphy, no text, no seals, no panel, no border, no weapon in use.",
+      "edit": "Edit this handpainted boat scene. Mandatory single change: ALL people are fully ink-shadow faced puppets, not only the hero. Make the entire boatman's face, ears, neck, arms and hands and all heads/hands of the distant grain boat crew a perfectly flat matte jet-black silhouette with absolutely no internal features, skin color, eyes, mouth, nose lines, highlights or brows. This is the game’s universal character style. For the ferry boatman preserve his wrapped headcloth, topknot silhouette and grey clothes, warm lantern high in his hand and the supporting joined hands. Preserve the teen traveler's broad black hat, featureless head and TWO scarlet scarf tails. Keep this exact cinematic composition and detailed brushwork, muted ochre and blue-grey, warm ivory xuan paper; same river, two boats and arch. No words, no border. 16:9."
+    },
+    {
+      "file": "assets/art/story/cg_epilogue_two_boats.png",
+      "prompt": "Use case: illustration-story. Single panoramic 16:9 1920×1080 ink-wash game finale, classical Chinese Ming period, water town in Wenzhou at blue night, exquisite soot ink, cool grey-indigo pigments, glowing twin amber reflections, warm textured xuan paper. At left of center on the top of a low stone arched bridge a slim teenage traveler walks slowly to the right holding the hand of a small LOCAL child. Teen wears very wide flat conical black woven hat, grey crossover jacket, two slim vermilion scarf tails, dark trousers and cloth shoes; child's silhouette shorter, rough indigo clothing and little tied hair knot, no hat or scarf. ALL people including child, teen AND boat crews have literally perfectly flat ink-black blank faces, ears and skin, no internal features or skin highlights. Express kindness by a turned shoulder, linked hands and a short slowed step. Show the gap between the feet and their joined hands. At right TWO separate low traditional boats clearly visible together downstream of bridge: local ferryman lifting one warm lantern and separate tarp-covered returning grain boat with second warm lantern. In rear right a horizontal COMPLETE granite Ming village fortress wall and a modest water gate arch, no palace, no damage, no fires or smoke. The people, bridge walkway, boats and lanterns occupy the upper and middle 72 percent; bottom is quiet water. No writing, red seal, watermark, panel, or UI. Atmospheric blue night, sparse moonlit highlights and only these two small points of warmth, broad humane painterly rhythm, generous mist."
+    },
+    {
+      "file": "assets/art/story/travelers.png",
+      "prompt": "Use case: illustration-story, transparent 2D game character atlas. TRUE TRANSPARENT background, single landscape sheet organized EXACTLY as 3 equal columns by 2 equal rows. Each cell one complete isolated standing figure, shoes and hat inside cell with a clear margin, no overlaps, no text, no numbers, no ground, no shadows, no boxes. All six people have completely blank flat charcoal-black faces, ears, necks and hands: ZERO internal markings, no eyes, brows, lips, highlights or exposed natural skin. Ming dynasty Zhejiang costumes, quiet hand-painted ink and grey mineral wash, spare warm paper-colored fabric facets, natural proportions, clear expressive gesture. Top row left to right: 1 teenage anonymous traveler, wide dark low conical straw hat, off-white crossed-collar below-knee travel robe, black trousers and boots, exactly two small vermilion scarf tails, sheathed short dao at belt, looking RIGHT. 2 elderly grandfather hunched with simple wooden walking stick, ochre-brown peasant coat, grey hair in small bun, looking LEFT and extending his free hand to wait for a child. 3 ten-year-old boy small topknot, grey-blue jacket, little red neckerchief, carrying small white rice cake, looking RIGHT. Bottom row left to right: 4 creek hermit in long pale sage-grey scholar robes with flowing sleeves and black hair topknot, holding an open pale folding fan, facing LEFT. 5 village boatman with tied pale headband, rolled grey sleeves and raised amber oil lantern, facing LEFT. 6 small local child, indigo short coat and tiny hair bun, empty hands, looking UP LEFT, no scarf. Six distinct full-body sprites centered in grid cells. Consistent in-game Chinese ink silhouette direction, painterly cloth, absolutely literal solid-black featureless faces. No ground or paper rectangle, genuine alpha. Aspect ratio 3:2."
+    },
+    {
+      "file": "assets/art/story/townsfolk.png",
+      "prompt": "Use case: illustration-story. TRUE transparent background PNG game cast sheet, 3 equal columns × 2 equal rows, one single complete FULL BODY character centered in each cell with ample margin. Six hand-painted Ming dynasty Wenzhou villagers and antagonists for a Chinese ink-wash narrative game. Visible hands, faces, ears, necks are perfectly FLAT BLANK matte black ink silhouettes, no skin hue, no eyes, highlights, eyebrows, nose-lines, lips or ears drawn inside the silhouettes. Rich, delicate dry brushwork on their subdued indigo, brown, pale linen and ochre clothing, graceful natural poses. Top row L to R: a male grain porter holding a short shoulder carrying pole with tied small grain sack facing right; a burly bridge bully in rust-brown jacket with plain wooden bar facing left; a stockade chief in olive and charcoal with a sheathed curved dao at belt facing left. Bottom row L to R: a woman rice-cake stall keeper in faded indigo apron holding a white steamed cake facing left; a middle-aged water gate steward in grey-green long robe and simple black square cap holding a folded paper facing left; a tired cart driver in grey linen with coiled rope over his shoulder facing left. Absolutely separate characters, each within its own cell, clean cutout silhouettes, black featureless faces for ALL, clearly recognizable clothes and props. Landscape 3:2 canvas, no scenery, lettering, borders, floor or ground shadows. Alpha outside figures."
+    },
+    {
+      "file": "assets/art/story/ningcun_market.png",
+      "prompt": "Use case: historical-scene. 16:9 landscape establishing background plate for a high-end Chinese ink painting storybook game, Ming dynasty Ningcun waterside market, seen from a level old stone bridge. Modest Jiangnan river-town houses in pale limewash, black tiled roofs, no palace or giant city wall. At left edge a little wooden rice cake stall and round bamboo steam baskets give a thin plume of vapour, two tiny porters at the back yielding to one another, all tiny heads featureless solid black silhouettes; river on right, moored skiff and one hanging ochre lantern at the quay. The open stone walkway crossed by the protagonists is the lower central third and is EMPTY, deliberately broad with a flat horizontal walkable ledge halfway down, no foreground characters. Far mountains and distant riverside in pale mist, warm late afternoon sunlight. Restrained Song landscape wash, fluid dry brush line work, refined handcrafted angular roofs, tasteful mineral blue-grey, ochres and a little warm red cloth. Cinematic and legible, background fades softly into warm fibrous ivory xuan paper, no writing, UI, labels, border or stamps."
+    },
+    {
+      "file": "assets/art/story/bamboo_path.png",
+      "prompt": "Use case: illustration-story. A beautiful silent 16:9 continuous landscape background for the side-view mountain-path tutorial in a historical Chinese ink wash game. Early morning upstream in Zhejiang, low horizontal flat path of mossy grey stone at about two thirds of frame height, with an open sunlit clearing in center where a player and four targets can be placed. Delicate clumps of bamboo and windblown leaves frame the far left and far right, broken mists over blue-green distant mountain ridges and a narrow creek glimmering in the middle distance, diffuse dawn at upper left. Foreground path unobstructed. Quiet reserved space, beautifully observed bamboo twigs and leaves, dry pine-soot ink, diluted mineral green and misty jade wash on warm ivory xuan paper, delicate print grain, clean rhythmic brush silhouettes. No people, no dojo, no built structures, no symbols, writing, border, sign, UI or seal."
+    },
+    {
+      "file": "assets/art/story/harbour_folk.png",
+      "reference": "assets/art/story/townsfolk.png",
+      "prompt": "Using this reference ONLY for the established costume painting, historical ink wash and solid faceless art direction, produce a NEW transparent character sprite sheet for a Ming dynasty Chinese rhythm game. Three completely new, clearly different supporting characters, full body from topknot to both shoes. Single horizontal row, exactly three isolated columns of equal width: (left) grain-boat deckhand traveling from another county, sturdy middle-aged man in muted slate-blue sleeveless over-jacket with a pale waist wrap, narrow headscarf, one hand holding a SHORT vertical wooden paddle at his side and the other raised to call from the gunwale, angled PROFILE FACING RIGHT; (middle) local shore villager helping evacuees, older WOMAN with a low bun and a small woven blue shawl, olive-grey long skirt over cloth shoes, one outstretched hand offering support, other hand gathering her hem, angled facing LEFT; (right) night-street shopkeeper, slender middle-aged man in charcoal teal work robe, faded brown apron, simple dark soft cloth cap, leaning a little forward and pointing discreetly toward a side lane, profile facing LEFT. Each centered within its own isolated column, generous transparent gaps and transparent margins, all three the same scale and upright standing on the same invisible baseline. IMPORTANT each face, ear, neck, hands, and every patch of exposed skin must be uninterrupted flat near-black India ink shapes with absolutely no facial features, eye, mouth, ear detail, skin-coloured patches or highlights. Separate silhouettes clearly, painterly naturally fraying fabric, rice-paper ink granulation INSIDE garments only, hand-painted 16th-century Wenzhou atmosphere. Keep hats, props, fingers, feet fully within their own cell. No panel borders, no shadows on floor, no text, no labels, no numbers, no logos, no background, no borrowed figures or cargo carrying poles from the reference sheet. Wide landscape canvas preferably 3:1. True alpha transparency."
+    }
+  ],
+  "character_revision": {
+    "source": "build/符拍_角色建模八视图/八视图/01_行旅侠客",
+    "portrait": "build/art-source/story-motion/行旅侠客-成年立绘.png",
+    "outputs": [
+      {
+        "file": "assets/art/story/travelers.png",
+        "region": "第一行第一格",
+        "prompt": "Edit the supplied canonical right three-quarter character turntable still into ONE production game dialogue sprite of exactly THIS grown Ming-dynasty traveling swordsman on true transparent background. The first image (right-facing three-quarter) controls pose, anatomy and costume; the other two are the same character's front and back to confirm construction. Image fidelity matters more than inventing a new character. Full body in relaxed alert standing pose, looks toward screen RIGHT. Preserve the mature 7.5-to-8-head-tall, tall long-legged athletic late adolescent / young man of the reference, defined adult shoulder span, slim waist, strong wrapped forearms, relatively small head; substantially taller in silhouette than a child. Keep the low, broad flat-brimmed woven conical hat with tiny wooden cap, tousled short dark hair UNDER hat, thick warm muted cinnabar scarf wound around neck with two separate red tails streaming LEFT, warm mushroom/ash taupe cross-collared outer robe, elbow-length gathered sleeves, both forearms tightly cloth-wrapped, layered charcoal waist sash tied with narrow rusty belt, long asymmetrical angled split overlapping robe panels almost to mid-calf, charcoal loose trousers, strapped long shins and cloth boots. Do not give him a bun above the hat, child's round short figure, small child's tunic, new armor, cloak, added ornaments or a long conspicuous weapon. Stylize gently into hand-inked Ming narrative illustration, preserve the EXACT design and dimensions in the references. Completely matte, UNIFORM BLACK featureless face, ears, neck and hands: a clean graphic silhouette, absolutely NO eyes, nose or lip lines, skin shading or highlights. The black profile outline may show a sharp young-adult chin. Rich Chinese ink line and quiet grain in cloth only, outfit clearly drawn. Single centered figure. Keep his entire hat, scarf, fingertips, garment tails and feet in frame. Square canvas, transparent clear margins, top-to-sole about 92% of canvas height. No character sheet, no extra views, text, caption, border, floor shadow, environment or checkerboard."
+      },
+      {
+        "file": "assets/art/story/cg_bridge_hand_lamp.png",
+        "prompt": "Edit this exact 16:9 full-bleed dusk ferry story painting (first image). Change ONLY the younger-looking swordsman at right into the grown HERO in the second and third references, in the same narrative action. Keep the boatman's lamp on the left, the out-of-county grain boat in the center and single handclasp readable in the original positions. Give the right-hand swordsman the body of the lean, long-legged grown young man from the reference: mature shoulders, defined waist, long limbs, a relatively small head, and a grounded adult weight shift as he steps onto the boat. His scale should be credible alongside the adult boatman with no childlike features. Exactly match the broad low woven hat with small wood cap, short tousled hair beneath the brim, unmistakable thick brick-red neck scarf with TWO red streaming ends, layered grey-brown crossover coat with angular, long divided panels over baggy charcoal trousers, thick dark pleated waist wrap and narrow rust belt, tightly bandaged forearms and shins, solid dark cloth boots. His hands, face, ears and neck are fully featureless matte black ink; retain the same faceless matte-black ink for every other figure including the far boat. The two figures clasp one hand each as before and the other hand of the boatman visibly holds the lantern. Both of the swordsman's legs are clothed and his second foot touches the lower stone step, boot not barefoot. Integrate the reference outfit into the original painterly twilight washes and paper texture. Preserve composition, bridge arch, river, sky, painterly warm-cool balance and all existing narrative details. Do not copy the reference's neutral stance into the finished painting. No new figures, no titles, lettering, borders or UI. Finished wide cinematic game painting, aspect 16:9."
+      },
+      {
+        "file": "assets/art/story/cg_epilogue_two_boats.png",
+        "prompt": "Edit ONLY the grown hat-wearing protagonist on the left half of this blue nocturnal ink painting (first image), using references two and three for his exact canonical identity. Keep the smaller local child as the child; the protagonist should clearly read as the much taller, lean adult-proportioned young martial traveler of the reference with mature shoulders, smaller head, longer legs and a narrow waist. Keep them walking toward screen right, holding hands unmistakably. Keep the child's head at approximately the older traveler's hip or lower ribs; he slows to the child's pace. Hands must make believable contact without extra fingers or third hands. Replace the traveler's old short tunic and plain shoes with the angular split calf-length layered taupe crossed coat, gathered sleeves and wrapped forearms, charcoal layered sash with rust-red tie, loose trousers, tightly wrapped shins and dark cloth boots. His broad shallow woven hat has a low profile with a small wood cap and dark short hair tucked below. His THICK cinnabar neck scarf with two visible rust-red tails is a distinct identifying feature, matching the reference. Both figures and every boatman have SOLID MATTE ink-black featureless faces, no eyes or features. Integrate exactly this costume and body with the lyrical original blue-grey ink painting, moonlight and soft paper texture. Preserve the left-side walking composition and original scale of the surroundings, complete unbroken stone arch bridge, on the right an intact fortress and perfectly intact water gate, and two separate small boats each with its own glowing warm lantern and reflection, distant silhouette. Keep BOTH boat lanterns fully inside the frame with a little breathing room on the right. Both bridge figures, the handclasp and all shoes should read above the bottom quarter used for subtitles in the game. Wide 16:9, no texts, UI, border or watermark, no new characters."
+      }
+    ]
+  },
+  "illustrated_action_shots": {
+    "model": "ImageGen",
+    "reference": "每一幕的原画。登船、展图、终桥同时以行旅侠客八视图定稿立绘为人物参考。",
+    "cg_village_lamp_lost_lead": "十岁男孩松手落糕，乡邻扶住他的肩，他回身伸手；渡口灯藏在人群后。",
+    "cg_lantern_map_lead": "灰褐缠腕的两手展开烛光下的无题海图，纸卷起伏，水门圈记仍在卷里。",
+    "cg_bridge_hand_lamp_lead": "少年在湿踏板上失衡，船家从舟中探身，两手相距一指，尚未握紧。",
+    "cg_epilogue_two_boats_lead": "第三拍，长大的少年停步转身，把掌心降到本地孩子够得着的高度。"
+  },
+  "portrait_gestures": {
+    "medium": "ImageGen。透明水墨全身动作，墨黑脸，服饰、发型和身量以角色参照为准。",
+    "registration": "pack_poses.py 按原立绘的脚底线、动作身高和道具伸展范围装入方格。",
+    "turn_inbetweens": {
+      "source": "portrait-sources/traveler_turn_inbetweens.png",
+      "reference": "成年行旅侠客八视图，告辞动作第 16、32、48、64 幅。",
+      "prompt": "Two complete transparent full-body animation breakdowns of the same grown traveler. First, he straightens from his right-facing bow into a true right side profile and lowers his forearm from his belt. Second, his back turns twenty degrees toward the left and the two rust scarf tails settle obliquely across his back. Keep the woven hat, layered gray robes, wrapped boots, solid ink-black face and distinct charcoal hair locks edged in brown-gray."
+    },
+    "sheets": [
+      {
+        "file": "assets/art/story/traveler_gestures.png",
+        "source": "portrait-sources/traveler_gestures.png",
+        "reference": [
+          "行旅侠客-成年立绘.png",
+          "build/符拍_角色建模八视图/八视图/01_行旅侠客/03_右45度图.png"
+        ],
+        "poses": [
+          "托粮袋验仓印",
+          "两手接竹叶符",
+          "抬掌护人",
+          "迈步赶路",
+          "指明水道",
+          "倾身问询"
+        ]
+      },
+      {
+        "file": "assets/art/story/village_gestures.png",
+        "source": "portrait-sources/village_gestures.png",
+        "reference": [
+          "assets/art/story/travelers.png",
+          "assets/art/story/townsfolk.png"
+        ],
+        "poses": [
+          "男孩指船",
+          "阿公示停",
+          "隐士抬扇",
+          "挑担人指路",
+          "守门管事递信",
+          "船家持灯接应"
+        ]
+      },
+      {
+        "file": "assets/art/story/road_gestures.png",
+        "source": "portrait-sources/road_gestures.png",
+        "reference": [
+          "assets/art/story/townsfolk.png",
+          "assets/art/story/harbour_folk.png"
+        ],
+        "poses": [
+          "恶徒横杆",
+          "寨主招手",
+          "店主低声指巷",
+          "赶车人解绳",
+          "摊主递糕",
+          "岸上乡亲招呼"
+        ]
+      }
+    ]
+  }
+}

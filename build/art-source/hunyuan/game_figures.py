@@ -119,6 +119,30 @@ def build(role, path, atlas, tile):
     old, old_blob = read_glb(CAMPAIGN / (donor + ".glb"))
     src, binary = read_glb(path)
     tool, game = GameGLB(), {}
+    # Centre the wrapped length under the existing palm without pulling the wrist
+    # away from its cuff. All blade effects and IK still use the same socket.
+    grip_shift = .052 if role == "hero" else 0.
+    if grip_shift:
+        socket = next(n for n in old["nodes"] if n["name"] == "SwordGrip")
+        axis = Rotation.from_quat(socket["rotation"]).as_matrix()[:, 2]
+        socket["translation"] = (np.asarray(socket["translation"])-axis*grip_shift).tolist()
+    if role == "rider":
+        # The horse still supplies the saddle and irons. Fit the *human* rest
+        # skeleton first, so sockets, inverse binds and the coat all agree.
+        for node in old["nodes"]:
+            name = node["name"].split("__")[-1]
+            if name in ("Pelvis", "Torso", "Head", "SwordGrip"):
+                node["translation"] = {
+                    "Pelvis": [0., .945, 0.], "Torso": [0., .067, 0.],
+                    "Head": [0., .535, -.012], "SwordGrip": [0., -.080, -.004],
+                }[name]
+            elif name[:-1] in ("Shoulder", "Elbow", "Wrist", "Thigh", "Shin", "Ankle") and name[-1] in ("L","R"):
+                side = 1. if name[-1] == "R" else -1.
+                node["translation"] = {
+                    "Shoulder": [side*.201, .438, 0.], "Elbow": [side*.019, -.284, .004],
+                    "Wrist": [0., -.251, -.004], "Thigh": [side*.108, 0., 0.],
+                    "Shin": [0., -.482, 0.], "Ankle": [0., -.453, 0.],
+                }[name[:-1]]
     _, world = transforms(old)
     _, source_world = transforms(src)
     face = np.array([-1, 1, -1])
@@ -164,17 +188,30 @@ def build(role, path, atlas, tile):
     controls(old["scenes"][0]["nodes"][0])
     prefix = "general__" if role == "rider" else ""
     target = {name: v[1][:3, 3] for name, v in game.items()}
-    primitive = src["meshes"][0]["primitives"][0]
-    attrs = {key: array(src, binary, i) for key, i in primitive["attributes"].items()}
+    primitives = src["meshes"][0]["primitives"]
+    chunks, triangles, labels = [], [], []
+    count = 0
+    for primitive in primitives:
+        chunk = {key: array(src,binary,index) for key,index in primitive["attributes"].items()}
+        label = src["materials"][primitive["material"]]["name"].removeprefix(role+"_").split(".")[0]
+        chunks.append(chunk)
+        local = array(src,binary,primitive["indices"]).reshape(-1,3).astype(int)
+        triangles.append(local+count)
+        labels.extend([label]*len(local))
+        count += len(chunk["POSITION"])
+    attrs = {key: np.concatenate([chunk[key] for chunk in chunks]) for key in ("POSITION","TEXCOORD_0","JOINTS_0","WEIGHTS_0")}
+    faces = np.concatenate(triangles)
+    labels = np.asarray(labels)
+    vertex_labels = np.empty(count,dtype="U20")
+    vertex_labels[faces.ravel()] = np.repeat(labels,3)
     p = attrs["POSITION"]*face
-    faces = array(src, binary, primitive["indices"]).reshape(-1, 3)
     names = [src["nodes"][i]["name"] for i in src["skins"][0]["joints"]]
     joints, weights = attrs["JOINTS_0"], attrs["WEIGHTS_0"]
     dst = np.zeros_like(p)
     body_weights = {}
     categories = {k: np.zeros(len(p)) for k in ("Hem", "Sleeve", "Ribbon")}
     h = p[:, 1].max()
-    scale = .84 if role == "rider" else .92
+    scale = .91 if role == "rider" else .92
     torso = p*scale
     torso[:, 1] = np.interp(p[:, 1], [0, source["Hips"][1], source["UpperArm.R"][1], h],
                            [-.055, target["Pelvis"][1], target["ShoulderR"][1],
@@ -226,12 +263,13 @@ def build(role, path, atlas, tile):
             if side == "R":
                 prop = "PaperFan" if role == "hermit" else "SwordGrip"
                 matrix = game[prop][1]
-                contact = target[prop] - matrix[:3, 2]*(.012 if role == "rider" else .029)
+                along = .012 if role == "rider" else .029-grip_shift
+                contact = target[prop] - matrix[:3, 2]*along
             elif role == "rider":
                 contact = target[dest]+np.array([0, -.091, -.016])
             else:
                 contact = target[dest]+np.array([inward*.008, -.092, -.017])
-            coord = segment(p, wrist, center, target[dest], contact, scale*.85)
+            coord = segment(p, wrist, center, target[dest], contact, scale)
         elif name.startswith("Foot."):
             dest = "Ankle"+side
             coord = target[dest] + (p-source[name])*scale
@@ -248,12 +286,34 @@ def build(role, path, atlas, tile):
         elif name.startswith("Sleeve"):
             categories["Sleeve"] += w
             dest = "Elbow"+side
-            coord = target[dest]+(p-source["Forearm."+side])*scale
+            coord = segment(p, source["Forearm."+side], source["Hand."+side],
+                            target[dest], target["Wrist"+side], scale)
         elif name.startswith("Ribbon"):
             categories["Ribbon"] += w
             dest = "Head" if role != "hero" else "Torso"
         assign(dest, w)
         dst += w[:, None]*coord
+
+    if role=="hero":
+        # The scan's trailing scarf weights extended up into the hat brim.
+        hats=vertex_labels=="Hat"
+        for contribution in body_weights.values(): contribution[hats]=0.
+        body_weights["Head"][hats]=1.
+        dst[hats]=torso[hats]
+        # A half-angle joint keeps the trouser's knee section round in a deep tuck.
+        # The adjacent courses fade back into the native thigh and calf.
+        for side, sign in (("L",-1),("R",1)):
+            shin = "Shin"+side
+            thigh = "Thigh"+side
+            fold = "KneeFold"+side
+            position = np.linalg.solve(game[thigh][1], np.r_[target[shin],1.])[:3]
+            marker = tool.node(fold,game[thigh][0],translation=position.tolist())
+            game[fold] = (marker,game[shin][1].copy())
+            target[fold] = target[shin]
+            leg = (vertex_labels=="Trousers") & (dst[:,0]*sign>0)
+            share = leg*(1-smooth(.031,.143,np.abs(dst[:,1]-target[shin][1])))
+            for contribution in body_weights.values(): contribution *= 1-share
+            body_weights[fold] = share
 
     if role != "hermit":
         # Shape the inside of the closed hand around the wooden grip. The contact
@@ -270,8 +330,68 @@ def build(role, path, atlas, tile):
     # into the weighted body at the waist, sleeve opening, and scarf knot.
     grid_uv = np.zeros((len(p), 2))
     cloth_mass = np.zeros(len(p))
-    if pattern:
+    if role=="rider":
+        # Sew the mantle to the chest and each side of the riding coat to its own thigh.
+        # The panels add a world-space displacement after leg and saddle IK.
+        patches = []
+        row = 0
+        for panel, label, anchor, side in (("Cape","Cape","Torso",0),("CoatL","RidingCoat","ThighL",-1),("CoatR","RidingCoat","ThighR",1)):
+            mask=vertex_labels==label
+            if side: mask &= dst[:,0]*side>0
+            sample=dst[mask]
+            # Project the irregular cut onto a small sewn grid in its own principal axes.
+            top,bottom=np.quantile(sample[:,1],[.96,.035])
+            vertical=np.clip((top-sample[:,1])/(top-bottom),0,1)
+            across_axis=np.linalg.svd(sample[:,[0,2]]-sample[:,[0,2]].mean(axis=0),full_matrices=False)[2][0]
+            across=sample[:,[0,2]]@across_axis
+            lo,hi=np.quantile(across,[.035,.965])
+            across=np.clip((across-lo)/(hi-lo),0,1)
+            cols,rows=3,5
+            points=[]
+            for v in np.linspace(0,1,rows):
+                for u in np.linspace(0,1,cols):
+                    score=(vertical-v)**2+(across-u)**2
+                    nearest=np.argsort(score)[:min(12,len(score))]
+                    points.append((np.average(sample[nearest],axis=0,weights=1/(.0008+score[nearest]))-target[anchor]).round(6).tolist())
+            patches.append(dict(name=panel,anchor=anchor,cols=cols,rows=rows,points=points,
+                                inv_mass=[0.]*cols+[1.]*(cols*(rows-1)),pin_targets={},parts=[],
+                                colliders=["Chest"] if not side else ["Leg"+anchor[-1]],max_slack=.070 if not side else .045))
+            grid_uv[mask,0]=(.5+across*(cols-1))/8
+            grid_uv[mask,1]=row+.5+vertical*(rows-1)
+            # Where sewn to another part, both copies of the edge must stay on the skeleton.
+            gap=cKDTree(dst[vertex_labels!=label]).query(sample)[0]
+            cloth_mass[mask]=smooth(.02,.68,vertical)*smooth(.0001,.022,gap)*(.88 if not side else .55)
+            row+=rows+1
+        capsules=[dict(name="Chest",a_joint="Torso",b_joint="Torso",a=[0,.04,0],b=[0,.29,0],radius=.105)]
+        for side in ("L","R"):
+            capsules.append(dict(name="Leg"+side,a_joint="Thigh"+side,b_joint="Shin"+side,a=[0,0,0],b=[0,0,0],radius=.066))
+        (OUTPUT/"rider_cloth.json").write_text(json.dumps(dict(colliders=capsules,patches=patches),indent=2)+"\n",encoding="utf8")
+    elif pattern:
         document = json.loads((CAMPAIGN / (pattern+"_cloth.json")).read_text())
+        # A trouser leg and a belt can share a seam with a free coat without becoming cloth.
+        categories["Hem"]*=np.isin(vertex_labels,["RobeSkirt","RobeLining","SashTie","Pendant"])
+        categories["Sleeve"]*=np.isin(vertex_labels,["SleeveL","SleeveR"])
+        categories["Ribbon"]*=np.isin(vertex_labels,["Scarf","HairTie"])
+        # Keep both copies of the scan's sewn borders at the same skeletal position.
+        movable=np.maximum.reduce(list(categories.values()))>.025
+        gap=cKDTree(dst[~movable]).query(dst[movable])[0]
+        for values in categories.values(): values[movable]*=smooth(.00025,.018,gap)
+        if role=="hermit":
+            # Fit the donor control cloth to the cut of this robe. Shared seam samples
+            # undergo the same map and the nine sleeve anchors stay on their respective arms.
+            for patch in document["patches"]:
+                rest=np.asarray(patch["points"])
+                if patch["name"].startswith(("Back","Front")):
+                    world_points=rest+target[patch["anchor"]]
+                    depth=np.linspace(0.,1.,patch["rows"]).repeat(patch["cols"])
+                    back=np.maximum(world_points[:,2]-.04,0.)
+                    world_points[:,2]-=.52*back*depth
+                    rest=world_points-target[patch["anchor"]]
+                elif patch.get("hanging_sleeve"):
+                    v,u=np.mgrid[0:patch["rows"],0:patch["cols"]]
+                    rest[:,1]-=.155*((u/(patch["cols"]-1))*(v/(patch["rows"]-1))).ravel()
+                patch["points"]=rest.round(6).tolist()
+            (OUTPUT/"hermit_cloth.json").write_text(json.dumps(document,separators=(",",":"))+"\n",encoding="utf8")
         patch_ids = np.full(len(p), "", dtype="U8")
         dominant = np.maximum.reduce(list(categories.values()))
         for part, mass in categories.items():
@@ -336,6 +456,9 @@ def build(role, path, atlas, tile):
     uv[:, 0] += 4  # game costume region, above the legacy hand-painted UV ranges
     color = np.ones((len(p), 4))
     color[:, 3] = cloth_mass
+    ink_skin = np.isin(vertex_labels,["InkHead","InkHandL","InkHandR","Hair","InkVisor"])
+    color[ink_skin,:3]=0.
+    color[ink_skin,3]=0.
     # A continuous boot surface provides the actual contact mesh queried by the foot IK.
     remaining = np.ones(len(faces), bool)
     rig_node = tool.node(prefix+"TrouserRig", 0)
@@ -345,10 +468,9 @@ def build(role, path, atlas, tile):
     matrices = np.array([np.linalg.inv(game[k][1]).T for k in bone_names])
     tool.doc["skins"].append({"name": prefix+"TrouserRig", "joints": joint_ids,
                               "inverseBindMatrices": tool.accessor(matrices, "MAT4")})
-    for part in ("L", "R", "body"):
-        if part == "body":
-            mask = remaining
-        else:
+    for part in ["L", "R", *np.unique(labels)]:
+        boot = part in ("L","R")
+        if boot:
             ankle = "Ankle"+part
             rigid = (order[:, 0] == bone_names.index(ankle)) & (mass[:, 0] > .999)
             mask = rigid[faces].all(axis=1)
@@ -357,18 +479,21 @@ def build(role, path, atlas, tile):
                 continue
             if not mask.any():
                 raise ValueError(f"{role} has no rigid boot surface on {part}")
+        else:
+            mask=remaining & (labels==part)
+            if not mask.any(): continue
         verts, indices = np.unique(faces[mask], return_inverse=True)
-        xyz = dst[verts] if part == "body" else dst[verts]-target[ankle]
+        xyz = dst[verts]-target[ankle] if boot else dst[verts]
         attr = {"POSITION": tool.accessor(xyz, "VEC3"), "NORMAL": tool.accessor(normal[verts], "VEC3"),
                 "TEXCOORD_0": tool.accessor(uv[verts], "VEC2"), "TEXCOORD_1": tool.accessor(grid_uv[verts], "VEC2"),
                 "COLOR_0": tool.accessor(color[verts], "VEC4")}
-        if part == "body":
+        if not boot:
             attr["JOINTS_0"] = tool.accessor(order[verts], "VEC4", 5121)
             attr["WEIGHTS_0"] = tool.accessor(mass[verts], "VEC4")
-        piece = "InkFigure" if part == "body" else ("Shoe"+part if role == "rider" else "Soft boot "+part)
+        piece = ("Shoe"+part if role == "rider" else "Soft boot "+part) if boot else "InkPart"+part
         mesh = tool.mesh(piece, {"attributes": attr, "indices": tool.accessor(indices.ravel(), "SCALAR", 5123)})
-        parent = rig_node if part == "body" else game[ankle][0]
-        tool.node(prefix+piece, parent, mesh=mesh, **({"skin": 0} if part == "body" else {}))
+        parent = game[ankle][0] if boot else rig_node
+        tool.node(prefix+piece, parent, mesh=mesh, **({} if boot else {"skin": 0}))
 
     view = src["bufferViews"][src["images"][0]["bufferView"]]
     offset = view.get("byteOffset", 0)

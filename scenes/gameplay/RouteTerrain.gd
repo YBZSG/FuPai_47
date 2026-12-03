@@ -46,7 +46,31 @@ var clock_ms := 0.0
 const Wayside := preload("res://scenes/gameplay/RouteScenery.gd")
 var scenery: Wayside
 
-func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
+var motion_path: ChartMotionPath
+var sample_times := PackedFloat64Array()
+
+static func chart_layout(chart: Dictionary, chapter: int) -> Array:
+	var routes: Array = (preload("res://data/story/routes.json") as JSON).data
+	return chart.get("route", routes[mini(chapter, 4)])
+
+func build_chart(chart: Dictionary, chapter: int, endless_section := false, scenery_enabled := true) -> void:
+	var layout := chart_layout(chart, chapter)
+	ink_valley = chart.get("stage_profile", chart["song_id"]) == "valley"
+	chapter_style = chapter if not endless_section and Campaign.IDS.find(chart["song_id"]) > 0 else -1
+	var duration := float(chart["phrases"][-1]["end_ms"])
+	build(layout, duration, horizontal_at.bind(chart["speed_segments"]), chart.get("motion_path", []), scenery_enabled)
+
+static func horizontal_at(ms: float, segments: Array) -> float:
+	var distance := 0.0
+	for i in segments.size():
+		var start := float(segments[i]["start_ms"])
+		var end := minf(ms, float(segments[i+1]["start_ms"])) if i+1 < segments.size() else ms
+		distance += maxf(0., end-start) * float(segments[i]["move_speed"]) / 1000.
+		if end >= ms: break
+	return distance
+
+func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], scenery_enabled := true) -> void:
+	if not points.is_empty(): motion_path = ChartMotionPath.new(points)
 	var y := 750.0
 	for index in range(plan.size()):
 		var item: Array = plan[index]
@@ -71,7 +95,7 @@ func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 				stride = [2000.0,2500.0,1500.0,3000.0][n%4]
 			var stop := minf(end,next+stride)
 			var u := (stop-start)/(end-start)
-			var relief := 0. if chapter_style==3 else sin(PI*u)*sin(n*1.37+index)*44
+			var relief := 0. if chapter_style==3 or kind=="dock" else sin(PI*u)*sin(n*1.37+index)*44
 			var dest := y + rise*u + relief
 			var origin := float(spans.back()["y1"]) if not spans.is_empty() else y
 			var leap := 0.0
@@ -87,22 +111,25 @@ func build(plan: Array, duration_ms: float, x_at: Callable) -> void:
 	footprints.append(Vector2(float(x_at.call(duration_ms)),y))
 	if chapter_style>=4 and spans[-1]["kind"]=="bridge":
 		quay_end=footprints[-1]
-	_plant_landscape()
-	if chapter_style>0:
+	if scenery_enabled: _plant_landscape()
+	if scenery_enabled and chapter_style>0:
 		scenery = Wayside.new()
 		scenery.populate(self,chapter_style)
 		add_child(scenery)
 	var which := 0
 	var length := 0.0
-	for i in range(ceili(duration_ms/STEP)+1):
-		var time := minf(i*STEP,duration_ms)
+	if motion_path:
+		sample_times = PackedFloat64Array(motion_path.bake_times(duration_ms, STEP))
+	else:
+		for i in range(ceili(duration_ms/STEP)+1): sample_times.append(minf(i*STEP, duration_ms))
+	for time: float in sample_times:
 		while which + 1 < spans.size() and time >= float(spans[which]["b"]):
 			which += 1
 		var span := spans[which]
 		var u := _ratio(span,time)
 		var ground := lerpf(float(span["y0"]),float(span["y1"]),u)
-		var pos := Vector2(float(x_at.call(time)),ground-_arch(u)*float(span["lift"]))
-		if i > 0:
+		var pos := motion_path.position_at(time) if motion_path else Vector2(float(x_at.call(time)),ground-_arch(u)*float(span["lift"]))
+		if not samples.is_empty():
 			length += samples[-1].distance_to(pos)
 		samples.append(pos)
 		distances.append(length)
@@ -116,9 +143,12 @@ func _arch(u: float) -> float:
 	return 4.0*flight*(1.0-flight)
 
 func sample_distance(ms: float) -> float:
-	var slot := clampf(ms/STEP,0,distances.size()-1)
-	var i := floori(slot)
-	return lerpf(distances[i],distances[mini(i+1,distances.size()-1)],slot-i)
+	var next := clampi(sample_times.bsearch(ms), 1, sample_times.size()-1)
+	var weight := clampf(inverse_lerp(sample_times[next-1], sample_times[next], ms), 0., 1.)
+	return lerpf(distances[next-1], distances[next], weight)
+
+func position_at_time(ms: float) -> Vector2:
+	return motion_path.position_at(ms) if motion_path else curve.sample_baked(sample_distance(ms))
 
 func _span_at(ms: float) -> Dictionary:
 	for span: Dictionary in spans:
@@ -127,6 +157,7 @@ func _span_at(ms: float) -> Dictionary:
 
 func ground_at(ms: float) -> float:
 	var span := _span_at(ms)
+	if motion_path: return motion_path.position_at(ms).y + _arch(_ratio(span, ms)) * float(span["lift"])
 	return lerpf(float(span["y0"]),float(span["y1"]),_ratio(span,ms))
 
 func canopy_camera_offset(ms: float) -> float:
@@ -561,14 +592,14 @@ func _draw_structure(a: Vector2,b: Vector2,kind: String) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 func draw_guide(canvas: CanvasItem, creek: CreekCrossing = null) -> void:
-	var first := maxi(0,floori((clock_ms-360)/STEP))
-	var last := mini(samples.size()-1,ceili((clock_ms+2120)/STEP))
+	var first := maxi(0,sample_times.bsearch(clock_ms-360)-1)
+	var last := mini(samples.size()-1,sample_times.bsearch(clock_ms+2120))
 	var previous := Vector2.ZERO
 	var previous_width := 0.0
 	var previous_alpha := 0.0
 	var span_index := 0
 	for j in range(first,last+1):
-		var t := j*STEP
+		var t := sample_times[j]
 		while span_index+1 < spans.size() and t >= float(spans[span_index]["b"]):
 			span_index += 1
 		var span := spans[span_index]

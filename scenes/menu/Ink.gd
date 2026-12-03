@@ -1,7 +1,7 @@
 class_name Ink
 extends RefCounted
 
-const BRUSH := preload("res://assets/fonts/brush.ttf")
+const BRUSH := preload("res://assets/fonts/brush.tres")
 const ZHAN := preload("res://assets/art/zhan_ink.svg")
 const SWIPE := preload("res://assets/art/menu_brush.png")
 const LEAF := preload("res://assets/art/album_leaf.png")

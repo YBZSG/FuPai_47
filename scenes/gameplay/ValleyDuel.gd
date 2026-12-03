@@ -35,7 +35,7 @@ func take_hit(ms: float, strength: float) -> void:
 	impacts.append(Vector2(ms,strength))
 
 func set_time(ms: float) -> void:
-	visible = ms>=62600.
+	visible = ms>=62600. and not contacts.is_empty()
 	if not visible: return
 	opacity = smoothstep(62600.,63100.,ms)
 	var next := contacts.bsearch(ms)
@@ -99,8 +99,24 @@ func set_time(ms: float) -> void:
 			salute.joint(i,point-salute.anchor[i])
 	queue_redraw()
 
+func painted_joint(joint: int) -> Vector2:
+	return (puppet.bones[joint]*puppet.anchor[joint]-PIVOT)*INK_SCALE
+
+func match_bank_hands(grip: Vector2, tip: Vector2, back_hand: Vector2, spread: float, weight: float) -> void:
+	# Keep the same hinge and wrist silhouettes across the two drawings of the cast.
+	var grip_shift := (grip-painted_joint(ValleyPuppet.GRIP))*(weight/INK_SCALE)
+	var rear_shift := (back_hand-painted_joint(ValleyPuppet.HAND))*(weight/INK_SCALE)
+	puppet.bones[ValleyPuppet.GRIP].origin += grip_shift
+	puppet.bones[ValleyPuppet.SLEEVE].origin += .60*grip_shift
+	puppet.bones[ValleyPuppet.HAND].origin += rear_shift
+	puppet.bones[ValleyPuppet.ELBOW].origin += .60*rear_shift
+	var axis := tip-grip
+	puppet.fan_turn=lerp_angle(puppet.fan_turn,Vector2.UP.angle_to(axis)-ValleyPuppet.FAN_REST_ANGLE,weight)
+	puppet.fan_radius=lerpf(puppet.fan_radius,axis.length()/INK_SCALE,weight)
+	puppet.fan_open=lerpf(puppet.fan_open,spread,weight)
+
 func fan_position() -> Vector2:
-	return to_global((puppet.bones[ValleyPuppet.GRIP]*puppet.anchor[ValleyPuppet.GRIP]-PIVOT)*INK_SCALE)
+	return to_global(painted_joint(ValleyPuppet.GRIP))
 
 func _draw() -> void:
 	var frame := Transform2D(0.,Vector2.ONE*INK_SCALE,0.,-PIVOT*INK_SCALE)

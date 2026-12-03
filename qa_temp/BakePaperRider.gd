@@ -1,6 +1,6 @@
 extends GameStage
 
-# Side-view plates share one scale and hoof origin with the live mounted encounter.
+# Reference plates of the live 3D encounter. The playable 2D painting is built by tools/bake_rider_paper.py.
 func _ready() -> void:
 	if ProjectSettings.get_setting("application/config/name")=="符拍 (Fupai)":
 		get_tree().quit(2)
@@ -25,6 +25,10 @@ func _ready() -> void:
 	add_child(capture)
 	var lens := Camera3D.new()
 	capture.add_child(lens)
+	var daylight := DirectionalLight3D.new()
+	daylight.rotation_degrees=Vector3(-35.,-38.,0.)
+	daylight.shadow_enabled=true
+	capture.add_child(daylight)
 	lens.set_orthogonal(3.2,.1,20.)
 	var mounted := _passage.mounted
 	_passage.cast_mix=1.

@@ -3,6 +3,8 @@ extends RefCounted
 
 ## Authored sole positions in logical pixels at the reference stride length.
 ## Player maps each mark to the actual distance travelled in a musical cycle.
+const ACTIONS: AnimationLibrary = preload("res://assets/world/traveler_rig/OpenCharacterActions.tres")
+const LANDING_MOTION: Animation = preload("res://assets/world/traveler_rig/CreekLanding.tres")
 const CYCLE := 264.0
 const STANCE := .22
 const ADVANCE_CYCLE := 164.0
@@ -17,6 +19,9 @@ const TOE := Vector2(353,419)
 const NECK := Vector2(256,156)
 const PAINT := preload("res://assets/art/traveler_stride.png")
 const PATCHES := preload("res://assets/art/traveler_run_parts.json")
+# The arm and coat tail cover these surfaces in the running key. Their
+# uncovered paint sits in the atlas margins, using the same mesh vertices.
+const UNDERPAINT_OFFSET := {"coat": Vector2(-172,65), "thigh": Vector2(119,0)}
 # Sixteen evenly spaced poses. Columns are toe x/y, shoe pitch (radians),
 # pelvis y, upper arm and forearm angle away from vertical (degrees).
 const CYCLE_DATA := preload("res://assets/art/traveler_run_cycle.json")
@@ -26,10 +31,11 @@ static func _prepare() -> void:
 	for key: String in PATCHES.data:
 		var polygon := PackedVector2Array()
 		var uv := PackedVector2Array()
+		var source_offset: Vector2 = UNDERPAINT_OFFSET.get(key, Vector2.ZERO)
 		for point: Array in PATCHES.data[key]:
 			var v := Vector2(point[0],point[1])
 			polygon.append(v)
-			uv.append(v/PAINT.get_size())
+			uv.append((v+source_offset)/PAINT.get_size())
 		var buffers := []
 		buffers.resize(Mesh.ARRAY_MAX)
 		buffers[Mesh.ARRAY_VERTEX] = polygon
@@ -122,6 +128,14 @@ static func _arm(canvas: CanvasItem, shoulder: Vector2, angles: Vector2, color: 
 	canvas.draw_mesh(pieces["hand"],PAINT,_placed(Vector2(313,232),wrist,gesture,Vector2(.235,.29)),color)
 	return hand
 
+static func _arm_to(shoulder: Vector2,hand: Vector2) -> Vector2:
+	var delta := hand-shoulder
+	var axis := delta.normalized()
+	var reach := clampf(delta.length(),6.,51.95)
+	var along := (28.*28.+reach*reach-24.*24.)/(2.*reach)
+	var upper := axis*along+axis.orthogonal()*sqrt(maxf(0.,28.*28.-along*along))
+	return Vector2(upper.angle_to(Vector2.DOWN),(axis*reach-upper).angle_to(Vector2.DOWN))
+
 
 # Shoulder, forearm, blade and torso angles measured from the four drawn attacks.
 # Timing is shared; turning back, sweeping, lifting and dropping have different arcs.
@@ -164,6 +178,27 @@ const LEAP_ARMS: Array[Vector4] = [
 static func leap_weight(p: float) -> float:
 	return smoothstep(0.,.044,p)*(1.-smoothstep(.965,1.,p))
 
+# The source curves carry hip rise in metres and torso pitch and yaw in radians.
+static func action_pose(action: StringName, phase: float) -> Vector3:
+	return ACTIONS.get_animation(action).value_track_interpolate(0,clampf(phase,0.,1.))
+
+static func landing_pose(phase: float) -> Vector2:
+	return LANDING_MOTION.value_track_interpolate(0,clampf(phase,0.,LANDING_MOTION.length))
+
+static func sword_breath(stride: float) -> float:
+	return ACTIONS.get_animation(&"sword_idle").value_track_interpolate(1,fposmod(stride,1.))
+
+static func travel_pose(stride: float, air: float, drive: float) -> Vector3:
+	var phase := fposmod(stride,1.)
+	var walk := action_pose(&"walk",phase)
+	var run := action_pose(&"sprint",phase)
+	var pose := walk.lerp(run,smoothstep(.34,.90,drive))*(1.-leap_weight(air))
+	if air < 0.: return pose
+	pose += action_pose(&"takeoff",air/.23)
+	pose += action_pose(&"airborne",inverse_lerp(.17,.86,air))
+	var land := landing_pose(inverse_lerp(.915,1.,air)*LANDING_MOTION.length)*smoothstep(.88,.94,air)
+	return pose+Vector3(-.54*land.x,.66*land.y,0.)
+
 static func leap_key(p: float, keys: Array[Vector4]) -> Vector4:
 	var i := clampi(LEAP_PHASE.bsearch(p)-1,0,LEAP_PHASE.size()-2)
 	var prev := maxi(i-1,0)
@@ -176,7 +211,7 @@ static func leap_key(p: float, keys: Array[Vector4]) -> Vector4:
 
 static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, drive: float, feet: PackedVector2Array,
 		cut: Vector4 = Vector4.ZERO, weight: float = 0., turn: float = 0., air: float = -1., advance: float = 0., push: float = 0.,
-		recoil: float = 0., kneel: float = 0.) -> void:
+		recoil: float = 0., kneel: float = 0., action: Vector4 = Vector4.ZERO, guard: float = 0.) -> void:
 	if pieces.is_empty(): _prepare()
 	var phase := fposmod(cycles,1.)
 	var other := fposmod(phase+.5,1.)
@@ -207,7 +242,9 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	# Recoil travels through the planted pelvis and rib cage. Both shoes keep
 	# their current contacts in the air and on slopes until the defeat kneel.
 	hip += Vector2(-10.,7.)*recoil
-	lean = lerpf(lean,-.20,recoil)
+	lean = lerpf(lean,-.20,recoil)-action.y
+	hip.y -= action.x*108.
+	hip.x += action.z*9.+104.*action.w*(1.-.43*in_flight)
 	hip = hip.lerp(Vector2(-9.,-37.),kneel)
 	near_foot = near_foot.lerp(Vector2(24.,0.),kneel)
 	far_foot = far_foot.lerp(Vector2(-48.,-2.),kneel)
@@ -222,10 +259,21 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	var neck := body*NECK
 	var far := tint*Color(.68,.70,.68)
 	canvas.draw_set_transform(Vector2.ZERO,slope)
-	off_arm=off_arm.lerp(Vector2(-turn*.83,-turn*.37),weight)
+	off_arm=off_arm.lerp(Vector2(-turn*.83,-turn*.37),weight)+Vector2(-.44,-.20)*action.z
 	off_arm=off_arm.lerp(Vector2(.67+.05*pressure,1.53),push)
 	off_arm=off_arm.lerp(Vector2(-.43,.60),recoil).lerp(Vector2(.27,.42),kneel)
-	_arm(canvas,shoulder+Vector2(2.,1.)-shoulder_swing,off_arm,far)
+	arm = Vector2(lerp_angle(arm.x,deg_to_rad(cut.x),weight),lerp_angle(arm.y,deg_to_rad(cut.y),weight))
+	arm=arm.lerp(Vector2(.85+.05*pressure,1.42-.08*pressure),push)
+	arm=arm.lerp(Vector2(.36,1.32),recoil).lerp(Vector2(.47,.72),kneel)
+	var lead := shoulder+shoulder_swing*(1.-weight)
+	var support := shoulder+Vector2(2.,1.)-shoulder_swing
+	var blade_angle := lerp_angle(deg_to_rad(cut.z),-.76,guard)
+	var blade_axis := Vector2.RIGHT.rotated(blade_angle)
+	if guard>.002:
+		arm=arm.lerp(Vector2(.87,1.76+.07*pressure),guard)
+		var palm := lead+Vector2.DOWN.rotated(-arm.x)*28.+Vector2.DOWN.rotated(-arm.y)*24.
+		off_arm=off_arm.lerp(_arm_to(support,palm-blade_axis*11.),guard)
+	_arm(canvas,support,off_arm,far)
 	_leg(canvas,hip+Vector2(1.,0.),far_foot,far_pitch,far)
 	_leg(canvas,hip,near_foot,near_pitch,tint)
 	var belt := Vector2(230,250)
@@ -234,13 +282,11 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	var hem := _placed(belt,body*belt,hem_angle,Vector2(.39,.35))
 	canvas.draw_mesh(pieces["hem"],PAINT,hem,tint)
 	canvas.draw_mesh(pieces["coat"],PAINT,body,tint)
-	arm = Vector2(lerp_angle(arm.x,deg_to_rad(cut.x),weight),lerp_angle(arm.y,deg_to_rad(cut.y),weight))
-	arm=arm.lerp(Vector2(.85+.05*pressure,1.42-.08*pressure),push)
-	arm=arm.lerp(Vector2(.36,1.32),recoil).lerp(Vector2(.47,.72),kneel)
-	var hand := _arm(canvas,shoulder+shoulder_swing*(1.-weight),arm,tint)
+	var hand := _arm(canvas,lead,arm,tint)
 	if weight>.005:
 		# A blade sampled from the keyed horizontal cut follows the actual leading hand.
-		canvas.draw_set_transform(hand.rotated(slope),slope+deg_to_rad(cut.z))
+		if guard>.002: canvas.draw_line(hand-blade_axis*14.*guard,hand,Color("#4b3b32")*tint,3.5,true)
+		canvas.draw_set_transform(hand.rotated(slope),slope+blade_angle)
 		canvas.draw_texture_rect_region(BLADE_SHEET,Rect2(0,-12*weight,69*weight,21*weight),BLADE_REGION,tint)
 		canvas.draw_set_transform(Vector2.ZERO,slope)
 	canvas.draw_mesh(pieces["scarf"],PAINT,_placed(NECK,neck,.03+.11*drive+.055*sin(TAU*(phase*2.-.18))*(1.-in_flight),Vector2(.41,.37)),tint)

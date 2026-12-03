@@ -1,0 +1,30 @@
+[gd_resource type="Animation" format=3]
+
+[resource]
+resource_name = "Jump_landing - creek weight transfer"
+length = 0.24
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:landing_hip_and_torso")
+tracks/0/interp = 1
+tracks/0/loop_wrap = false
+tracks/0/keys = {
+"times": PackedFloat32Array(0.000000, 0.011111, 0.022222, 0.033333, 0.044444, 0.055556, 0.066667, 0.077778, 0.088889, 0.100000, 0.111111, 0.122222, 0.133333, 0.144444, 0.155556, 0.166667, 0.177778, 0.188889, 0.200000, 0.211111, 0.222222, 0.233333, 0.240000),
+"transitions": PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+"update": 0,
+"values": [
+    Vector2(0.08500, 0.09000), Vector2(0.11139, 0.06600), Vector2(0.14491, 0.02407),
+    Vector2(0.16192, -0.01845), Vector2(0.16677, -0.05818), Vector2(0.16546, -0.09373),
+    Vector2(0.15982, -0.12213), Vector2(0.15105, -0.14035), Vector2(0.14006, -0.15105),
+    Vector2(0.12753, -0.15941), Vector2(0.11405, -0.16539), Vector2(0.10012, -0.16894),
+    Vector2(0.08618, -0.17000), Vector2(0.07188, -0.16704), Vector2(0.05528, -0.15273),
+    Vector2(0.03861, -0.12957), Vector2(0.02387, -0.10166), Vector2(0.01238, -0.07276),
+    Vector2(0.00487, -0.04614), Vector2(0.00133, -0.02436), Vector2(0.00005, -0.00913),
+    Vector2(0.00000, -0.00124), Vector2(0.00000, 0.00000)
+]
+}
+metadata/source = "https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0"
+metadata/source_clip = "GLB/Jump_landing.glb"
+metadata/creator = "Quaternius, GLB re-export by KinemIQ"
+metadata/license = "CC0-1.0"

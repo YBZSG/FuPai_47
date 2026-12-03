@@ -1,38 +1,44 @@
 """Blender background pass. Keep the editable source intact and fit the grip before simplification."""
 import sys
 from pathlib import Path
-from math import radians
 
 import bpy
-from mathutils import Matrix, Quaternion, Vector
+import bmesh
+from mathutils import Matrix
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from costume_patterns import pose_fingers
 
 role, destination = sys.argv[sys.argv.index("--") + 1:]
-body = bpy.data.objects[role + "_costume"]
-rig = body.parent
+rig = bpy.data.objects[role + "_rig"]
+parts = [o for o in rig.children if o.get("costume_part")]
 rig.animation_data_clear()
 for bone in rig.pose.bones:
     bone.matrix_basis = Matrix.Identity(4)
-for side, sign in (("R", -1), ("L", 1)):
-    grip = 1. if side == "R" or role == "rider" else .27
-    if role == "hermit" and side == "R":
-        grip = .83
-    for digit in ("Index", "Middle", "Ring", "Little", "Thumb"):
-        for segment, angle in enumerate((48., 60., 36.), 1):
-            bone = rig.pose.bones[f"{digit}{segment}.{side}"]
-            axis = Vector((1, 0, 0)) if digit == "Thumb" else Vector((0, 1, 0))
-            turn = -angle * .58 if digit == "Thumb" else sign * angle
-            local = bone.bone.matrix_local.to_quaternion().inverted() @ axis
-            bone.rotation_mode = "QUATERNION"
-            bone.rotation_quaternion = Quaternion(local, radians(turn * grip))
+for side in ("R","L"):
+    grip = (.88 if role=="hermit" else 1.) if side=="R" else (.90 if role=="rider" else .28)
+    pose_fingers(rig,side,grip)
 
-bpy.context.view_layer.objects.active = body
 bpy.context.view_layer.update()
-arm = next(mod for mod in body.modifiers if mod.type == "ARMATURE")
-bpy.ops.object.modifier_apply(modifier=arm.name)
+for piece in parts:
+    bpy.context.view_layer.objects.active = piece
+    for modifier in list(piece.modifiers):
+        if modifier.type == "CLOTH": piece.modifiers.remove(modifier)
+        elif modifier.type == "ARMATURE": bpy.ops.object.modifier_apply(modifier=modifier.name)
+    group = piece.vertex_groups.get("Stitch")
+    if group: piece.vertex_groups.remove(group)
+bpy.ops.object.select_all(action="DESELECT")
+for piece in parts: piece.select_set(True)
+body = next(piece for piece in parts if piece["costume_part"]=="Tunic")
+bpy.context.view_layer.objects.active=body
+bpy.ops.object.join()
+bm=bmesh.new();bm.from_mesh(body.data)
+bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.000001)
+bm.to_mesh(body.data);bm.free()
 for bone in rig.pose.bones:
     bone.matrix_basis = Matrix.Identity(4)
 reduce = body.modifiers.new("Game silhouette", "DECIMATE")
-reduce.ratio = .28
+reduce.ratio = min(1.,17920/sum(len(f.vertices)-2 for f in body.data.polygons))
 bpy.ops.object.modifier_apply(modifier=reduce.name)
 arm = body.modifiers.new("Game bones", "ARMATURE")
 arm.object = rig

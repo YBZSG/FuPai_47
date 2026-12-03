@@ -5,6 +5,7 @@ global uniform float beat_pulse;
 global uniform float fever_blend;
 
 uniform sampler2D embers : source_color, filter_linear_mipmap, repeat_disable;
+uniform float intensity = 1.;
 varying float fireside;
 
 void vertex() {
@@ -22,5 +23,5 @@ void fragment() {
 	float flicker = (.40 + .075 * sin(TIME * 3.4 + fireside) + .035 * sin(TIME * 5.9 + fireside * 2.3)) * (1.0 + .22 * beat_pulse + .24 * fever_blend);
 	ALBEDO = mix(paint.rgb * vec3(.68,.81,.92), paint.rgb * vec3(1.14,.98,.80), glow);
 	EMISSION = glow * paint.rgb * flicker;
-	ALPHA = paint.a * mix(.78, 1., glow);
+	ALPHA = intensity * paint.a * mix(.78, 1., glow);
 }

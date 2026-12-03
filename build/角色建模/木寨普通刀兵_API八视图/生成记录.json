@@ -1,0 +1,36 @@
+{
+  "model": "3.1",
+  "type": "Normal",
+  "views": {
+    "front": "2112b96a8bfc34a479ecc36f5aa85e473228b780c9013645231d62d9cbedb75f",
+    "left_front": "d976911e65afe44ce5d6064848b695988655fb19b5dbe801e7d5339dee719a97",
+    "right_front": "4b30d34d465494b71b6251e608e4ad6f65a2c236574e70f4df8d5491449eb155",
+    "left": "2c9de79cdc813c90cff89a51256726086009eed91e579c06e43a41f62d2d0ef7",
+    "right": "e61bc5e1fcfd8dad09dbbc8443837d79f792a97a3ac3639f64228c0f12f15aee",
+    "back": "fa9e2da0c17f42bf2d71df59bf0bc55752fcd9bbd18513435c5771fd124db605",
+    "top": "26716d7946047f01b461564f7e3bb75c2f37d387f02d7cbd00674649fbe327a8",
+    "bottom": "af025ea0b153baa1dd57d1582664f6b33c870e5d6fab51727cde2486930d749d"
+  },
+  "estimate_credits": 30,
+  "status": "DONE",
+  "key_position": "first",
+  "upload": {
+    "wire_format": "jpeg-q94",
+    "payload_bytes": 1020936,
+    "views": {
+      "front": "1fa2990aaec9bae0c297bd18079c319f6380cac1a9c66ff7d7ef0984260139bc",
+      "left_front": "1d21df2b7840071f7eb3f5430f9a7bed2d48880776d7bd9a759ec8ad7b9824ca",
+      "right_front": "0d41db1dc22aa06a44e0b70447f553585c4b80bd8e73e0a52e0477b8c1eec8a3",
+      "left": "38532f4c33f92c9f6c4340daebf51ed6a38ee118ffa38a3a3867479f2a400c22",
+      "right": "6c594018bd9a30bd3bdaa344ca05e16733af5048632f54e7dd74eacde39044b9",
+      "back": "a17819916c11f806ba7a010846218564292f2bf1b3ac44163028589aba13455f",
+      "top": "8b271244ad177036c683c94e922f1e1d3259234b168e36f306851d0e60b4fa3d",
+      "bottom": "30568563af446516c2fdc8a06483da2342f2f031896e865a4bc9901ca599f530"
+    }
+  },
+  "job_id": "1520062910155505664",
+  "request_id": "b0062dbd-cd4d-4584-927b-df3596241cad",
+  "sha256": "60f779b52814f5f1110a6875851a34058f2437278b4d208c288e01a82966cd18",
+  "bytes": 28859992,
+  "reported_credits": "{\"GenerateType-Normal\":20,\"MultiViewImages\":10}"
+}

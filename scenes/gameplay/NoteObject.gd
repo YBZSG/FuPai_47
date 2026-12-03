@@ -7,6 +7,8 @@ const OCHRE := Color("#a06c20")
 const SILVER := Color("#66747b")
 const PAPER := Color("#f1ead9")
 
+var custom_lane := false
+var portrait: Sprite2D
 var note_data: Dictionary = {}
 var trail_local_points := PackedVector2Array()
 var is_fever_active := false
@@ -14,9 +16,8 @@ var _ink := 0.0
 var _approach := 0.0
 var _hit := 0.0
 var _grade := ""
-var _seal: Sprite2D
-var _seal_ink: ShaderMaterial
-var chapter_print: Texture2D
+var _cue_ring: Sprite2D
+var _ring_ink: ShaderMaterial
 var _impact_dir := Vector2.RIGHT
 var valley := false
 var cue_top_limit := -INF
@@ -47,18 +48,25 @@ var straw_release_ms := INF
 func setup(data: Dictionary, world_pos: Vector2, local_trail: PackedVector2Array = PackedVector2Array()) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	note_data = data
+	if not str(data.get("portrait_path", "")).is_empty():
+		portrait = Sprite2D.new()
+		portrait.texture = load(data["portrait_path"])
+		portrait.scale = Vector2.ONE * 200. / portrait.texture.get_height()
+		portrait.position.y = -100.
+		add_child(portrait)
 	route_point = world_pos
 	position = world_pos
 	trail_local_points = local_trail
-	_seal = Sprite2D.new()
-	_seal.texture = preload("res://assets/art/ink_circle.png")
-	_seal.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_seal.show_behind_parent = true
-	_seal_ink = ShaderMaterial.new()
-	_seal_ink.shader = preload("res://scenes/gameplay/InkCircle.gdshader")
-	_seal.material = _seal_ink
-	_seal.hide()
-	add_child(_seal)
+	_cue_ring = Sprite2D.new()
+	_cue_ring.texture = preload("res://assets/art/ink_circle.png")
+	_cue_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_cue_ring.show_behind_parent = true
+	_cue_ring.visibility_layer = visibility_layer
+	_ring_ink = ShaderMaterial.new()
+	_ring_ink.shader = preload("res://scenes/gameplay/InkCircle.gdshader")
+	_cue_ring.material = _ring_ink
+	_cue_ring.hide()
+	add_child(_cue_ring)
 	hide()
 
 func cue_center() -> Vector2:
@@ -73,6 +81,13 @@ func cue_center() -> Vector2:
 	if valley and note_data["enemy_type"] in ["hermit","archer_body"]:
 		return Vector2(0,-212)
 	return Vector2(cue_clearance,-72.0-141.0*stone_turn-opponent_clearance)
+
+func is_light_impact() -> bool:
+	if _grade=="good": return true
+	match note_data["type"]:
+		"slash": return note_data["sub_hits"][-1]["state"]!="hit"
+		"frenzy": return note_data["frenzy_taps"]!=note_data["fever_max_taps"]
+	return false
 
 func trigger_hit_feedback(result: String = "perfect", dir: String = "right") -> void:
 	feedback_ms = Conductor.song_time_ms
@@ -123,30 +138,17 @@ func _process(delta: float) -> void:
 			var lead := float(note_data["volley"][i]["time_ms"])-Conductor.song_time_ms
 			if lead<=ARROW_FLIGHT_MS and lead>=0. and not arrow_origins[i].is_finite():
 				arrow_origins[i] = fan_source.fan_position()
-	if _seal:
-		_seal.position = cue_center()
+	if _cue_ring:
 		var kind := str(note_data["type"])
-		if resolved:
-			# A spent cue leaves a carved print. Active hold tails and slash arrows keep their shape.
-			_seal.visible = _hit > 0.0 and note_data["state"] == "completed" and _grade != "miss"
-			if _seal.visible:
-				if _seal.texture != chapter_print:
-					_seal.texture = chapter_print
-					_seal.material = preload("res://assets/art/seals/impression.tres")
-					_seal.show_behind_parent = false
-				var age := 1.0-_hit
-				var press := 1.0+.16*(1.0-smoothstep(0.,.24,age))
-				_seal.scale = Vector2.ONE*(70.*press*cue_scale/chapter_print.get_width())
-				_seal.position.y -= age*12.*cue_scale
-				_seal.rotation = -.085
-				_seal.modulate.a = (1.0-smoothstep(.30,.90,age))*cue_opacity
-		else:
-			_seal.visible = kind not in ["slash","parry"] and not bool(note_data["hold_body_done"])
-		if not resolved and _seal.visible:
-			_seal.scale = Vector2.ONE * (110.0 / _seal.texture.get_width()) * cue_scale
-			_seal.modulate.a = _ink * cue_opacity
-			_seal_ink.set_shader_parameter("pigment", OCHRE if kind == "frenzy" else CINNABAR)
-			_seal_ink.set_shader_parameter("progress", 0.26 + 0.74*(1.0 - _approach))
+		_cue_ring.visible = not custom_lane and not resolved and kind not in ["slash","parry"] and not bool(note_data["hold_body_done"])
+		if _cue_ring.visible:
+			_cue_ring.position = cue_center()
+			_cue_ring.scale = Vector2.ONE * (110.0 / _cue_ring.texture.get_width()) * cue_scale
+			_cue_ring.modulate.a = _ink * cue_opacity * (_direction_opacity(remaining) if kind in ["note","hold"] else 1.)
+			var rescue_role := str(note_data.get("rescue_role", ""))
+			var ring_col := Color("#e09e2d") if rescue_role != "" else (OCHRE if kind == "frenzy" else CINNABAR)
+			_ring_ink.set_shader_parameter("pigment", ring_col)
+			_ring_ink.set_shader_parameter("progress", 0.26 + 0.74*(1.0 - _approach))
 	queue_redraw()
 
 func _draw() -> void:
@@ -156,19 +158,20 @@ func _draw() -> void:
 	var kind := str(note_data["type"])
 	var state := str(note_data["state"])
 	var enemy := str(note_data["enemy_type"])
-	if state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone"):
+	if portrait == null and (state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone")):
 		_enemy(enemy)
 	if fighter and kind=="parry":
 		for at: Vector2 in fighter.pebbles:
 			var tip := to_local(at)
 			Brush.line(self,tip+Vector2(9.,4.),tip,8.,Color(Ink.BLACK,_ink),-.8)
+	if custom_lane: return
 	if state not in ["missed","completed"]:
 		var original_ink := _ink
 		if kind not in ["note","hold"]:
 			draw_set_transform(center*(1.-cue_scale),0.,Vector2.ONE*cue_scale)
 			_ink *= cue_opacity
 		match kind:
-			"note": _round_note(center,str(note_data["dir"]),_approach,cue_scale,cue_opacity)
+			"note": _round_note(center,str(note_data["dir"]),_approach,cue_scale,cue_opacity*_direction_opacity(float(note_data["time_ms"])-Conductor.song_time_ms))
 			"hold": _hold(center)
 			"parry":
 				_paper(center,RADIUS)
@@ -255,6 +258,10 @@ func _arrow(c: Vector2, dir: String, color: Color) -> void:
 	Brush.line(self,tip-d*16+d.orthogonal()*13,tip,7,color,0.8)
 	Brush.line(self,tip,tip-d*15-d.orthogonal()*13,7,color,-0.5)
 
+func _direction_opacity(remaining: float) -> float:
+	return smoothstep(180.,310.,remaining) if GameManager.has_endless_mod("fade_arrows") else 1.
+
+
 func _round_note(c: Vector2, dir: String, ratio: float, size: float = 1., opacity: float = 1.) -> void:
 	# Keep brush vertices around zero; a distant projection can have a large centre.
 	draw_set_transform(c,0.,Vector2.ONE*size)
@@ -284,9 +291,9 @@ func _hold(c: Vector2) -> void:
 		var tail := str(note_data["end_note_dir"])
 		if not tail.is_empty() and note_data["end_note_state"] == "pending":
 			var remaining := float(note_data["time_ms"])+float(note_data["duration_ms"])-Conductor.song_time_ms
-			_round_note(path[-1],tail,clampf(remaining/900.0,0,1),trail_scales[-1] if spatial_world else 1.,trail_opacities[-1] if spatial_world else 1.)
+			_round_note(path[-1],tail,clampf(remaining/900.0,0,1),trail_scales[-1] if spatial_world else 1.,(trail_opacities[-1] if spatial_world else 1.)*_direction_opacity(remaining))
 	if not note_data["hold_body_done"]:
-		_round_note(c,str(note_data["dir"]),_approach,cue_scale,cue_opacity)
+		_round_note(c,str(note_data["dir"]),_approach,cue_scale,cue_opacity*_direction_opacity(float(note_data["time_ms"])-Conductor.song_time_ms))
 
 func _slash(c: Vector2) -> void:
 	var left := 0
@@ -298,6 +305,7 @@ func _slash(c: Vector2) -> void:
 			left += 1
 	if next.is_empty():
 		return
+	_ink *= _direction_opacity(float(next["time_ms"])-Conductor.song_time_ms)
 	var d := _direction(str(next["dir"]))
 	var a := c+d*(RADIUS+5)
 	var b := c+d.rotated(TAU/3)*(RADIUS+5)

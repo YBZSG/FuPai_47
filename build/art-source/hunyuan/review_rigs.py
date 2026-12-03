@@ -9,8 +9,10 @@ scene=bpy.context.scene
 rigs=[]
 for i,role in enumerate(("hero","hermit","rider")):
     with bpy.data.libraries.load(str(root/role/"character.blend"),link=False) as (src,dst):
-        dst.objects=[role+"_rig",role+"_costume"]
+        dst.objects=[name for name in src.objects if name.startswith(role+"_") and name!=role+"_collision"]
+        dst.collections=[role+"_collision"]
     for obj in dst.objects:scene.collection.objects.link(obj)
+    scene.collection.children.link(dst.collections[0])
     rig=bpy.data.objects[role+"_rig"]
     pivot=bpy.data.objects.new(role+"_turntable",None);scene.collection.objects.link(pivot)
     pivot.location.x=(i-1)*1.24;rig.parent=pivot;rigs.append((rig,pivot))
@@ -20,7 +22,7 @@ cam.type="ORTHO";cam.ortho_scale=3.97
 scene.render.engine="BLENDER_WORKBENCH";scene.render.resolution_x=1440;scene.render.resolution_y=840;scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG";scene.render.image_settings.color_mode="RGBA";scene.render.film_transparent=True
 scene.view_settings.view_transform="Standard"
-sh=scene.display.shading;sh.light="FLAT";sh.color_type="TEXTURE";sh.show_shadows=False;sh.show_cavity=False;sh.show_specular_highlight=False
+sh=scene.display.shading;sh.light="STUDIO";sh.color_type="TEXTURE";sh.show_shadows=True;sh.show_cavity=False;sh.show_specular_highlight=False
 scene.display.render_aa="5";scene.render.fps=30
 def render(name):
     scene.render.filepath=str(out/name);bpy.ops.render.render(write_still=True)
@@ -37,7 +39,8 @@ if "hands" in args or "hands-clay" in args:
     for rig,pivot in rigs:pivot.rotation_euler.z=0
     saved_cam=ob.matrix_world.copy()
     for role,(rig,pivot) in zip(("hero","hermit","rider"),rigs):
-        for name in ("hero","hermit","rider"):bpy.data.objects[name+"_costume"].hide_render=name!=role
+        for obj in scene.objects:
+            if obj.get("costume_part"): obj.hide_render=not obj.name.startswith(role+"_")
         for frame in (1,19):
             scene.frame_set(frame)
             bpy.context.view_layer.update()
@@ -52,8 +55,9 @@ if "hands" in args or "hands-clay" in args:
                 sh.color_type="SINGLE";sh.light="STUDIO";sh.single_color=(.48,.44,.37)
                 sh.show_cavity=True
                 render(f"{role}-clay-hand-{frame}.png")
-                sh.color_type="TEXTURE";sh.light="FLAT";sh.show_cavity=False
-    for name in ("hero","hermit","rider"):bpy.data.objects[name+"_costume"].hide_render=False
+                sh.color_type="TEXTURE";sh.light="STUDIO";sh.show_cavity=False
+    for obj in scene.objects:
+        if obj.get("costume_part"): obj.hide_render=False
     ob.matrix_world=saved_cam;cam.ortho_scale=3.97
     scene.render.resolution_x=1440;scene.render.resolution_y=840
 if "film" in args or "setup" in args:
@@ -75,7 +79,7 @@ if "film" in args or "setup" in args:
     sh.background_type="WORLD"
     scene.world.color=tuple(((value/255+.055)/1.055)**2.4 for value in (245,242,233))
     for space in [a.spaces.active for a in bpy.context.screen.areas if a.type=="VIEW_3D"]:
-        space.overlay.show_overlays=False;space.region_3d.view_perspective="CAMERA";space.shading.color_type="TEXTURE";space.shading.light="FLAT";space.shading.background_type="WORLD"
+        space.overlay.show_overlays=False;space.region_3d.view_perspective="CAMERA";space.shading.color_type="TEXTURE";space.shading.light="STUDIO";space.shading.background_type="WORLD"
     scene.render.filepath="//frames/"
     bpy.context.preferences.filepaths.save_version=0;bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"混元三角色.blend"))

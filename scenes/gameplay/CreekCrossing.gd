@@ -2,7 +2,9 @@ class_name CreekCrossing
 extends Node2D
 
 const SET := preload("res://scenes/gameplay/CreekSet.tscn")
+const StageTraveler := preload("res://assets/world/traveler_rig/CreekTraveler.gd")
 const DETAILS := preload("res://assets/world/creek_details.glb")
+const BAMBOO := preload("res://assets/world/creek_bamboo.glb")
 const BANK_ART := preload("res://assets/art/creek_side_painting.png")
 const DEPTH_RENDER := preload("res://scenes/gameplay/DepthRendering.gd")
 const WATER_SURFACE := preload("res://scenes/gameplay/WaterSurface.gd")
@@ -21,6 +23,7 @@ var bank_end_ms := 0.
 var bank_wash := 0.
 var bank_foreground := 1.
 var costume := ShaderMaterial.new()
+var traveler_ink: ShaderMaterial
 var turn := 0.0
 var coverage := 0.0
 var eye := Vector2.ZERO
@@ -34,12 +37,12 @@ var shale: Array[ShaderMaterial] = []
 var reflected := SubViewport.new()
 var mirror := Camera3D.new()
 var camera: Camera3D
-var figure: Node3D
+var figure: StageTraveler
 var duel: CreekDuel
 var cloth := CreekCloth.new()
 var joints: Dictionary[String,Node3D] = {}
-var leg_skin: FigureSkin
 var cutting_edge := PackedVector3Array()
+var blade_in_hand: Transform3D
 var ink := ShaderMaterial.new()
 var falls := ShaderMaterial.new()
 var water: ShaderMaterial
@@ -53,7 +56,9 @@ var direct_light_mix := .75
 var sun_washes: Array[ShaderMaterial] = []
 var mist_inks: Array[ShaderMaterial] = []
 
-func configure(route: RouteTerrain, notes: Array) -> void:
+var clip_window := Vector2(-INF, INF)
+
+func configure(route: RouteTerrain, notes: Array, timeline: PerformanceTimeline = null) -> void:
 	terrain = route
 	for i in route.spans.size():
 		if route.spans[i]["kind"] == "stone":
@@ -67,6 +72,15 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		if float(span["a"])<last_ms: continue
 		if span["kind"] not in ["rock","ascent","pine"]: break
 		bank_end_ms = float(span["b"])
+	if timeline:
+		for window: Dictionary in timeline.windows:
+			var clip: Dictionary = window["clip"]
+			if clip.get("adapter") == "creek":
+				first_ms = float(clip.get("source_start_ms", first_ms))
+				last_ms = float(clip.get("source_end_ms", last_ms))
+				bank_end_ms = float(clip.get("bank_end_ms", bank_end_ms))
+				clip_window = Vector2(window["start_ms"], window["end_ms"])
+				break
 	DEPTH_RENDER.configure_view(view, Viewport.MSAA_4X)
 	add_child(view)
 	var world := SET.instantiate() as Node3D
@@ -89,6 +103,11 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		part.material_override = detail_ink
 		sun_washes.append(detail_ink)
 	details.free()
+	var bamboo := BAMBOO.instantiate() as Node3D
+	var sedge_ink := (world.get_node("BankSedges") as MeshInstance3D).material_override
+	for stand: MeshInstance3D in bamboo.get_children():
+		stand.material_override = sedge_ink
+	world.add_child(bamboo)
 	var atmosphere := (world.get_node("Daylight") as WorldEnvironment).environment.duplicate() as Environment
 	(world.get_node("Daylight") as WorldEnvironment).environment=atmosphere
 	daylight_sky.shader=preload("res://scenes/gameplay/QingMoSky.gdshader")
@@ -160,31 +179,10 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 		world.add_child(shaft)
 	camera = world.get_node("Follow")
 	figure = world.get_node("Swordsman")
-	for node in figure.find_children("*","Node3D",true,false):
-		joints[str(node.name)] = node as Node3D
-	leg_skin=FigureSkin.new(joints)
-	# The sharp vertex is the lowest at each longitudinal section of the curved blade.
-	var sections := {}
+	joints = figure.joints
 	var sword_mesh := joints["Dao"] as MeshInstance3D
-	var blade_arrays := sword_mesh.mesh.surface_get_arrays(0)
-	var vertices: PackedVector3Array = blade_arrays[Mesh.ARRAY_VERTEX]
-	for vertex in vertices:
-		var section := snappedf(-vertex.z,.001)
-		if not sections.has(section) or vertex.y < (sections[section] as Vector3).y:
-			sections[section] = vertex
-	var depths := sections.keys()
-	depths.sort()
-	for depth: float in depths: cutting_edge.append(sections[depth])
-	# Store the distance from the cutting edge in the blade's unused UVs.
-	var blade_uv := PackedVector2Array()
-	for vertex in vertices:
-		var edge: Vector3 = sections[snappedf(-vertex.z,.001)]
-		blade_uv.append(Vector2(vertex.y-edge.y,-vertex.z))
-	blade_arrays[Mesh.ARRAY_TEX_UV] = blade_uv
-	var edged_blade := ArrayMesh.new()
-	edged_blade.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,blade_arrays)
-	sword_mesh.mesh = edged_blade
-	sword_mesh.set_instance_shader_parameter(&"steel_blade",true)
+	blade_in_hand = joints["WristR"].global_transform.affine_inverse()*sword_mesh.global_transform
+	cutting_edge = figure.cutting_edge
 	for i in landings.size():
 		var rock := world.find_child("Stone%02d"%i,true,false) as Node3D
 		stones.append(rock.global_position)
@@ -227,6 +225,7 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	for profile: Array in preload("res://assets/art/creek_rocks.json").data["wash_bounds"]:
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://scenes/gameplay/CreekShale.gdshader")
+		paint.set_shader_parameter("shale_relief",preload("res://assets/art/campaign/normals/creek_shale.png"))
 		paint.set_shader_parameter("painted",preload("res://assets/art/valley_stones.png"))
 		var stripes := PackedVector3Array()
 		for v: Array in profile: stripes.append(Vector3(v[0],v[1],v[2]))
@@ -242,6 +241,22 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	var bank := shale[0].duplicate() as ShaderMaterial
 	bank.set_shader_parameter("bank",true)
 	(world.find_child("ShaleBanks",true,false) as MeshInstance3D).material_override = bank
+	var slopes := preload("res://assets/world/creek_slopes.glb").instantiate() as Node3D
+	for pair: Array in [["SeatedShaleBanks","ShaleBanks"],["SeatedBambooBanks","BambooBanks"],["ContinuousMountain","InkMountain"]]:
+		var source := slopes.get_node(pair[0]) as MeshInstance3D
+		(world.find_child(pair[1],true,false) as MeshInstance3D).mesh = source.mesh
+		source.free()
+	var scrub_ink := bough.duplicate() as ShaderMaterial
+	scrub_ink.set_shader_parameter("mist",Color("#aab1a2"))
+	var stone_ink := (world.get_node("BankShingle") as MeshInstance3D).material_override
+	for part: MeshInstance3D in slopes.get_children():
+		if part.name in [&"DistantSpurs",&"PineLedges"]:
+			part.material_override = ridge
+		elif part.name==&"BankScrub":
+			part.material_override = scrub_ink
+		else:
+			part.material_override = stone_ink
+	world.add_child(slopes)
 	var trace := MeshInstance3D.new()
 	trace.mesh = blade
 	var liquid := ShaderMaterial.new()
@@ -254,19 +269,20 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	costume.set_shader_parameter("wash",preload("res://assets/art/costume_brush_wash.png"))
 	costume.set_shader_parameter("costume_paint",preload("res://assets/world/creek_cloth/costume-paint.png"))
 	costume.set_shader_parameter("figure_colors",preload("res://assets/world/hunyuan/figures.png"))
-	for mesh: MeshInstance3D in figure.find_children("*","MeshInstance3D",true,false):
-		mesh.material_override = costume
+	traveler_ink = figure.dress(costume)
 	# Identity comes from the hat, red scarf and grey coat; 3D keeps its own adult proportions.
 	duel = world.get_node("Duel")
 	duel.configure(world,stones,first_ms,last_ms,notes,costume)
-	cloth.configure([joints,duel.joints],[
-		(load("res://assets/world/campaign/road_cloth.json") as JSON).data,
-		(preload("res://assets/world/campaign/creek_scholar_cloth.json") as JSON).data],costume)
+	cloth.configure([duel.joints],[(preload("res://assets/world/hunyuan/hermit_cloth.json") as JSON).data],costume)
 	var cloth_ground := duel.perch_surfaces.duplicate()
 	for i in stones.size(): cloth_ground.append(world.find_child("Stone%02d"%i,true,false) as MeshInstance3D)
 	for name3: String in ["ShaleBanks","EntrySpur","FarSpur"]:
 		cloth_ground.append(world.find_child(name3,true,false) as MeshInstance3D)
 	cloth.set_ground_surfaces(cloth_ground)
+	# The cloth grid contacts the stone at its nodes. Lift the rendered fabric
+	# between those nodes too, including the hem of the inner gown.
+	for part_name: String in ["InkPartRobeSkirt","InkPartRobeLining"]:
+		(duel.joints[part_name] as MeshInstance3D).set_instance_shader_parameter("hem_contact",true)
 	reflected.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	reflected.world_3d = view.find_world_3d()
 	add_child(reflected)
@@ -291,7 +307,7 @@ func configure(route: RouteTerrain, notes: Array) -> void:
 	_water_surface = WATER_SURFACE.new(stream, Rect2(-7.,-82.,14.,103.), .46)
 	GameManager.water_quality_changed.connect(_update_water_quality)
 	_update_water_quality()
-	sun_washes.append_array([ink,bark,ridge,bank,costume])
+	sun_washes.append_array([ink,bark,ridge,bank,costume,traveler_ink])
 	print_material.shader = preload("res://scenes/gameplay/CreekPrint.gdshader")
 	print_material.set_shader_parameter("pigment_grade",true)
 	paper.material = print_material
@@ -363,7 +379,7 @@ static func smootherstep(a: float,b: float,value: float) -> float:
 func bank_pan(ms: float) -> float:
 	return smoothstep(first_ms-2050,first_ms-1050,ms)*(1.-smoothstep(first_ms-700,first_ms+750,ms)) + smoothstep(last_ms-1100,last_ms-250,ms)*(1.-smoothstep(last_ms+250,last_ms+1000,ms))
 
-func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: Vector2) -> void:
+func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage: ValleyDuel) -> void:
 	coverage = smootherstep(first_ms-1450,first_ms+100,ms)*(1.-smootherstep(last_ms-580,last_ms+760,ms))
 	turn = smootherstep(first_ms-1350,first_ms+1860,ms)*(1.-smootherstep(last_ms-1980,last_ms+700,ms))
 	area = rect
@@ -372,6 +388,11 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	var ashore := ms>=last_ms-1400.
 	bank_wash = (1.-smootherstep(bank_end_ms-1500.,bank_end_ms+1800.,ms)) if ashore else 0.
 	bank_foreground = smootherstep(last_ms-300.,last_ms+220.,ms) if ashore else 1.
+	if ms < clip_window.x or ms >= clip_window.y:
+		coverage = 0.
+		turn = 0.
+		bank_wash = 0.
+		bank_foreground = 1.
 	var scenery := maxf(coverage,bank_wash)
 	var painted := smootherstep(last_ms+210.,last_ms+1420.,ms) if ashore else 0.
 	var live := scenery > .001 and painted<1.
@@ -388,7 +409,8 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 	var actors_visible := coverage>.001
 	figure.visible = actors_visible
 	duel.visible = actors_visible and not duel.contacts.is_empty()
-	costume.set_shader_parameter("leaving",coverage if ashore else 1.)
+	FigureOutline.set_parameter(costume,&"leaving",coverage if ashore else 1.)
+	FigureOutline.set_parameter(traveler_ink,&"leaving",coverage if ashore else 1.)
 	var pixels := DEPTH_RENDER.viewport_size(get_window().size, get_window().size.x)
 	if view.size != pixels:
 		view.size = pixels
@@ -514,12 +536,19 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 		return
 	figure.position = foot
 	_pose(ms,actor,target,exchange,attack_age,form)
-	duel.pose(ms,foot,to_world(sage_position),smoothstep(last_ms-1100.,last_ms-500.,ms),camera)
+	var bank_blend := smoothstep(last_ms-1100.,last_ms-500.,ms)
+	var bank_target := to_world(sage.position)
+	var bank_shoes := PackedVector4Array()
+	if bank_blend>0.:
+		for joint: int in [ValleyPuppet.FOOT_L,ValleyPuppet.FOOT_R]:
+			var delta := to_world(sage.position+sage.painted_joint(joint))-bank_target
+			bank_shoes.append(Vector4(delta.x,delta.y,delta.z,sage.puppet.bones[joint].get_rotation()))
+	duel.pose(ms,foot,bank_target,bank_blend,bank_shoes,camera,sage)
 	var after_contact := ms-duel.hit_ms
 	if exchange>0. and not duel.contacts.is_empty():
 		var parrying := smootherstep(-205.,-12.,attack_age)*(1.-smootherstep(30.,175.,attack_age))
 		var landed := duel.hit_beat==duel.contacts[form] and after_contact>=0. and after_contact<320.
-		var meet := (1.-smootherstep(65.,320.,after_contact)) if landed else parrying
+		var meet := ((1.-smootherstep(65.,320.,after_contact)) if landed else parrying)*(1.-actor.two_hand_guard())
 		if meet>0.:
 			var swing: Vector3 = [Vector3(.43,.10,-.12),Vector3(-.23,.43,-.10),Vector3(.19,-.48,-.13)][form]
 			var contact := duel.impact
@@ -530,30 +559,41 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage_position: 
 				var gap := lerpf(.16,.043,smootherstep(-145.,-12.,attack_age))
 				contact-=figure.global_basis*swing.normalized()*gap
 			_meet_fan(contact,meet)
-	leg_skin.follow_pose()
+	figure.pose_guard(actor.two_hand_guard(),actor._parry_flash,actor.stride_phase*.125)
+	figure.follow_pose(ms)
 	cloth.advance(ms,duel.robe_release,duel.robe_trail)
 	_blade_trail(ms,actor)
-
-func edge_at(depth: float) -> Vector3:
-	for i in range(1,cutting_edge.size()):
-		var a := cutting_edge[i-1]
-		var b := cutting_edge[i]
-		if depth<=-b.z: return a.lerp(b,clampf(inverse_lerp(-a.z,-b.z,depth),0.,1.))
-	return cutting_edge[-1]
 
 func _meet_fan(target: Vector3, weight: float) -> void:
 	var shoulder := joints["ShoulderR"]
 	var elbow := joints["ElbowR"]
 	var wrist := joints["WristR"]
-	wrist.quaternion = wrist.quaternion.slerp(Quaternion.from_euler(Vector3(-.17,.19,.06)),weight)
-	var toward := target-shoulder.global_position
-	var depth := clampf(toward.length()-.26,.22,-cutting_edge[-1].z)
-	var edge := joints["Dao"].to_global(edge_at(depth))
-	FigureSkin.meet_contact(shoulder,elbow,edge,target,figure.global_basis*Vector3(.76,-.70,.36),weight)
+	var toward := joints["Torso"].to_local(target)-shoulder.position
+	var hand := Quaternion.from_euler(Vector3(-.16,.06,.03))
+	var depth := clampf(toward.length()-.18,.19,-cutting_edge[-1].z)
+	var lower := wrist.position+hand*(blade_in_hand*figure.edge_at(depth))
+	FigureSkin.hinge_contact(shoulder,elbow,lower,toward,Vector3(1.,.29,.05).normalized(),weight)
+	wrist.quaternion = wrist.quaternion.slerp(hand,weight)
 
 func paper_visibility(uv: Vector2) -> float:
 	var front := lerpf(-.21,1.21,coverage)
 	return smoothstep(front-.21,front+.21,(1.-uv.x)*.69+uv.y*.31)
+
+func place_painted_sage(sage: ValleyDuel) -> void:
+	var flat := Transform2D(0.,project(sage.position))
+	var match_weight := smootherstep(.15,.50,coverage)
+	if match_weight>0.:
+		var fitted := Transform2D(0.,area.size/Vector2(view.size),0.,area.position)*duel.painted_frame
+		flat=flat.interpolate_with(fitted,match_weight)
+		# Transfer the physical pose back to the paper while the two silhouettes overlap.
+		var to_ink := duel.painted_frame.affine_inverse()
+		var pin := to_ink*camera.unproject_position(duel.fan.global_position)
+		var tip := to_ink*camera.unproject_position(duel.impact)
+		var rear := to_ink*camera.unproject_position(duel.joints["WristL"].to_global(Vector3(0,-.060,0)))
+		var spread := lerpf(CreekDuel.FAN_OPEN_HALF_ANGLE,CreekDuel.FAN_CLOSED_HALF_ANGLE,duel.fan.get_blend_shape_value(0))/90.
+		sage.match_bank_hands(pin,tip,rear,spread,match_weight)
+	sage.transform=flat
+	sage.modulate.a=paper_visibility((sage.position-Vector2(0,70)-area.position)/area.size)
 
 func project(p: Vector2) -> Vector2:
 	if coverage <= .001: return p
@@ -610,15 +650,29 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 	var drive := smoothstep(.07,.23,u)*(1.-smoothstep(.23,.56,u))
 	# Begin absorbing the next landing before touchdown; release that same load on push-off.
 	var compress := .085*(1.-smoothstep(.035,.22,u))+.054*sin(PI*clampf(u/.21,0.,1.))+.085*smootherstep(.77,.98,u)
+	var step_weight := 1.-exchange
+	var bind := smootherstep(-255.,-96.,attack_age)*(1.-smootherstep(138.,345.,attack_age))*exchange
+	var combat := actor.combat_body_pose()*(1.-.88*bind)
+	var body_motion := Vector3(combat.x,combat.y,combat.z)
+	body_motion += InkRun.travel_pose(stride/TAU,-1.,actor.run_drive)*(1.-hop_weight)
+	if ms<=last_ms:
+		# The rock holds the boot while the hips absorb the drop and then push off.
+		if u<=InkRun.LANDING_MOTION.length:
+			var landing := InkRun.landing_pose(u)
+			compress = lerpf(compress,landing.x,step_weight)
+			body_motion.y += landing.y*hop_weight*step_weight
+		body_motion += (InkRun.action_pose(&"takeoff",inverse_lerp(.095,.34,u))
+			+ InkRun.action_pose(&"airborne",inverse_lerp(.21,.84,u)))*hop_weight*step_weight
 	var sprint := smoothstep(.15,.72,actor.run_drive)
 	var ground_hip := lerpf(.765+.045*pow(sin(stride),2.),.72-.030*cos(2.*stride),sprint)
 	ground_hip=lerpf(ground_hip,.665,actor.footwork_weight)
-	var hip_y := lerpf(ground_hip,.755-compress+.105*drive+.042*flight,hop_weight)+.115
+	var hip_y := lerpf(ground_hip,.755-compress+.105*drive+.042*flight,hop_weight)+.115+body_motion.x
 	# Extend the supporting thigh as the blade reaches the fan, then absorb the return.
 	var thrust := smootherstep(-200.,-18.,attack_age)*(1.-smootherstep(68.,270.,attack_age))*exchange
-	hip_y+=.073*thrust
+	hip_y+=.028*thrust
 	var weight_shift := lerpf(.024*sin(stride),side*.059*cos(PI*u),hop_weight)
-	joints["Pelvis"].position = Vector3(weight_shift,hip_y,0)
+	var brace := smootherstep(-245.,-54.,attack_age)*(1.-smootherstep(93.,262.,attack_age))*exchange
+	joints["Pelvis"].position = Vector3(lerpf(weight_shift,.034,brace),hip_y,-.135*thrust-combat.w*(1.-.40*flight))
 
 	var attacking := actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY]
 	joints["Dao"].rotation = Vector3.ZERO
@@ -638,8 +692,9 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 	var recoil := actor._hurt_flash
 	var twist := lerpf(.14*sin(stride),side*(.105*cos(PI*u)+.10*drive),hop_weight)
 	var lean := lerpf(-maxf(.025,InkRun.torso_lean(stride/TAU,0.,actor.run_drive)),-.16-.22*drive-.15*flight+.09*smoothstep(.66,.91,u),hop_weight)
-	twist += ready*(.51 if form!=1 else -.39)-release*.43
-	lean += .13*ready-.14*release
+	twist += ready*(.51 if form!=1 else -.39)+thrust*.30-release*.43
+	lean += body_motion.y+.085*ready-.25*thrust-.10*release
+	twist += body_motion.z
 	joints["Torso"].rotation = Vector3(lean+.23*recoil,twist+cut_side*(.64*follow-.22*contact),weight_shift*1.15)
 	joints["Head"].rotation = Vector3(-.86*lean-.045*drive,-.67*twist-.27*cut_side*follow,-weight_shift)
 	for signum: float in [-1.,1.]:
@@ -651,59 +706,84 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 		var run_sole := actor.run_feet[0 if signum<0. else 1]
 		var roll := InkRun.shoe_pitch(run_phase,actor.run_drive)*(1.-actor.footwork_weight)
 		var pivot := .20 if roll>=0. else -.057
-		var ankle_height := .055*cos(roll)+pivot*sin(roll)
-		var ankle := Vector3(signum*(.108+.048*flight*hop_weight),
-				lerpf(lerpf(ankle_height,.055,sprint)-run_sole.y*.0105,.055+lift,hop_weight),
+		var heel := figure.ankle_height
+		var ankle_height := heel*cos(roll)+pivot*sin(roll)
+		var ankle := Vector3(signum*(.108+.048*flight*hop_weight+.034*exchange),
+				lerpf(lerpf(ankle_height,heel,sprint)-run_sole.y*.0105,heel+lift,hop_weight),
 				lerpf(-run_sole.x*.01+lerpf(.20-pivot*(1.-cos(roll)),.05,sprint),airborne_z,hop_weight))
-		ankle = ankle.rotated(Vector3.UP,path_heading-heading)
+		# Turn the feet with the hips in flight. A full path-facing stride crosses
+		# the legs through each other when the body pivots sideways to meet the fan.
+		ankle = ankle.rotated(Vector3.UP,lerp_angle(0.,path_heading-heading,1.-exchange))
 		if not supporting:
 			ankle.z+=.11*thrust
 		var lock := 0.
 		if hop>=0 and hop<=stones.size()-1:
-			lock = 1.-smoothstep(.045,.15,u) if supporting else smoothstep(.86,.955,u)
-			var mark := stones[i if supporting else next]
-			var contact_yaw := prior_yaw if supporting else next_yaw
-			var offset := Vector3(signum*.108,.055,.035).rotated(Vector3.UP,contact_yaw)
+			lock = 1.-smoothstep(.095,.19,u) if supporting else smoothstep(.86,.955,u)
+			var landing := i if supporting else next
+			var mark := stones[landing]
+			var contact_yaw := lerp_angle(prior_yaw if supporting else next_yaw,heading,exchange)
+			# Land on the outside edge before changing direction. The hips can
+			# pass the loaded foot without pulling that knee across the other leg.
+			var exit_step := (stones[mini(landing+1,stones.size()-1)]-mark).rotated(Vector3.UP,-contact_yaw)
+			var width := .108+clampf(signum*exit_step.x*.051,0.,.17)*(1.-exchange)
+			var offset := Vector3(signum*width,heel,.035).rotated(Vector3.UP,contact_yaw)
 			ankle = ankle.lerp(figure.to_local(mark+offset),lock)
-		place_boot(joints,suffix,ankle,lerpf(-roll*(1.-sprint),(.35*lift-.22*drive)*(1.-lock),hop_weight))
+		# Both feet receive this strike on the same rock. The front foot reaches
+		# the rock first and carries the forward shift; the rear heel releases first.
+		var plant := brace if signum>0. else smootherstep(-180.,-30.,attack_age)*(1.-smootherstep(62.,208.,attack_age))*exchange
+		if plant>0.:
+			var seat := stones[duel.slots[form]]
+			var direction := (opponent-seat)*Vector3(1,0,1)
+			var facing_yaw := atan2(-direction.x,-direction.z)
+			var stance := Vector3(signum*.12,heel,-.255 if signum>0. else .295).rotated(Vector3.UP,facing_yaw)
+			ankle=ankle.lerp(figure.to_local(seat+stance),plant)
+		# The departing foot rolls over its ball, then points in flight. The other
+		# foot swings through and levels out as it accepts weight on the next rock.
+		var heel_rise := .86*smootherstep(.028,.20,u)-.43*smootherstep(.48,.99,u) if supporting else \
+				.43*(1.-smootherstep(.09,.68,u))+.19*smootherstep(.64,.86,u)*(1.-smootherstep(.92,1.,u))
+		var push_off := .58*smootherstep(.035,.19,u)*(1.-smootherstep(.24,.51,u))
+		var shoe_pitch := lerpf(-roll*(1.-sprint),-lerpf(heel_rise,push_off,plant),hop_weight)
+		var toe := joints["Toe"+suffix]
+		var planted := maxf(lock,plant)*hop_weight
+		ankle += (toe.position-toe.position.rotated(Vector3.RIGHT,shoe_pitch))*planted
+		toe.rotation.x = maxf(0.,-shoe_pitch)*planted
+		place_boot(joints,suffix,ankle,shoe_pitch)
 
 		var running_arm := InkRun.arm_angles(run_phase,actor.run_drive)
 		var sweep_arm := lerpf(running_arm.x,signum*side*(.50*cos(PI*u)-.38*sin(TAU*u)),hop_weight)
 		var arm := Vector3(.19+sweep_arm,0.,signum*(.20+.12*flight*hop_weight))
 		arm.x -= (.37 if signum<0. else .11)*flight*hop_weight
-		var elbow := Vector3(.76+.23*maxf(0.,signum*side*cos(PI*(u-.08)))-.15*flight,signum*.10,0.)
-		elbow.x = lerpf(running_arm.y-running_arm.x,elbow.x,hop_weight)
-		var wrist := Vector3(-.22,.08*signum,0.)
+		var flex := .76+.23*maxf(0.,signum*side*cos(PI*(u-.08)))-.15*flight
+		flex = lerpf(running_arm.y-running_arm.x,flex,hop_weight)
+		var forearm_roll := signum*.10
+		var wrist := Vector3(-.16,.04*signum,0.)
 		if signum<0.:
 			arm += Vector3(-.24,.18,-.32)*maxf(ready,release)
 		else:
 			var chamber := Vector3(1.78,-.47,.67) if form!=1 else Vector3(.63,.55,.82)
 			arm = arm.lerp(chamber,ready)
-			elbow = elbow.lerp(Vector3(1.12,-.31,.18),ready)
-			wrist = wrist.lerp(Vector3(-.61,.78,.39),ready)
+			flex = lerpf(flex,1.12,ready)
+			forearm_roll = lerpf(forearm_roll,.33,ready)
+			wrist = wrist.lerp(Vector3(-.27,.12,.10),ready)
 			if attacking:
 				var rising := actor._slash_dir=="up"
 				var overhead := actor._slash_dir=="down"
 				var start_pitch := 2.52 if overhead else (.20 if rising else 1.05)
 				var end_pitch := 2.24 if rising else (.16 if overhead else 1.02)
 				arm = arm.lerp(Vector3(lerpf(start_pitch,end_pitch,smoothstep(0.,.34,age)),cut_side*(.67-1.5*follow),cut_side*(.26+1.17*follow)),contact)
-				elbow = elbow.lerp(Vector3(.95-.87*follow,-.51+cut_side*1.26*follow,.12),contact)
-				wrist += Vector3(-.72+.96*follow,cut_side*.64*follow,cut_side*.36)*contact
-			var guard := actor.guard_weight*(1.-contact)
-			arm=arm.lerp(Vector3(1.02,-.53,.32),guard)
-			elbow=elbow.lerp(Vector3(1.33,-.56,.35),guard)
+				flex = lerpf(flex,1.02-.73*follow,contact)
+				forearm_roll = lerpf(forearm_roll,-.20+cut_side*.61*follow,contact)
+				wrist = wrist.lerp(Vector3(-.31+.45*follow,cut_side*.10,cut_side*.12),contact)
 		if signum>0. and exchange>0.:
 			var approach := smootherstep(-185.,-8.,attack_age)*(1.-smootherstep(42.,205.,attack_age))*exchange
 			var reach := maxf(release,approach)
 			arm = arm.lerp(Vector3(1.46,-.28,.22),reach)
-			elbow = elbow.lerp(Vector3(.37,-.22,.09),reach)
+			flex = lerpf(flex,.42,reach)
+			forearm_roll = lerpf(forearm_roll,-.12,reach)
 		joints["Shoulder"+suffix].rotation = arm
-		joints["Elbow"+suffix].rotation = elbow
+		var roll_axis := -joints["Wrist"+suffix].position.normalized()
+		joints["Elbow"+suffix].quaternion = Quaternion(Vector3.RIGHT,flex)*Quaternion(roll_axis,forearm_roll)
 		joints["Wrist"+suffix].rotation = wrist
-		# These anchors follow the body; free fabric is driven by CreekCloth.
-		joints["Coat"+suffix].rotation = Vector3.ZERO
-		joints["Ribbon"+suffix].rotation = Vector3.ZERO
-		joints["RibbonEnd"+suffix].rotation = Vector3.ZERO
 
 static func place_boot(rig: Dictionary[String,Node3D],suffix: String,target: Vector3, toe_pitch: float) -> void:
 	# Place the ankle in 3D first; solve the knee in the resulting leg plane.
@@ -730,7 +810,7 @@ func _blade_trail(ms: float, actor: Player) -> void:
 	if actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY] and (sweep.is_empty() or ms > float(sweep[-1]["t"])):
 		var sword := joints["Dao"]
 		var inner := .28 if age_from_fan>=0. and age_from_fan<300. else .46
-		sweep.append({"t":ms,"edge":sword.to_global(cutting_edge[-1]), "spine":sword.to_global(edge_at(inner))})
+		sweep.append({"t":ms,"edge":sword.to_global(cutting_edge[-1]), "spine":sword.to_global(figure.edge_at(inner))})
 	blade.clear_surfaces()
 	if sweep.size()<2: return
 	blade.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)

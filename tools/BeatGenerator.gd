@@ -53,16 +53,17 @@ static func create_demo_track(bpm: float = 120.0, total_measures: int = 18) -> A
 
 
 static func create_sfx_hit(is_perfect: bool) -> AudioStreamWAV:
-	var duration: float = 0.17 if is_perfect else 0.12
+	var duration: float = 0.135 if is_perfect else 0.105
 	var count: int = int(duration * float(SAMPLE_RATE))
 	var buffer: PackedFloat32Array = PackedFloat32Array()
 	buffer.resize(count)
 	var freq: float = 784.0 if is_perfect else 587.33
-	_mix_woodblock(buffer, 0, freq, duration, 0.52 if is_perfect else 0.42)
+	_mix_woodblock(buffer, 0, freq, duration, 0.49 if is_perfect else 0.42)
 	if is_perfect:
 		# Crisp jade/bamboo harmonic shimmer for instant Perfect vs Good ear distinction.
-		_mix_pluck(buffer, 0, 1174.66, 0.14, 0.28)
-		_mix_brush(buffer, 0, 0.028, 0.10, 41)
+		_mix_drum(buffer, 0, 156.0, 72.0, 0.081, 0.23)
+		_mix_pluck(buffer, 0, 1174.66, 0.098, 0.23)
+		_mix_brush(buffer, 0, 0.024, 0.11, 41)
 	else:
 		_mix_drum(buffer, 0, 195.0, 98.0, 0.065, 0.14)
 	return _float_buffer_to_wav(buffer)

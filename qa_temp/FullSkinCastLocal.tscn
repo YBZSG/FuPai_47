@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://qa_temp/FullSkinCastLocal.gd" id="1"]
+
+[node name="SilhouetteTake" type="Node"]
+script = ExtResource("1")
+

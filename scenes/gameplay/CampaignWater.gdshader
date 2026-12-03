@@ -11,6 +11,8 @@ uniform float clock=0.;
 uniform bool geometric_waves=false;
 uniform vec4 wave_bounds;
 uniform bool moonlit=false;
+uniform vec3 departure_ring=vec3(0.,0.,-1.);
+uniform vec3 watch_fire=vec3(0.);
 varying vec3 place;
 varying vec4 surface_wave;
 
@@ -66,6 +68,17 @@ void fragment(){
 		float sun_dot = clamp(dot(reflected_eye,normalize(vec3(-.62,.34,-.70))),0.0,1.0);
 		float glint = pow(sun_dot,54.0);
 		water += mix(vec3(.24,.17,.087), vec3(.34,.22,.085), fever_blend * .6) * glint * (.39+.61*crest) * (1.0+.14*beat_pulse);
+	}
+	if(watch_fire.z>0.){
+		vec2 d=p-watch_fire.xy;
+		float flicker=.45+.55*sin(p.y*15.+clock*2.+3.*waves.x);
+		water+=vec3(.16,.061,.018)*exp(-abs(d.x)*.56-abs(d.y)*.19)*(.42*watch_fire.z+.85*fever_blend)*flicker;
+	}
+	if(departure_ring.z>=0. && departure_ring.z<2.5){
+		float age=departure_ring.z;
+		float radius=length(p-departure_ring.xy);
+		float circle=1.-smoothstep(.025,.12,abs(radius-.22-age*1.25+.047*waves.x));
+		water+=vec3(.69,.37,.09)*circle*(1.-smoothstep(.4,2.5,age));
 	}
 	ALBEDO = dither_tpdf(water, FRAGCOORD.xy);
 }

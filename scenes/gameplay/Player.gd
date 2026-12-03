@@ -27,6 +27,11 @@ enum Pose {
 const DAO_KEYS := preload("res://assets/art/traveler_dao_keys.png")
 const KEY_CELL := Vector2(384,320)
 const KEY_PIVOT := Vector2(160,298)
+const SALUTE_STOP_MS := 118200.
+const SALUTE_STEP_MS := 380.
+const SALUTE_PAINT_MS := 400./3.
+const SALUTE_PAINT := preload("res://assets/art/traveler_salute_step.webp")
+const SALUTE_PAINT_CELL := Vector2(186,246)
 
 const AIR := preload("res://assets/art/traveler_air.png")
 const AIR_CUTS := {"right": Pose.AIR_FORWARD,"up": Pose.AIR_UP,"down": Pose.AIR_DOWN,"left": Pose.AIR_BACK}
@@ -46,12 +51,16 @@ const ACTION_BASELINES := [336, 332, 318, 332, 319, 315, 319, 315, 321, 321, 322
 var state: ActionState = ActionState.RUN
 var is_fever: bool = false
 var jump_phase: float = -1.0
-var saluting := false
+var salute_step := 0.
+var saluting: bool:
+	get: return salute_step>=1.
 var stage_fx := false
 
 var _state_timer: float = 0.0
 var _slash_dir: String = "right"
 var _slash_alpha: float = 0.0
+const FREE_SWING_CONTACT := .23
+const PREPARED_SWING_CONTACT := .105
 var _guard_held := false
 var _ready_dir := ""
 var _ready_ms := INF
@@ -76,6 +85,25 @@ var guard_weight := 0.
 var push_weight := 0.
 
 
+func set_watch_stance(ms: float) -> void:
+	stride_phase = .28 + .045*sin(ms*.0024)
+	run_drive = 0.
+	jump_phase = -1.
+	ground_angle = 0.
+	footwork_phase = .26
+	run_feet[0] = Vector2(19.,0.)
+	run_feet[1] = Vector2(-17.,0.)
+
+
+static func salute_phase_at(ms: float) -> float:
+	return clampf(1. + (ms-SALUTE_STOP_MS)/SALUTE_STEP_MS, 0., 1.)
+
+static func salute_motion_time(ms: float) -> float:
+	var phase := salute_phase_at(ms)
+	if phase <= 0.: return ms
+	var remaining := 1. - phase
+	return SALUTE_STOP_MS - SALUTE_STEP_MS * remaining * remaining * (1. + phase)
+
 func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerrain) -> void:
 	# Slow phrases step on eighth notes. The run uses three contacts in two beats.
 	# Both subdivisions are sampled from song time so pause and seek keep the feet.
@@ -87,6 +115,12 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 	var start := maxf(0.,ms-100.)
 	var route_speed := (route.sample_distance(ms+100.)-route.sample_distance(start))*1000./(ms+100.-start)
 	run_drive = .75*smoothstep(140.,455.,route_speed*rate)+.25*smoothstep(55.,155.,tempo)
+	if salute_step>0.:
+		var approach := smoothstep(0.,.55,salute_step)
+		var last_cycle := beat_ms*4./3.
+		stride_phase+=4.*wrapf(ms/last_cycle-stride_phase*.25,-.5,.5)*approach
+		cycle_ms=lerpf(cycle_ms,last_cycle,approach)
+		run_drive=lerpf(run_drive,.75*smoothstep(140.,455.,route_speed)+.25*smoothstep(55.,155.,60000./beat_ms),approach)
 	for i in 2:
 		var phase := fposmod(stride_phase*.25+.5*i,1.)
 		var outline := InkRun.sole(phase,run_drive)
@@ -94,6 +128,11 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 		var mark_ms := ms+outline.x*cycle_ms/InkRun.CYCLE
 		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y).lerp(
 			InkRun.advance_sole(fposmod(footwork_phase+.5*i,1.)),footwork_weight)
+	if salute_step>0.:
+		# The trailing foot lands first. Its ground mark stays fixed as the hip advances.
+		var to_stop := route.sample_distance(SALUTE_STOP_MS)-dist
+		run_feet[0]=run_feet[0].lerp(Vector2(-32.+to_stop,0.),smoothstep(.10,.54,salute_step))
+		run_feet[1]=run_feet[1].lerp(Vector2(58.+minf(to_stop,14.),0.),smoothstep(.25,.91,salute_step))
 
 	jump_phase=route.jump_phase_at(ms)
 	if jump_phase>=0.:
@@ -115,7 +154,7 @@ func reset() -> void:
 	state = ActionState.RUN
 	is_fever = false
 	jump_phase = -1.0
-	saluting = false
+	salute_step = 0.
 	_guard_held = false
 	_ready_dir = ""
 	_cut_weight = 0.
@@ -232,8 +271,8 @@ func _process(delta: float) -> void:
 		if _state_timer <= 0.0 and state != ActionState.HOLD_PUSH:
 			state = ActionState.PARRY if _guard_held else ActionState.RUN
 	_animate_cut(delta)
-	guard_weight=lerpf(guard_weight,1. if state==ActionState.PARRY else 0.,1.-exp(-delta*(23. if state==ActionState.PARRY else 13.)))
-	push_weight=lerpf(push_weight,1. if state==ActionState.HOLD_PUSH else 0.,1.-exp(-delta*(19. if state==ActionState.HOLD_PUSH else 12.)))
+	guard_weight=lerpf(guard_weight,1. if state==ActionState.PARRY else 0.,1.-exp(-delta*(27. if state==ActionState.PARRY else 16.)))
+	push_weight=lerpf(push_weight,1. if state==ActionState.HOLD_PUSH else 0.,1.-exp(-delta*(24. if state==ActionState.HOLD_PUSH else 16.)))
 	_footwork_timer=maxf(0.,_footwork_timer-delta)
 	var advance := 1. if _footwork_timer>0. or state in [ActionState.PARRY,ActionState.HOLD_PUSH] else 0.
 	if state==ActionState.RUN and not _ready_dir.is_empty():
@@ -243,6 +282,47 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func combat_body_pose() -> Vector4:
+	var pose := InkRun.action_pose(&"guard",.38)*(.40*guard_weight)
+	var shift := 0.
+	if state==ActionState.DEFEAT:
+		pose=InkRun.action_pose(&"hit",_defeat_progress/.27)*.68
+	elif _hurt_flash>0.:
+		var reaction := InkRun.action_pose(&"air_hit" if jump_phase>=0. else &"hit",1.-_hurt_flash)
+		pose+=reaction*1.16
+		shift-=.42*reaction.y
+	if _parry_flash>0.:
+		var brace := InkRun.action_pose(&"guard",1.-_parry_flash)
+		pose+=brace*.82
+		shift+=.52*brace.y
+	var attacking := state in [ActionState.SLASH,ActionState.FRENZY]
+	var age := 1.-_slash_alpha
+	var coil := 0.
+	var coil_dir := _ready_dir
+	if (state==ActionState.RUN or attacking) and not _ready_dir.is_empty():
+		coil=(1.-smoothstep(35.,158.,_ready_ms))*(smoothstep(.62,.98,age) if attacking else 1.)
+	if attacking:
+		var contact := FREE_SWING_CONTACT if _free_swing else PREPARED_SWING_CONTACT
+		var drive := smoothstep(0.,contact,age)*(1.-smoothstep(.28,.79,age))
+		var launch := (1.-smoothstep(0.,contact,age))*(.32 if state==ActionState.FRENZY or _free_swing else 1.)
+		if launch>coil:
+			coil=launch
+			coil_dir=_slash_dir
+		var slash := InkRun.action_pose(&"slash",age)
+		pose+=Vector3(1.03*slash.x-.045*drive,1.10*slash.y-.16*drive,
+			(1.12*slash.z+.20*drive)*_cut_turn)
+		shift+=(.145 if state==ActionState.FRENZY else .19)*drive
+	if coil>0.:
+		var turn := -1. if coil_dir=="left" else 1.
+		pose+=Vector3(-.050*coil,.08*coil,-.22*turn*coil)
+		shift-=.10*coil
+	pose+=InkRun.action_pose(&"sword_idle",fposmod(stride_phase*.125,1.))*maxf(coil,guard_weight)
+	return Vector4(pose.x,pose.y,pose.z,shift)
+
+func two_hand_guard() -> float:
+	if state==ActionState.DEFEAT: return 0.
+	return guard_weight*(1.-maxf(_slash_alpha,push_weight))
+
 func _animate_cut(delta: float) -> void:
 	var dir := _ready_dir
 	var weight := 0.
@@ -250,19 +330,23 @@ func _animate_cut(delta: float) -> void:
 	if state in [ActionState.SLASH,ActionState.FRENZY]:
 		dir = _slash_dir
 		var age := 1.-_slash_alpha
-		swing = 2.*smoothstep(0.,.38,age) if _free_swing else lerpf(1.68,2.,smoothstep(0.,.20,age))
-		swing += smoothstep(.17,.78,age)
-		weight = 1.-smoothstep(.55,1.,age)
+		var contact := FREE_SWING_CONTACT if _free_swing else PREPARED_SWING_CONTACT
+		var drive := smoothstep(0.,contact,age)
+		swing = 2.*drive if _free_swing else lerpf(1.60,2.,drive)
+		swing += smoothstep(contact+.055,.51,age)
+		weight = 1.-smoothstep(.45,.88,age)
 	elif state == ActionState.PARRY:
-		var guard := Vector4(55,143,-75,11)
-		_cut_pose = _cut_pose.lerp(guard,1.-exp(-delta*28.))
-		_cut_weight = lerpf(_cut_weight,1.,1.-exp(-delta*30.))
+		var guard := Vector4(55,143.+rad_to_deg(InkRun.sword_breath(stride_phase*.125)),-75,11)
+		_cut_pose = _cut_pose.lerp(guard,1.-exp(-delta*35.))
+		_cut_weight = lerpf(_cut_weight,1.,1.-exp(-delta*37.))
 		return
 	elif state == ActionState.RUN and not dir.is_empty():
 		weight = 1.-smoothstep(75.,165.,_ready_ms)
-		swing = 1.65*(1.-smoothstep(-12.,77.,_ready_ms))
+		swing = 1.60*(1.-smoothstep(6.,66.,_ready_ms))
 	if weight>0. and not dir.is_empty():
 		var target := InkRun.cut_angles(dir,swing)
+		if state==ActionState.RUN:
+			target.y+=rad_to_deg(InkRun.sword_breath(stride_phase*.125))*(1.-smoothstep(.70,1.60,swing))
 		var follow := 1.-exp(-delta*63.)
 		if _cut_weight<.012: _cut_pose = target
 		else:
@@ -338,20 +422,37 @@ func _draw() -> void:
 		tint = Color("#e8e0cd")
 		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
+	var finish := 1.-(1.-salute_step)*SALUTE_STEP_MS/SALUTE_PAINT_MS
 	if saluting and state==ActionState.RUN:
 		_draw_action_key(DAO_KEYS,7,tint)
+	elif finish>=0. and state==ActionState.RUN:
+		# The 16 drawings carry the same planted sole, wrist and blade into the final ink pose.
+		var frame := mini(15,roundi(16.*finish))
+		var region := Rect2(Vector2(frame%4,floori(frame*.25))*SALUTE_PAINT_CELL,SALUTE_PAINT_CELL)
+		draw_texture_rect_region(SALUTE_PAINT,Rect2(-55,-161,124,164),region,tint)
 	else:
 		var kneel := smoothstep(.10,.78,_defeat_progress) if state==ActionState.DEFEAT else 0.
 		var recoil := (1.-smoothstep(.02,.48,_defeat_progress)) if state==ActionState.DEFEAT else _hurt_flash
-		InkRun.paint(self,stride_phase*.25,ground_angle if not leaping else 0.,tint,run_drive,jump_feet if leaping else run_feet,
-			_cut_pose,_cut_weight,_cut_turn,jump_phase if leaping else -1.,footwork_weight,push_weight,recoil,kneel)
+		var travel := InkRun.travel_pose(stride_phase*.25,jump_phase if leaping else -1.,run_drive)*(1.-footwork_weight)
+		var settle := smoothstep(.06,.96,salute_step) if state==ActionState.RUN else 0.
+		var cut := _cut_pose
+		var turn := _cut_turn
+		if settle>0.:
+			cut=cut.lerp(Vector4(-49,26,13,6),maxf(settle,1.-_cut_weight))
+			turn=lerpf(lerpf(1.,_cut_turn,_cut_weight),-1.,settle)
+		InkRun.paint(self,stride_phase*.25,ground_angle*(1.-settle) if not leaping else 0.,tint,run_drive,jump_feet if leaping else run_feet,
+			cut,lerpf(_cut_weight,.92,settle),turn,jump_phase if leaping else -1.,
+			lerpf(footwork_weight,1.,settle),push_weight,recoil,kneel,
+			Vector4(travel.x,travel.y,travel.z,0.)*(1.-settle)+combat_body_pose(),two_hand_guard())
 	draw_set_transform(Vector2.ZERO)
 	# 挥击刀光
 	if _slash_alpha > 0.02 and not stage_fx:
 		var arc_center: Vector2 = Vector2(24.0, -56.0)
 		var base_ang: float = _dir_to_angle(_slash_dir)
 		var slash_col: Color = Color(0.95, 0.76, 0.22, _slash_alpha) if is_fever else Color(0.85, 0.22, 0.18, _slash_alpha)
-		Brush.arc_stroke(self,arc_center,67,base_ang-1.02,1.95,15*_slash_alpha,slash_col)
+		var arc := smoothstep(.18,1.,_slash_alpha)
+		slash_col.a *= arc
+		Brush.arc_stroke(self,arc_center,67,base_ang-1.02,1.95,13*arc,slash_col)
 
 	# 格挡黄月牙刀光
 	if _parry_flash > 0.02 and not stage_fx:

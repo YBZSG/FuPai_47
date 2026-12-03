@@ -156,46 +156,99 @@ for i,(t,y,w,d,h) in enumerate([(1.5,8.5,7,5,3),(5,11,10,6,3.4),(9,8,5,6,3.1),(1
         g.roof(x+3.8,5.8,z+2.,5.4,1.0,.24)
     if i==2:g.sacks(x-1.4,6.0,z,6)
 
-# Quiet far bank, clustered silhouettes separated by open water and trees.
-for i,t in enumerate((3,7,18,22,27,35,43,52,57,65,72,78,86,91,99,105,114,119)):
-    x=x_at(t);y=29.+(i%3)*5;z=water+1.4+(i%3)*.4;g.group=f'FarVillage_{i:02d}'
-    g.rock((x,y,z-1.8),(9.,11.,2.),550+i,'Earth')
-    w=5.2+(i%3)*1.4;h=2.8+(i%4)*.35
-    quay_house(g,x,y,z,w,5.3,h,i%5==2)
+# Plots and matching load-bearing terraces use the same world layout.
+from bridge_bank_layout import SITES
+for i,site in enumerate(SITES):
+    g.group=site.key
+    quay_house(g,site.x,site.y,site.z,site.width,site.depth,site.height,site.shop)
     if i%3==0:
-        quay_house(g,x+4.,y+3.5,z+.4,4.8,5.,2.5)
-        quay_house(g,x-3.,y+7.5,z+2.0,6.1,5.3,3.6)
-    elif i%3==1:
-        quay_house(g,x+w*.61,y+2.,z,3.8,6.3,2.2)
-        g.box('Wall',(x-3.6,y-3.0,z+.65),(3.2,.24,1.3),'b6b6a3')
-        eaves(g,x-3.6,y-3.0,z+1.3,3.5,.65,.18)
-    else:
-        quay_house(g,x-2.7,y+5.6,z+1.2,7.1,5.8,4.2)
-    g.tree(x-4.5,y-1,z,1000+i,True)
+        g.group='FarBanksideTree_'+site.key
+        g.tree(site.x-4.8,site.y+4.8,site.z-.10,1000+i,True)
 
-# Grain yard and the leader's compound use the same bags and a distinct gate landmark.
-for block,t in enumerate((37.,84.)):
-    x=x_at(t);z=height(x);g.group=f'GrainCompound_{block}'
-    g.house(x,11,z,15 if block else 11,7.5,4.0,True)
-    g.roof(x,6.0,z+2.6,12 if block else 9,3.0,.50)
-    for sx in (-1,1):
-        g.beam('DarkWood',(x+sx*4.1,4.6,z),(x+sx*4.1,4.6,z+2.72),.12)
-        g.house(x+sx*9,12,z,5.5,8.,3.0)
-        g.box('Wall',(x+sx*9,6.5,z+1.1),(5.8,.38,2.2),'b8bda9')
-        g.roof(x+sx*9,6.5,z+2.2,6.2,1.2,.28)
-    g.sacks(x-3.2,5.6,z,15)
-    g.sacks(x+5.6,3.3,z,6)
-    g.group=f'CourtyardPine_{block}'
-    g.tree(x-5.8,4.9,z,700+block,True)
+# Two river storeyards: a central weighing canopy, flanking warehouses and
+# an uninterrupted passage into the main store, all at one rigid road datum.
+from bridge_grain_layout import YARDS, rigid_anchor
+for block,yard in enumerate(YARDS):
+    x=yard.anchor; z=height(x)+yard.lift; w=yard.porch_width
+    g.group=f'GrainHall_{block}'
+    g.house(x,11.0,z,yard.main_width,7.5,4.0,True)
+    for side in (-1,1):
+        wing=x+side*yard.wing_spacing
+        g.group=f'GrainWing{"L" if side<0 else "R"}_{block}'
+        g.house(wing,12.0,z,5.5,8.,3.0,False)
+        # The facing door opens into the courtyard, not into a perimeter wall.
+        for k in range(4):
+            xx=wing+(k-1.5)*.47
+            g.box('Stone',(xx,7.26,z-.086),(.435,1.38,.095),'9b9b85')
+    g.group=f'GrainCanopy_{block}'
+    roofcentre=5.63; depth=3.20; pitch=.53; y0=roofcentre-depth/2; y1=roofcentre+depth/2
+    e=z+2.75
+    g.roof(x,roofcentre,e,w,depth,pitch)
+    # The tile surface is thin; a hidden board bed gives the timber a
+    # physical seat while ensuring none of it shows through roof valleys.
+    for side in (-1,1):
+        v=[]
+        for ix in range(-1,2):
+            for i in range(9):
+                t=i/8;xx=x+ix*(w/2-.025)
+                v.append((xx,roofcentre+side*t*depth/2,e+pitch*(1-t)+.16*t**5+.07*abs(ix)-.051))
+        f=[(k,k+1,k+10,k+9) for k in range(17) if k!=8]
+        g.mesh('Wood',v,f if side>0 else [f0[::-1] for f0 in f],'524d40')
+    span=w/2-.55
+    for direction in (-1,1):
+        xx=x+direction*span
+        g.beam('Wood',(xx,y0+.12,e+.078),(xx,y1-.12,e+.078),.078,'837257')
+        for yy in (y0+.18,y1-.18):
+            g.box('Stone',(xx,yy,z+.028),(.47,.48,.25),'8b9384')
+            g.beam('DarkWood',(xx,yy,z+.14),(xx,yy,e+.144),.113,'4a4c3e')
+            g.beam('Wood',(xx,yy,e-.45),(xx-direction*.65,yy,e-.12),.076,'77694e')
+    for along in (-1,1):
+        yy=roofcentre+along*(depth/2-.18)
+        g.beam('DarkWood',(x-span-.21,yy,e+.075),(x+span+.21,yy,e+.075),.080)
+    for xx in (x-span+.12,x-span/2,x,x+span/2,x+span-.12):
+        # The saddle interpolates the emitted roof bed; only its inner top
+        # enters the tile shell, with no exposed vertical seam from below.
+        for side in (-1,1):
+            v=[]
+            for t in (0.,.125,.25,.375,.5,.625,.75,.875,1.):
+                yy=roofcentre+side*t*depth/2
+                top=e+pitch*(1-t)+.16*t**5+.14*abs(xx-x)/w-.037
+                v += [(xx-.06,yy,e+.115),(xx+.06,yy,e+.115),(xx+.06,yy,top),(xx-.06,yy,top)]
+            f=[(i+j,i+j+1,i+j+5,i+j+4) for i in range(0,len(v)-4,4) for j in range(3)]
+            f += [(i+3,i,i+4,i+7) for i in range(0,len(v)-4,4)] + [(0,3,2,1),(len(v)-4,len(v)-3,len(v)-2,len(v)-1)]
+            g.mesh('Wood',v,f if side>0 else [row[::-1] for row in f],'76654d')
+    # A subdued timber weighbench, two drying racks, and staggered loads free
+    # up the centre aisle. Different work zones distinguish the two yards.
+    g.group=f'GrainFurnishings_{block}'
+    bench=x-(2.5 if not block else 3.8)
+    for xx in (bench-.72,bench+.72):
+        for yy in (5.53,6.22):
+            g.beam('DarkWood',(xx,yy,z-.09),(xx,yy,z+.8),.046)
+    g.box('Wood',(bench,5.87,z+.79),(1.77,.91,.14),'957c58')
+    g.box('DarkWood',(bench,5.87,z+.91),(.48,.35,.10),'5d5844')
+    g.beam('DarkWood',(bench,5.87,z+.92),(bench,5.87,z+1.40),.028)
+    g.beam('Wood',(bench-.43,5.87,z+1.33),(bench+.43,5.87,z+1.40),.022,'b1a175')
+    for dx,dz in ((-.37,1.34),(.37,1.39)):
+        for dd in (-.12,.12):
+            g.beam('Rope',(bench+dx,5.87,z+dz),(bench+dx+dd,5.87,z+1.13),.010,'a79873')
+        g.ellipsoid('Stone',(bench+dx,5.87,z+1.11),(.16,.16,.036))
+    for k in range(4):
+        xx=x+yard.wing_spacing+(.4 if block else -.8)+.86*(k-1.5)
+        g.box('Wood',(xx,7.05,z+.21),(.73,.67,.58),['8e7759','a28a67','827158'][k%3])
+        for off in (-.24,.24):
+            g.box('DarkWood',(xx+off,7.05,z+.23),(.045,.69,.56),'73604b')
+    g.sacks(x+span*.64,5.87,z-.083,10 if block else 7)
+    g.sacks(x-span*.53,6.55,z-.083,5)
     g.group=f'GrainCart_{block}'
-    g.box('Wood',(x+7.,3.,z+.55),(2.5,1.25,.13),'84765a')
-    for sy in (2.38,3.62):
+    cart=x+yard.wing_spacing-.9; yc=4.87
+    g.box('Wood',(cart,yc,z+.60),(2.50,1.21,.14),'84765a')
+    for sy in (yc-.62,yc+.62):
         for k in range(20):
             a=k*pi/10;b=(k+1)*pi/10
-            g.beam('DarkWood',(x+7+.48*cos(a),sy,z+.49+.48*sin(a)),(x+7+.48*cos(b),sy,z+.49+.48*sin(b)),.038)
+            g.beam('DarkWood',(cart+.48*cos(a),sy,z+.43+.48*sin(a)),(cart+.48*cos(b),sy,z+.43+.48*sin(b)),.039)
         for k in range(4):
-            a=k*pi/4;g.beam('Wood',(x+7-.46*cos(a),sy,z+.49-.46*sin(a)),(x+7+.46*cos(a),sy,z+.49+.46*sin(a)),.025)
-    g.sacks(x+6.3,2.6,z+.62,4)
+            a=k*pi/4;g.beam('Wood',(cart-.46*cos(a),sy,z+.43-.46*sin(a)),(cart+.46*cos(a),sy,z+.43+.46*sin(a)),.025)
+    g.sacks(cart-.61,yc-.24,z+.67,4)
 
 # Each written landing has a complete warehouse beneath it. Narrow ridge caps
 # follow the route slope during the planted portion before takeoff and after landing.
@@ -249,22 +302,12 @@ for i in range(24):
 for y in (10.8,13.2):g.beam('DarkWood',(final+9.4,y,water-.25),(final+9.4,y,height(final)+.2),.11)
 for x in (final-9.,final+9.4):
     g.rock((x,12,water-.9),(4.2,4.0,height(final)-water+1.1),2100+int(x),'Earth')
-g.group='VillageGate'
-x=x_at(120.)+4.;z=height(x)
-for y in (-3.1,4.6):
-    g.beam('DarkWood',(x,y,z),(x,y,z+4.6),.18)
-    g.box('Stone',(x,y,z+.22),(.58,.58,.44),'809387')
-g.beam('Wood',(x,-3.1,z+4.25),(x,4.6,z+4.25),.18)
-g.roof(x,.75,z+4.5,2.3,9.,.85)
+# Gate, roof and attached wings are authored once in bridge_banks.py.
+# Keeping a second gate here put two different crowns across the same opening.
 
-# Near roots frame the river from below the combat line. No floating grass strips.
-for i,t in enumerate((15.,31.,62.,79.,113.)):
-    x=x_at(t);z=height(x)-2.8;g.group=f'NearBank_{i}'
-    g.rock((x,-8.,z-.7),(4.3,3.7,1.3),800+i,'Cliff')
-    for k in range(3):
-        xx=x+(k-1)*.70
-        g.stem([(xx,-8.,z+.10),(xx+.25,-8.,z+.55),(xx+.7,-7.8,z+.85)],[.07,.035,.008])
-        g.foliage((xx+.65,-7.8,z+.83),1.8,.70,k*.45)
+import bridge_banks
+from bridge_outcrops import add_outcrops
+add_outcrops(g, bridge_banks.g.groups, x_at, water)
 for i,t in enumerate((22.,29.,70.,76.,116.)):
     g.group=f'RiverBoat_{i}';g.boat(x_at(t),7.5,water+.12)
 
@@ -274,8 +317,17 @@ for i in range(15):
     g.mountain((x,79.+(i%3)*9,water-5.),(43,24,15.+(i%4)*3.3),220+i)
     if i%2==0:g.mountain((x+14,125.,water-6.),(54,30,27.),420+i)
     for k in range(3):g.tree(x-12+k*8,49.+(i%2)*7,water+1.0,1900+i*3+k,True)
+# The old bent boxes overlap at the inner curve, leaving coplanar surfaces.
+# Retain their world-space footprint as one triangulated upper skin, with a
+# shallow bank skirt submerged below the water; no interior box faces remain.
 g.group='FarBankGround'
-for x in range(-40,530,4):g.box('Earth',(x+2,57,water-.7),(4.02,35,3.),'8f9d91')
+ground=json.loads((P/'far_bank_ground.json').read_text(encoding='utf-8'))
+xy=ground['xy']; n=len(xy)
+zs=[water+.80+.032*sin(.072*x+.045*y)+.026*sin(.14*y-.021*x) for x,y in xy]
+bank_edges=[(b,a,a+n,b+n) for a,b in ground['shore_edges']]
+g.mesh('Earth',[(x,y,z) for (x,y),z in zip(xy,zs)]+[(x,y,water-.36) for x,y in xy],
+       ground['triangles']+bank_edges,'8f9d91')
+g.groups['FarBankGround__Earth'][2][-len(bank_edges):]=['829488']*len(bank_edges)
 
 # The following camera sees both banks and looks beyond each end of the route.
 # These masses are placed in world space, outside the playable river corridor.
@@ -307,9 +359,10 @@ for name,(vs,_,_) in g.groups.items():
     bounds[0]=min(bounds[0],min(v[0] for v in vs));bounds[1]=max(bounds[1],max(v[0] for v in vs))
 for name,(vs,_,_) in g.groups.items():
     prefix=name.split('__')[0]
-    if prefix=='RiverWater' or prefix.startswith(('OuterRidge_','ValleyEnd_')):continue
-    following=prefix.startswith(('Route_','Bridge0_','Bridge1_','LandingHouse_','StoneArch_')) or prefix in ('FarBankGround','VillageEnds','ReopenedBridge')
-    anchor=sum(centers[prefix])*.5
+    if prefix in ('RiverWater','FarBankGround') or prefix.startswith(('OuterRidge_','ValleyEnd_')):continue
+    following=prefix.startswith(('Route_','Bridge0_','Bridge1_','LandingHouse_','StoneArch_','NearBank_')) or prefix in ('VillageEnds','ReopenedBridge')
+    anchor=rigid_anchor(prefix)
+    if anchor is None:anchor=next((p.x for p in SITES if p.key==prefix),sum(centers[prefix])*.5)
     px,py,angle=bridge_path.at(anchor)
     for i,(x,y,z) in enumerate(vs):
         if following:xx,yy,_=bridge_path.at(x,y)
@@ -327,7 +380,7 @@ for name,(vs,fs,colors) in g.groups.items():
     source=source_vertices[name]
     kind=name.split('__')[1]
     for poly,color in zip(mesh.polygons,colors):
-        poly.use_smooth=kind in ('Distant','TreeInk','Bark')
+        poly.use_smooth=kind in ('Distant','TreeInk','Bark','ShoreRock','ShoreSedge')
         rgba=tuple(int(color[k:k+2],16)/255 for k in (0,2,4))+(1,)
         face=tuple(poly.vertices)
         normal=(Vector(source[face[1]])-Vector(source[face[0]])).cross(Vector(source[face[2]])-Vector(source[face[0]]))
@@ -344,13 +397,15 @@ for name,(vs,fs,colors) in g.groups.items():
                 uv.data[li].uv=(across*scale[0],along*scale[1])
 # The two packs share the same bend and camera. Include the opposite pack's
 # built surfaces before planting the village, then export the authored packs separately.
-import bridge_banks
 bank_surfaces=bridge_banks.make_objects(supports_only=True)
 plant_clear_of_eaves(g,water)
 for obj in bank_surfaces:
     mesh=obj.data
     bpy.data.objects.remove(obj,do_unlink=True)
     bpy.data.meshes.remove(mesh)
+from ink_surface_blender import assign
+for ob in bpy.data.objects:
+    if ob.type=='MESH': assign(ob,ob.name.split('__')[-1].split('.')[0])
 bpy.context.scene.name='桥头行 · 两岸村落与连檐'
 bpy.ops.wm.save_as_mainfile(filepath=str(P/'桥头_完整村落.blend'),compress=True)
 bpy.ops.export_scene.gltf(filepath=str(base.PROJECT/'assets/world/campaign/bridge_village.glb'),export_vertex_color='ACTIVE',export_active_vertex_color_when_no_material=True,export_materials='NONE',export_animations=False)

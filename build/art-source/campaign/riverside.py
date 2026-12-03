@@ -162,10 +162,33 @@ def quay_house(g,x,y,z,w,d,h,shop=False):
     Geometry.box(g,'Stone',(x,y,z+.10),(w+.18,d+.16,.24),'939888')
     Geometry.box(g,'Wall',(x,y,z+h*.5+.11),(w,d,h-.05),'d0c4a7')
     rise=.21*d
-    for s in (-1,1):
-        g.mesh('Wall',[(x+s*w*.5,y-d*.5,z+h),(x+s*w*.5,y+d*.5,z+h),(x+s*w*.5,y,z+h+rise)],[(0,1,2)],'c7c5a9')
-        Geometry.box(g,'DarkWood',(x+s*w*.477,y-d*.5-.028,z+h*.5),(.09,.09,h),'595447')
-    eaves(g,x,y,z+h,w+.70,d+.76,rise)
+    roof_w=w+.70; roof_d=d+.76
+    # Match the actual sampled surface of eaves(), not a straight triangular
+    # gable. Infill touches the underside with a 1 cm overlap so the facade
+    # has no daylight strip at a shallow camera angle.
+    def eave_level(xx,yy):
+        u=(xx/roof_w+.5)*4;v=(yy/roof_d+.5)*8
+        i=min(3,int(u));j=min(7,int(v));a=u-i;b=v-j
+        def sample(ii,jj):
+            x=(ii-2)/2.;y=(jj-4)/4.
+            return rise*(1.-abs(y))**1.35+.12*y**4+.13*x**4*y**4
+        return z+h+.01 + (1-a)*(sample(i,j)*(1-b)+sample(i,j+1)*b) + a*(sample(i+1,j)*(1-b)+sample(i+1,j+1)*b)
+    # Break infill at every roof control column or row so it follows the
+    # tiled curve. Start below the wall cap for a genuinely closed join.
+    stations_x=sorted(set([-w*.5,w*.5]+[roof_w*(i/4-.5) for i in range(1,4) if abs(roof_w*(i/4-.5))<w*.5]))
+    stations_y=sorted(set([-d*.5,d*.5]+[roof_d*(j/8-.5) for j in range(1,8) if abs(roof_d*(j/8-.5))<d*.5]))
+    for sign in (-1,1):
+        xx=sign*w*.5;yy=sign*d*.5
+        for u,v in zip(stations_y,stations_y[1:]):
+            vs=[(x+xx,y+u,z+h-.06),(x+xx,y+v,z+h-.06),
+                (x+xx,y+v,eave_level(xx,v)),(x+xx,y+u,eave_level(xx,u))]
+            g.mesh('Wall',vs,[(0,1,2,3) if sign>0 else (3,2,1,0)],'c7c5a9')
+        for u,v in zip(stations_x,stations_x[1:]):
+            vs=[(x+u,y+yy,z+h-.06),(x+v,y+yy,z+h-.06),
+                (x+v,y+yy,eave_level(v,yy)),(x+u,y+yy,eave_level(u,yy))]
+            g.mesh('Wall',vs,[(0,1,2,3) if sign<0 else (3,2,1,0)],'c7c5a9')
+        Geometry.box(g,'DarkWood',(x+sign*w*.477,y-d*.5-.028,z+h*.5),(.09,.09,h),'595447')
+    eaves(g,x,y,z+h,roof_w,roof_d,rise)
     front=y-d*.5-.041
     Geometry.box(g,'DarkWood',(x,front,z+1.05),(w*.20,.06,2.05),'514c3b')
     for side in (-1,1):

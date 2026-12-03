@@ -136,7 +136,7 @@ func _handle_drag(ev: InputEventScreenDrag) -> void:
 	if not bool(ptr["swipe_locked"]):
 		var delta_vec: Vector2 = ev.position - (ptr["start_pos"] as Vector2)
 		if delta_vec.length() >= threshold:
-			var dir: String = _vector_to_dir(delta_vec)
+			var dir: String = direction_for(delta_vec)
 			ptr["swipe_locked"] = true
 			ptr["last_anchor_pos"] = ev.position
 			stroke_visual.emit(ptr["start_pos"] as Vector2, ev.position, dir)
@@ -145,7 +145,7 @@ func _handle_drag(ev: InputEventScreenDrag) -> void:
 		# Hold 尾判续滑支持：按住结束后直接向 end_note_dir 续滑，无需抬手
 		var cont_delta: Vector2 = ev.position - (ptr["last_anchor_pos"] as Vector2)
 		if cont_delta.length() >= threshold:
-			var cont_dir: String = _vector_to_dir(cont_delta)
+			var cont_dir: String = direction_for(cont_delta)
 			ptr["hold_continue_ready"] = false
 			stroke_visual.emit(ptr["last_anchor_pos"] as Vector2, ev.position, cont_dir)
 			swipe_detected.emit(tid, cont_dir, true, now_ms)
@@ -157,7 +157,7 @@ func _get_swipe_threshold_px() -> float:
 	return maxf(short_edge * SWIPE_SHORT_EDGE_RATIO, 24.0)
 
 
-func _vector_to_dir(vec: Vector2) -> String:
+static func direction_for(vec: Vector2) -> String:
 	# 四向 ±45° 划分（凡骨与侠士/斗士均按主轴投影，清晰直观）
 	if absf(vec.x) >= absf(vec.y):
 		return "right" if vec.x >= 0.0 else "left"

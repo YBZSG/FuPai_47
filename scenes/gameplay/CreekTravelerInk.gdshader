@@ -2,96 +2,56 @@ shader_type spatial;
 uniform float light_blend = 0.;
 render_mode cull_disabled, specular_disabled;
 #include "res://scenes/gameplay/InkFields.gdshaderinc"
-#include "res://scenes/gameplay/CreekGroundContact.gdshaderinc"
+#include "res://scenes/gameplay/ClothLighting.gdshaderinc"
+#include "LanternWash.gdshaderinc"
+#include "CreekPalette.gdshaderinc"
+#include "CreekTravelerGeometry.gdshaderinc"
 
 // UVs wrap the painted garment from seam to seam, and run cuff to shoulder.
 // Unwrapped elements (face, steel, fan ribs) retain their hand-set ink values.
 uniform sampler2D wash : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D costume_paint : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D figure_colors : source_color, repeat_disable, filter_linear_mipmap;
-instance uniform float pattern_start = 0.;
+uniform sampler2D cast_normals : hint_normal, repeat_disable, filter_linear_mipmap;
+uniform float cast_relief = 0.;
+uniform bool traveler_atlas = false;
+uniform sampler2D traveler_ink_guide : repeat_disable, filter_linear_mipmap;
 uniform vec3 sun_direction = vec3(.48,.84,-.28);
-uniform float leaving = 1.0;
-instance uniform bool folding_fan = false;
-instance uniform bool steel_blade = false;
-instance uniform bool warm_robe = false;
-uniform sampler2D cloth_motion : filter_linear, repeat_disable;
-instance uniform vec4 cloth_region = vec4(0.);
-instance uniform bool hem_contact = false;
-instance uniform vec4 forearm_rotation = vec4(0.,0.,0.,1.);
-varying vec3 normal_world;
-varying vec3 sheet;
-varying vec3 unbent_view;
-varying vec3 cloth_du_view;
-varying vec3 cloth_dv_view;
-varying float hem_lift;
-
-vec3 cloth_offset(vec2 uv) {
-	return textureLod(cloth_motion, cloth_region.xy + uv * cloth_region.zw, 0.).xyz;
-}
-
-void vertex() {
-	if (dot(forearm_rotation.xyz,forearm_rotation.xyz)>.000001) {
-		// The palm follows the wrist. Skin under the cuff and its top follow the ulna.
-		vec4 rotation = forearm_rotation.w<0. ? -forearm_rotation : forearm_rotation;
-		vec4 q = normalize(mix(vec4(0.,0.,0.,1.),rotation,smoothstep(.002,.095,VERTEX.y)));
-		VERTEX += 2.*cross(q.xyz,cross(q.xyz,VERTEX)+q.w*VERTEX);
-		NORMAL += 2.*cross(q.xyz,cross(q.xyz,NORMAL)+q.w*NORMAL);
-	}
-	unbent_view = (MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
-	hem_lift = 0.;
-	if (UV.x>3.95 && COLOR.a>.003) {
-		vec2 sample_uv=vec2(UV2.x,(pattern_start+UV2.y)/float(textureSize(cloth_motion,0).y));
-		vec3 shift=textureLod(cloth_motion,sample_uv,0.).xyz*COLOR.a;
-		if (hem_contact) {
-			shift.y+=creek_hem_lift((MODEL_MATRIX*vec4(VERTEX,1.)).xyz+shift);
-		}
-		VERTEX+=transpose(MODEL_NORMAL_MATRIX)*shift;
-	}
-	if (cloth_region.z>0.) {
-		vec3 displacement = cloth_offset(UV2);
-		if (hem_contact) {
-			hem_lift = creek_hem_lift((MODEL_MATRIX*vec4(VERTEX,1.)).xyz+displacement);
-			displacement.y += hem_lift;
-		}
-		VERTEX += transpose(MODEL_NORMAL_MATRIX)*displacement;
-		// Sample across the control mesh, including one-sided differences at seams.
-		// This keeps highlights continuous as a fold crosses a simulation cell.
-		vec2 step_uv = .65 / (vec2(textureSize(cloth_motion, 0)) * cloth_region.zw);
-		vec2 lo = max(vec2(0.), UV2 - step_uv);
-		vec2 hi = min(vec2(1.), UV2 + step_uv);
-		cloth_du_view = mat3(VIEW_MATRIX) * (cloth_offset(vec2(hi.x,UV2.y)) -
-			cloth_offset(vec2(lo.x,UV2.y))) / max(hi.x-lo.x, 0.0001);
-		cloth_dv_view = mat3(VIEW_MATRIX) * (cloth_offset(vec2(UV2.x,hi.y)) -
-			cloth_offset(vec2(UV2.x,lo.y))) / max(hi.y-lo.y, 0.0001);
-	}
-	normal_world = safe_normalize(MODEL_NORMAL_MATRIX * NORMAL);
-	sheet = VERTEX;
-}
+uniform bool moonlit = false;
+uniform vec4 lantern = vec4(0.);
+uniform vec4 lantern_fill = vec4(0.);
+varying vec3 traveler_key;
 
 void fragment() {
-	if (leaving<1.) {
-		float front = mix(-.21,1.21,leaving);
-		float position_on_paper = (1.-SCREEN_UV.x)*.69+SCREEN_UV.y*.31;
-		float opacity = 1.-smoothstep(front-.21,front+.21,position_on_paper);
-		if (interleaved_gradient_noise(FRAGCOORD.xy)>=opacity) { discard; }
-	}
+	creek_figure_fade(FRAGCOORD.xy,SCREEN_UV);
 	float garment = step(.001,abs(UV.y));
-	vec2 paper = vec2(1.-abs(fract(UV.x*1.5)*2.-1.),clamp(UV.y,.025,.975));
+	vec2 cloth_paper = 1.-abs(fract(UV*vec2(2.1,1.55))*2.-1.);
+	vec2 paper = traveler_atlas ? cloth_paper : vec2(1.-abs(fract(UV.x*1.5)*2.-1.),clamp(UV.y,.025,.975));
 	float value = texture(wash,paper).r;
 	float pooled_ink = 1.-smoothstep(.18,.39,value);
 	float loaded = smoothstep(.39,.58,value);
 	float painted = step(2.,UV.x);
 	vec3 base = COLOR.rgb;
-	bool atlas_figure = UV.x>3.95;
+	bool atlas_figure = traveler_atlas || UV.x>3.95;
 	if (atlas_figure) {
-		base=texture(figure_colors,UV-vec2(4.,0.)).rgb;
+		base=texture(figure_colors,traveler_atlas ? UV : UV-vec2(4.,0.)).rgb;
+		if (sleeve_linen && !FRONT_FACING) {
+			base *= vec3(.77,.76,.74);
+		}
 	} else if (painted>.5) {
 		vec3 dye_wash = texture(costume_paint,vec2(UV.x-2.,UV.y),1.).rgb;
 		base = mix(base,dye_wash,.40);
 	}
 	vec3 surface_world = safe_normalize(normal_world);
-	if (cloth_region.z>0.) {
+	vec3 skinned_normal = safe_normalize(NORMAL);
+	if (atlas_figure) {
+		NORMAL = cloth_fold_normal(skinned_normal,unbent_view,VERTEX);
+		if(cast_relief>0. && UV.x>3.95 && !sleeve_linen){
+			vec2 relief=(texture(cast_normals,UV-vec2(4.,0.)).rg*2.-1.)*cast_relief;
+			NORMAL=safe_normalize(TANGENT*relief.x+BINORMAL*relief.y+NORMAL*sqrt(max(.001,1.-dot(relief,relief))));
+		}
+		surface_world = safe_normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	} else if (cloth_region.z>0.) {
 		vec3 dx = dFdx(unbent_view), dy = dFdy(unbent_view);
 		vec2 uvx = dFdx(UV2), uvy = dFdy(UV2);
 		vec3 original = safe_normalize(cross(dx,dy));
@@ -112,18 +72,7 @@ void fragment() {
 	// The shaded side of the coat receives the shallows' blue-green bounce.
 	color += base*vec3(.038,.092,.103)*shadow*(1.-smoothstep(.06,.75,surface_world.y));
 	if (atlas_figure) {
-		// The painted folds carry their own shadows. Give the neutral fabric a shared
-		// daylight range with cool slate on the traveler and warm gray on the fan master.
-		color = base*mix(vec3(1.27,1.19,1.08),vec3(.84,.92,.95),shadow);
-		vec3 pigment = OUTPUT_IS_SRGB ? base*base : base;
-		float mask_value = dot(pigment,vec3(.26,.58,.16));
-		float red_ink = pigment.r-min(pigment.g,pigment.b);
-		float fabric = smoothstep(.048,.145,mask_value)*(1.-smoothstep(.045,.115,red_ink));
-		vec3 dye_tone = warm_robe ? vec3(1.24,1.13,.91) : vec3(.78,.94,1.15);
-		color *= mix(vec3(1.),dye_tone,fabric);
-		if (OUTPUT_IS_SRGB) {
-			color = mix(color,sqrt(color),.20*fabric);
-		}
+		color = base;
 	}
 	vec3 surface_normal = safe_normalize(NORMAL);
 	float facing = abs(dot(surface_normal,VIEW));
@@ -146,12 +95,148 @@ void fragment() {
 		vec3 honed = mix(vec3(.30,.42,.46),vec3(1.05,.96,.77),.26+.74*specular);
 		ALBEDO = mix(steel,honed,bevel);
 	}
-	float contour = ink_calligraphic_contour(facing, light, (INV_VIEW_MATRIX * vec4(unbent_view, 1.0)).xyz);
-	ALBEDO *= mix(vec3(1.0), vec3(.32,.43,.40), contour * (atlas_figure ? .50 : .92));
-	float direct=light_blend*(atlas_figure ? .56 : 1.);
-	EMISSION=ALBEDO*(1.-direct*.69);
-	ALBEDO*=direct;
+	if (!traveler_atlas) {
+		float contour = ink_calligraphic_contour(facing, light, (INV_VIEW_MATRIX * vec4(unbent_view, 1.0)).xyz);
+		ALBEDO *= mix(vec3(1.0), vec3(.32,.43,.40), contour * (atlas_figure ? .50 : .92));
+	}
+	if (atlas_figure && COLOR.r<.1) { ALBEDO=vec3(0.); }
+	bool neck_piece = scholar_headwear || scholar_collar_piece;
+	vec3 neck_ink = neck_piece ? texture(scholar_neck_mask,UV-vec2(4.,0.)).rgb : vec3(0.);
+	bool scholar_trim = scholar_headwear && max(max(head_accessory.x,head_accessory.y),neck_ink.g)>.001;
+	if (traveler_silhouette && (!scholar_headwear || scholar_trim)) {
+		ALBEDO = vec3(0.);
+		EMISSION = vec3(0.);
+		traveler_key = vec3(0.);
+		if (scholar_headwear) {
+			vec2 part = smoothstep(vec2(.32), vec2(.64), head_accessory);
+			vec3 wood = vec3(.36,.263,.177);
+			vec3 ribbon = vec3(.53,.485,.411);
+			vec3 band = mix(vec3(.242,.216,.178),ribbon,neck_ink.b);
+			band *= mix(.88,1.,COLOR.r);
+			if (!OUTPUT_IS_SRGB) {
+				wood = pow((wood+.055)/1.055,vec3(2.4));
+				ribbon = pow((ribbon+.055)/1.055,vec3(2.4));
+				band = pow((band+.055)/1.055,vec3(2.4));
+			}
+			ALBEDO = mix(mix(ribbon*part.y,band,neck_ink.g),wood,part.x);
+			EMISSION = ALBEDO*.53;
+		}
+	} else if (traveler_atlas) {
+		vec3 pigment = OUTPUT_IS_SRGB ? base : sqrt(base);
+		float brightness = dot(pigment, vec3(.213, .715, .072));
+		vec4 guide = texture(traveler_ink_guide, UV);
+		vec2 slope = (255.*guide.rg-128.)/127.;
+		vec3 ink_normal = safe_normalize(surface_normal + TANGENT*slope.x + BINORMAL*slope.y);
+		vec3 paper_light = mat3(VIEW_MATRIX)*cloth_paper_light(sun_direction);
+		float ink_light = dot(ink_normal, paper_light);
+		float coat = smoothstep(.035, .155, guide.a);
+		float red = smoothstep(.092, .174, pigment.r-max(pigment.g, pigment.b));
+		coat *= 1.-red;
+		float shade = ink_light - .26*guide.b - .12*coat + .20*coat*(value-.5);
+		vec2 bands = creek_ink_bands(shade, .041);
+
+		// Keep the ash gray of the action sprites warm across all three values.
+		vec3 cloth = cloth_tones(vec3(.307, .278, .241), vec3(.505, .440, .398), vec3(.617, .536, .493), bands);
+		cloth *= .96 + .20*(brightness-.42) + .12*(value-.50);
+		float seams = smoothstep(.219, .554, guide.a);
+		float brush_edge = cloth_brush_edge(facing, bands.x, value);
+
+		// Geometry locates the folds. The key light determines which side carries the ink.
+		vec3 form = cloth_ink_strokes(VERTEX, skinned_normal, facing, paper_light);
+		float form_ink = form.x;
+		float ridge_light = form.y;
+		cloth *= 1. + .09*ridge_light;
+
+		float bend = smoothstep(.048, .169, length(slope));
+		vec3 marks = cloth_paper_marks(shade, bend, seams, value, brush_edge, form);
+		cloth = mix(cloth, CLOTH_INK_COLOR, marks.x);
+		cloth = mix(cloth, CLOTH_PEN_COLOR, marks.z);
+
+		vec3 carbon = vec3(.126, .162, .162);
+
+		vec3 scarf = mix(vec3(.33, .118, .116), vec3(.570, .198, .179), bands.x);
+		scarf = mix(scarf, vec3(.686, .265, .217), bands.y);
+		scarf *= .88 + .36*brightness;
+		scarf = mix(scarf, carbon, brush_edge*.49);
+		scarf = mix(scarf, min(scarf,CLOTH_PEN_COLOR), .49*form.z);
+		vec3 hat = mix(vec3(.099, .107, .104), vec3(.232, .236, .219), .60*bands.x+.40*bands.y);
+		hat *= .72 + .70*brightness;
+		hat = mix(hat, carbon*.62, brush_edge*.62);
+
+		vec3 fill = creek_ink_palette(bands);
+		vec3 key = mix(mix(vec3(.13, .15, .17), vec3(.26, .24, .20), bands.x),
+			vec3(.38, .34, .26), bands.y);
+		if (OUTPUT_IS_SRGB) {
+			key = sqrt(fill + key) - sqrt(fill);
+			fill = sqrt(fill);
+		} else {
+			cloth *= cloth;
+			scarf *= scarf;
+			hat *= hat;
+		}
+		vec3 rendered = mix(ALBEDO*fill, cloth, .94*coat);
+		rendered = mix(rendered, scarf, .88*red);
+		EMISSION = traveler_hat ? hat : rendered;
+		float paint = traveler_hat ? 1. : max(.94*coat, .88*red);
+		ALBEDO *= 1.-.89*paint;
+		if (traveler_trousers) {
+			float trouser_value = 1. + .09*ridge_light - .38*form_ink - .19*form.z;
+			float cloth_value = OUTPUT_IS_SRGB ? trouser_value : trouser_value*trouser_value;
+			EMISSION *= cloth_value;
+			ALBEDO *= cloth_value;
+		}
+		traveler_key = key;
+	} else if (atlas_figure) {
+		// Light from the open river and sky still models the folds in the cliff's cast shadow.
+		float sky = dot(surface_world,normalize(vec3(-.42,.75,.51)));
+		float sky_band = smoothstep(-.52,-.05,sky)*.45+smoothstep(.12,.48,sky)*.55;
+		vec3 bounce=mix(vec3(.26,.34,.37),vec3(.76,.80,.76),sky_band);
+		if (scholar_linen) {
+			float fabric = smoothstep(.075,.24,dot(base,vec3(.24,.65,.11)));
+			vec3 linen_light = normalize(vec3(-.52,.56,.64));
+			vec3 view_light = mat3(VIEW_MATRIX)*linen_light;
+			// The robe has a coarse simulation cage. Its smooth skin normal carries
+			// the broad light, with a smaller contribution from the moving cloth.
+			vec3 linen_normal = safe_normalize(mix(skinned_normal,NORMAL,.18));
+			float turn = dot(linen_normal,view_light);
+			float cloth_facing = abs(dot(linen_normal,VIEW));
+			vec2 bands = creek_ink_bands(turn,.11);
+			vec3 linen = cloth_tones(vec3(.34,.39,.40),vec3(.73,.77,.75),vec3(1.,1.02,.98),bands);
+			vec3 form = cloth_ink_strokes(VERTEX,skinned_normal,cloth_facing,view_light);
+			float in_fold = (.25+.55*(1.-smoothstep(.52,.91,COLOR.r)))*smoothstep(.18,.54,cloth_facing);
+			float edge = cloth_brush_edge(cloth_facing,bands.x,value);
+			vec3 marks = cloth_paper_marks(turn,in_fold,0.,value,edge*.23,form*in_fold);
+			bounce=mix(bounce,linen*mix(.68,1.,COLOR.r),fabric);
+			vec3 ink = OUTPUT_IS_SRGB ? CLOTH_INK_COLOR : CLOTH_INK_COLOR*CLOTH_INK_COLOR;
+			ALBEDO = mix(ALBEDO,min(ALBEDO,ink),fabric*(.56*marks.x+.19*marks.z));
+		}
+		EMISSION=ALBEDO*(OUTPUT_IS_SRGB?sqrt(bounce):bounce);
+	} else {
+		EMISSION=ALBEDO*(1.-light_blend*.69);
+		ALBEDO*=light_blend;
+	}
+	if (scholar_linen) {
+		float skin = neck_piece ? (scholar_trim ? 0. : neck_ink.r) : float(traveler_silhouette);
+		SPECULAR = .5*(1.-skin);
+	}
+	if (neck_piece && !scholar_trim) {
+		ALBEDO *= 1.-neck_ink.r;
+		EMISSION *= 1.-neck_ink.r;
+	}
+	if (moonlit) {
+		// The dark cloth keeps its painted values as it moves from moonlight into a lamp pool.
+		vec3 place = (INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		vec3 tint = lantern_cloth_tint(place, surface_world, lantern, lantern_fill, OUTPUT_IS_SRGB);
+		EMISSION*=tint;
+		ALBEDO*=tint;
+	}
 }
 void light(){
-	DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(.28+.72*smoothstep(-.08,.22,dot(NORMAL,LIGHT)))/3.14159265;
+	if (traveler_atlas) {
+		if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += traveler_key * LIGHT_COLOR * ATTENUATION / PI;
+	} else if(UV.x>3.95){
+		if(LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT+=ink_key(NORMAL,LIGHT,LIGHT_COLOR,OUTPUT_IS_SRGB)*ATTENUATION;
+	} else {
+		DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*(.28+.72*smoothstep(-.08,.22,dot(NORMAL,LIGHT)))/PI;
+	}
 }

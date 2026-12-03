@@ -21,7 +21,7 @@ func bake() -> void:
 		var ms := lerpf(creek.first_ms-1450.,creek.last_ms+1420.,i/31.)
 		var foot := terrain.curve.sample_baked(terrain.sample_distance(ms))
 		var origin := Vector2(foot.x-size.x*_get_camera_anchor_x(ms),terrain.ground_at(ms)-size.y*.65)
-		creek.set_view(ms,foot,Rect2(origin,size),player,_sage.position)
+		creek.set_view(ms,foot,Rect2(origin,size),player,_sage)
 		creek.figure.hide()
 		creek.duel.hide()
 		creek.view.render_target_update_mode = SubViewport.UPDATE_DISABLED

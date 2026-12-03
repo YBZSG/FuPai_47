@@ -2,6 +2,7 @@ shader_type spatial;
 uniform float light_blend = 0.;
 render_mode cull_disabled, specular_disabled;
 #include "CreekSideInk.gdshaderinc"
+#include "CreekPalette.gdshaderinc"
 uniform bool figure = false;
 uniform bool old_wood = false;
 uniform vec4 mist : source_color = vec4(.91,.88,.79,1.);
@@ -18,12 +19,10 @@ void fragment() {
 	vec3 n=normalize(face);
 	float key=dot(n,CREEK_KEY);
 	float bloom=texture(pigment,vec2(place.x*.038+place.z*.017,place.y*.043-place.z*.011)).g;
-	float band=smoothstep(-.14,.21,key+.15*(bloom-.5));
-	float light=smoothstep(.44,.75,key);
+	vec2 bands = creek_ink_bands(key + .15*(bloom-.5), .075);
 	vec3 base=COLOR.rgb;
-	vec3 ink=base*mix(vec3(.39,.53,.54),vec3(.90,.91,.79),band);
-	ink*=.93+.14*light;
-	float grain=figure ? .12 : .39;
+	vec3 ink = base*(creek_ink_palette(bands) + .075*bands.x);
+	float grain = figure ? .12 : .31;
 	ink*=1.+grain*(bloom-.54);
 	if (!figure) {
 		float slope=1.-abs(n.y);
@@ -36,7 +35,7 @@ void fragment() {
 		ink*=1.-.29*shade;
 		if(old_wood){
 			float bark=texture(pigment,vec2(.49*place.x+.29*place.z+.10*place.y,-.105*place.y)).g;
-			ink=mix(ink*.40,ink*2.05,smoothstep(.07,.58,bark)*(.44+.52*light));
+			ink=mix(ink*.40,ink*2.05,smoothstep(.07,.58,bark)*(.44+.52*bands.y));
 		}
 		ink=mix(ink,mist.rgb,air*.83);
 	} else {

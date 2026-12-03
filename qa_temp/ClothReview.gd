@@ -66,11 +66,7 @@ func _process(_delta: float) -> void:
 	hero.hero_pose(ms,player)
 	if frame in [124,134,144,154]:
 		for suffix: String in ["L","R"]:
-			var shoe := hero.rig["Shoe"+suffix] as MeshInstance3D
-			var vertices: PackedVector3Array=shoe.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-			var lowest := INF
-			for vertex: Vector3 in vertices: lowest=minf(lowest,shoe.to_global(vertex).y)
-			print("SOLE ",frame," ",suffix," ",lowest)
+			print("SOLE ",frame," ",suffix," ",hero.lowest_sole(suffix).y)
 	var angle := .5+smoothstep(60.,520.,float(frame))*2.2
 	angle=lerpf(angle,1.05,smoothstep(500.,540.,float(frame)))
 	camera.position=Vector3(sin(angle)*4.5,1.6,-cos(angle)*4.5)

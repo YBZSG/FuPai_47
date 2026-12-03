@@ -1,0 +1,114 @@
+class_name ChartTimeline
+extends Control
+
+signal seek_requested(time_ms: float)
+signal place(time_ms: float, kind: String)
+signal select_item(index: int, event: bool)
+signal move_item(index: int, event: bool, time_ms: float)
+const ROWS := ["note", "hold", "parry", "slash", "frenzy", "enter_3d", "exit_3d"]
+const ARROWS := {"up":"上", "down":"下", "left":"左", "right":"右"}
+const LABELS := ["方向斩", "长按", "格挡", "连斩", "连点", "进入 3D", "退出 3D"]
+const COLORS := [Color("ac493b"), Color("ab7f31"), Color("4d8580"), Color("687d9f"), Color("a96d91"), Color("526b48"), Color("526b48")]
+var data: Dictionary = {}
+var pixels_per_second := 95.0
+var divisor := 4
+var cursor_ms := 0.0
+var selected := -1
+var selected_event := false
+var dragging := false
+var press_x := 0.
+
+func refresh(source: Dictionary) -> void:
+	data = source
+	var duration := float(data["phrases"][-1]["end_ms"])
+	custom_minimum_size = Vector2(maxf(1100, duration*pixels_per_second/1000.0+160), 440)
+	queue_redraw()
+
+func snap_time(x: float) -> float:
+	return snap_ms((x-110)*1000./pixels_per_second)
+
+func snap_ms(ms: float) -> float:
+	var step := 60000.0 / float(data["bpm"]) / divisor
+	return clampf(snappedf(ms, step), 0., (ceilf(float(data["phrases"][-1]["end_ms"])/step)-1.)*step)
+
+static func sub_times(note: Dictionary) -> PackedFloat64Array:
+	var times := PackedFloat64Array(note.get("roll_offsets_ms", []))
+	for sub: Dictionary in note.get("sub_hits", []):
+		var t := float(sub["offset_ms"])
+		if not times.has(t): times.append(t)
+	if note["type"] == "parry":
+		var duration := float(note.get("duration_ms", 0))
+		times.append_array(PackedFloat64Array(note.get("volley_offsets_ms", [0., duration/3., duration*2./3., duration])))
+	return times
+
+func _draw() -> void:
+	if data.is_empty(): return
+	draw_rect(Rect2(Vector2.ZERO,size), Color("f6f1e6"))
+	var beat_ms := 60000.0/float(data["bpm"])
+	if data.has("rhythm_lesson"):
+		var bar_width := 4.*beat_ms*pixels_per_second/1000.
+		for i in 2:
+			var start := 110.+2.*i*bar_width
+			draw_rect(Rect2(start,0,2.*bar_width,35),Color("e3e9d9") if i == 0 else Color("ede0cd"))
+			draw_string(get_theme_default_font(),Vector2(start+22,25),"先听" if i == 0 else "跟拍", HORIZONTAL_ALIGNMENT_LEFT,-1,17,Ink.SOFT)
+	var beats := ceili((size.x-110)*1000.0/pixels_per_second/beat_ms)
+	for beat in range(beats+1):
+		var x := 110+beat*beat_ms*pixels_per_second/1000.0
+		draw_line(Vector2(x,36),Vector2(x,430),Color("cec7b8"),2 if beat%4 == 0 else 1)
+		if beat%4 == 0: draw_string(get_theme_default_font(),Vector2(x+3,25),str(beat/4+1),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("48534a"))
+		for division in range(1,divisor):
+			var sx := x+division*beat_ms/divisor*pixels_per_second/1000.0
+			draw_line(Vector2(sx,36),Vector2(sx,430),Color("e5dfd3"))
+	for row in ROWS.size():
+		var y := 75+row*52
+		draw_line(Vector2(0,y+26),Vector2(size.x,y+26),Color("d5cfc3"))
+		draw_string(get_theme_default_font(),Vector2(6,y+5),LABELS[row],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("25392f"))
+	for event in [false,true]:
+		var items: Array = data.get("performance", {}).get("events", []) if event else data["notes"]
+		for i in items.size():
+			var item: Dictionary = items[i]
+			var row := ROWS.find(str(item["type"]))
+			if row < 0: continue
+			var at := Vector2(110+float(item["time_ms"])*pixels_per_second/1000,75+row*52)
+			var width := maxf(12,float(item.get("duration_ms",0))*pixels_per_second/1000)
+			draw_rect(Rect2(at-Vector2(5,13),Vector2(width,26)),COLORS[row])
+			if not event:
+				for t: float in sub_times(item):
+					var tick := at + Vector2(t*pixels_per_second/1000.,0)
+					draw_line(tick-Vector2(0,9), tick+Vector2(0,9), Color("fff4d8"), 2.)
+			if selected == i and selected_event == event: draw_rect(Rect2(at-Vector2(7,15),Vector2(width+4,30)),Color("172f23"),false,2)
+			var label := str(item.get("clip_id", "")) if event else str(ARROWS.get(item.get("dir", ""), ""))
+			draw_string(get_theme_default_font(),at+Vector2(-5,-16),label,HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("35483d"))
+	var cursor_x := 110+cursor_ms*pixels_per_second/1000.0
+	draw_line(Vector2(cursor_x,32),Vector2(cursor_x,430),Color("a03228"),2)
+
+func _gui_input(input: InputEvent) -> void:
+	if input is InputEventMouseButton and input.button_index == MOUSE_BUTTON_LEFT:
+		if not input.pressed:
+			if dragging and absf(input.position.x-press_x) > 3.: move_item.emit(selected,selected_event,snap_time(input.position.x))
+			dragging = false
+			return
+		var row := clampi(roundi((input.position.y-75)/52),0,6)
+		if input.position.x < 110: return
+		if input.position.y < 44:
+			seek_requested.emit(snap_time(input.position.x))
+			return
+		var is_event := row >= 5
+		press_x = input.position.x
+		var items: Array = data.get("performance", {}).get("events", []) if is_event else data["notes"]
+		var nearest := -1
+		var distance := 14.
+		for i in items.size():
+			if items[i]["type"] != ROWS[row]: continue
+			var x := 110+float(items[i]["time_ms"])*pixels_per_second/1000.0
+			if absf(x-input.position.x) <= distance:
+				distance = absf(x-input.position.x)
+				nearest = i
+		if nearest >= 0:
+			selected = nearest
+			selected_event = is_event
+			dragging = true
+			select_item.emit(nearest,is_event)
+			queue_redraw()
+			return
+		place.emit(snap_time(input.position.x),ROWS[row])

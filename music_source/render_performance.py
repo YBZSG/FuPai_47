@@ -86,9 +86,11 @@ def render(chapter, media, output):
     drums = np.interp(tick, change, np.r_[values[0], np.column_stack((values[:-1], values[1:])).ravel()])
     final_action = chart["notes"][-1]["time_ms"] / 1000
     coda = end - 4 * quarter
+    lesson_length = 8 * quarter
     # The last input resolves into an open fifth. Leave the live decay under it.
     tail_points = [0, final_action, coda + .30, end - .24, end]
     backing = np.interp(tick, tail_points, [1, 1, .61, .24, 0])
+    backing *= np.interp(tick, [0, lesson_length, lesson_length + 2*quarter], [.66, .66, 1.])
     if chapter == "valley":
         # This performance starts a new swell at the very end of its final note.
         backing *= np.interp(tick, [0, coda, coda + .85, end], [1, 1, .42, .08])
@@ -102,10 +104,9 @@ def render(chapter, media, output):
             # On the approach to the second fan exchange, the stones answer alone.
             level *= np.interp(tick, [0, 55, 55.5, 56.85, 57.5, end], [1, 1, 0, 0, 1, 1])
         if chapter in ("valley", "beacons") and stem == "drums":
-            rest_start = section_times[6 if chapter == "beacons" else 7]
             phase = (tick / quarter) % 4
             breath = np.interp(phase, [0, 1.84, 2.00, 2.84, 3.00, 4], [1, 1, .20, .20, 1, 1])
-            level = level * np.where((tick >= rest_start) & (tick < coda), breath, 1)
+            level = level * np.where((tick >= coda - 4*quarter) & (tick < coda), breath, 1)
         gain = np.interp(np.arange(len(track)), tick * RATE, level).astype(np.float32)
         mix[:len(track)] += track * gain[:, None]
 
@@ -165,23 +166,31 @@ def render(chapter, media, output):
         if count > 0:
             mix[at:at+count] += .105 * sample[:count,None] * stereo[::-1]
 
-    # Expose the home motif immediately, especially during the valley's bowed pickup.
-    for beat, degree in [(0,0),(1,7),(3,12)]:
-        play(beat*quarter, "silk" if chapter!="stockade" else "wood", tonic+degree,
-             (.22 if chapter=="valley" else .104) * (1 if beat==0 else .71), width*.35*(-1)**beat)
+    head_times = {n["time_ms"] for n in chart["notes"]}
+    eighth_ms = round(quarter * 500)
+
+    def play_attack(sec, note, gain):
+        pan = width * (1 if note.get("dir") in ("right", "up") else -1)
+        voice = "stone" if note["enemy_type"] == "stone" else principal
+        play(sec, voice, pitch_at(sec), gain, pan)
+        # The night march anticipates the next bar's pitch and lets it ring over beat one.
+        stamp = note["time_ms"]
+        if chapter == "beacons" and stamp % (8*eighth_ms) == 7*eighth_ms and stamp + eighth_ms not in head_times:
+            play(sec, "silk", pitch_at(sec + quarter/2), gain*.92, -pan, 1.45*quarter)
+
     if chapter == "valley":
         for sec, pan in [(55.5, -.27), (56.5, .24)]:
             play(sec, "silk", pitch_at(sec), .18, pan)
     for note in chart["notes"]:
         sec = note["time_ms"] / 1000
         kind = note["type"]
+        # Play the first two scored bars back to the player before their first input.
+        if lesson_length <= sec < 2*lesson_length:
+            play_attack(sec-lesson_length, note, .30)
         pan = width * (1 if note.get("dir") in ("right","up") else -1)
         pitch = pitch_at(sec)
-        voice = principal
-        if note["enemy_type"] == "stone":
-            voice = "stone"
         if kind == "note":
-            play(sec, voice, pitch, .19 if sec < coda else .13, pan)
+            play_attack(sec, note, .19 if sec < coda else .13)
             if note.get("opponent") == "fan_master" or sec == final_action:
                 play(sec, "skin", tonic, .23)
         elif kind == "hold":
