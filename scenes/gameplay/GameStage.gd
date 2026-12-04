@@ -209,7 +209,7 @@ func _ready() -> void:
 	if loading:
 		SceneLoader.update_setup_progress(.98)
 		SceneLoader.finish_scene_setup()
-		await SceneLoader.scene_revealed
+		await SceneLoader.visibility_changed
 		notes_layer.process_mode = Node.PROCESS_MODE_INHERIT
 	if endless_range==Vector2.ZERO:
 		var campaign_stage: bool = not GameManager.editor_preview and _chart_data["song_id"] == Campaign.IDS[chapter_index]

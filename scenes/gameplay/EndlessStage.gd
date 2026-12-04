@@ -44,7 +44,7 @@ func _ready() -> void:
 	Conductor.beat_changed.connect(_on_beat)
 	if loading:
 		SceneLoader.finish_scene_setup()
-		await SceneLoader.scene_revealed
+		await SceneLoader.visibility_changed
 	Conductor.play_endless(score, GameManager.audio_offset_ms)
 
 

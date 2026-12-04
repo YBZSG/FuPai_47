@@ -99,9 +99,10 @@ func _load_scene() -> void:
 	_progress.value = 1.0
 	await tree.process_frame
 	_installing = false
-	_loading = false
 	_practice.hide()
+	# 关卡在加载页隐藏时启动，随后通知切换完成。
 	hide()
+	_loading = false
 	scene_revealed.emit()
 
 
