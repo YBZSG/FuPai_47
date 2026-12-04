@@ -1,5 +1,7 @@
 extends Control
 
+const HOME_COVER := preload("res://assets/art/menu_cover.jpg")
+
 var mast := VBoxContainer.new()
 var mount := CenterContainer.new()
 var panel := PanelContainer.new()
@@ -10,6 +12,7 @@ var _last_selection: Dictionary[String, int] = {}
 var tap_pulse: Label
 var sheet := VBoxContainer.new()
 var bg := TextureRect.new()
+var paper_wash := TextureRect.new()
 var book_title: Label
 var beat_hint: Label
 var offset_text: Label
@@ -21,12 +24,9 @@ var last_tap_beat: int = -1
 
 func _ready() -> void:
 	Conductor.stop_song()
-	bg.texture = Ink.landscape(0)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.flip_h = true
 	landscape_ink.shader = preload("res://scenes/menu/InkBreath.gdshader")
-	bg.material = landscape_ink
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,7 +35,6 @@ func _ready() -> void:
 	wash.gradient = Gradient.new()
 	wash.gradient.offsets = PackedFloat32Array([0.0,0.37,0.70])
 	wash.gradient.colors = PackedColorArray([Color("#f6efdfed"),Color("#f6efdfd4"),Color("#f6efdf00")])
-	var paper_wash := TextureRect.new()
 	paper_wash.texture = wash
 	paper_wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(paper_wash)
@@ -78,21 +77,23 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 		_last_selection[_page_title] = selected.get_index()
 	_page_title = heading
 	_back_page = back
-	bg.texture = Ink.landscape(0)
+	var home := heading.is_empty()
+	bg.texture = HOME_COVER if home else Ink.landscape(0)
+	bg.flip_h = not home
+	bg.material = null if home else landscape_ink
+	paper_wash.visible = not home
+	mast.visible = not home
 	book_title.text = ""
-	var cover := heading.is_empty()
-	if cover:
-		mount.anchor_left = .04
-		mount.anchor_right = .30
-		mount.anchor_top = .28
-		mount.anchor_bottom = .98
-		mast.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-		mast.anchor_left = .073
-		mast.anchor_right = .073
-		mast.anchor_top = .065
-		mast.anchor_bottom = .065
-		panel.custom_minimum_size = Vector2(395,0)
-		panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	sheet.add_theme_constant_override("separation", 8 if home else 13)
+	if home:
+		mount.anchor_left = .035
+		mount.anchor_right = .218
+		mount.anchor_top = .18
+		mount.anchor_bottom = .94
+		panel.custom_minimum_size = Vector2(344, 0)
+		var menu_paper := Ink.box(Color("#f5eddef0"), Color("#aa917466"))
+		menu_paper.set_content_margin_all(16)
+		panel.add_theme_stylebox_override("panel", menu_paper)
 	else:
 		mount.anchor_left = .44
 		mount.anchor_right = .97
@@ -152,7 +153,7 @@ func _home() -> void:
 		_action("路径编排器", SceneLoader.open.bind(GameManager.EDITOR_SCENE))
 	_action("退出游戏", get_tree().quit)
 	if OS.has_feature("pc"):
-		var help := Ink.label("WASD 导航　回车确认　退格返回",22,Ink.BLACK)
+		var help := Ink.label("WASD 导航　回车确认　退格返回",18,Ink.BLACK)
 		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sheet.add_child(help)
 
