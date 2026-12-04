@@ -169,10 +169,12 @@ func run() -> void:
 	SaveManager.load_data()
 	check(SaveManager.seen_cutscenes.is_empty() and SaveManager.village_learned and SaveManager.cleared == 2 and SaveManager.best_scores["bridge"] == 100, "old save migration")
 	GameManager.return_home()
+	await SceneLoader.scene_revealed
 	await frames()
 	var menu: Control = get_tree().current_scene
 	chapters_screen_button(menu,"新游戏")
 	chapters_screen_button(menu,"确认重新建档")
+	await SceneLoader.scene_revealed
 	await frames()
 	var village = get_tree().current_scene
 	await read_scene(village.story,"prologue_village_intro")
@@ -215,6 +217,8 @@ func run() -> void:
 		if round == 0: check(village.count == 0 and village.feedback.text.contains("莫急"),"releasing guard halfway retries the four leaves")
 	check(not SaveManager.village_learned, "journal stays locked until bamboo outro")
 	await read_scene(village.story,"prologue_bamboo_outro")
+	if SceneLoader.visible:
+		await SceneLoader.scene_revealed
 	await frames()
 	GameManager.difficulty = GameManager.Difficulty.STORY
 	var first_note := 0.0
@@ -245,9 +249,11 @@ func run() -> void:
 		await read_scene(g.story,StoryScript.get_outro_id(chapter))
 		check(g.hud.visible and g.hud._next.has_focus() and not g.hud._casket.screening,"score navigation restored")
 		tap(KEY_ENTER)
+		await SceneLoader.scene_revealed
 		await frames()
 		if chapter < 5:
 			chapters_screen_button(get_tree().current_scene,"入卷演奏")
+			await SceneLoader.scene_revealed
 			await frames()
 	check(SaveManager.seen_cutscenes.size() == 17 and read_ids.size() == 17 and SaveManager.cleared == 6,"fresh campaign saves all seventeen scenes")
 	SaveManager.load_data()
@@ -257,14 +263,17 @@ func run() -> void:
 	menu.call("_intro",0)
 	Conductor.set_process(false)
 	chapters_screen_button(menu,"入卷演奏")
+	await SceneLoader.scene_revealed
 	await frames()
 	var repeat := get_tree().current_scene as GameStage
 	check(repeat.story == null and Conductor.is_playing and Conductor.song_time_ms == 0 and repeat._chart_data["notes"][0]["time_ms"] == first_note,"with/without intro: clock and first target delta 0 ms")
 	GameManager.return_home()
+	await SceneLoader.scene_revealed
 	await frames()
 	menu = get_tree().current_scene
 	menu.call("_intro",0)
 	chapters_screen_button(menu,"重温剧情")
+	await SceneLoader.scene_revealed
 	await frames()
 	repeat = get_tree().current_scene
 	check(repeat.story != null and not Conductor.is_playing,"chapter replay opt-in")
@@ -272,18 +281,22 @@ func run() -> void:
 	await repeat.story.cutscene_finished
 	check(repeat._outro_id == "ch0_valley_outro","replay includes its outro")
 	GameManager.restart_stage()
+	await SceneLoader.scene_revealed
 	await frames()
 	repeat = get_tree().current_scene
 	check(repeat.story == null and repeat._outro_id.is_empty() and Conductor.is_playing,"retry consumes replay")
 	repeat._practice_start(0,.75)
+	await SceneLoader.scene_revealed
 	await frames()
 	repeat = get_tree().current_scene
 	check(repeat.story == null and repeat._outro_id.is_empty() and Conductor.speed == .75,"phrase practice has no story")
 	GameManager.play_chapter(0,true)
+	await SceneLoader.scene_revealed
 	await frames()
 	check(get_tree().current_scene is EndlessStage and get_tree().current_scene.find_children("*","StoryCutscene",true,false).is_empty(),"endless is isolated")
 	Conductor.set_process(true)
 	GameManager.return_home()
+	await SceneLoader.scene_revealed
 	await frames()
 	print("JOURNEY DONE failures=",failures," scenes=",read_ids.size())
 	get_tree().quit(int(failures != 0))

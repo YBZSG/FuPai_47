@@ -591,7 +591,7 @@ func _draw_structure(a: Vector2,b: Vector2,kind: String) -> void:
 	draw_texture_rect_region(STRUCTURES,Rect2(0.,-walk*sy,width,source.size.y*sy),source,tint)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
-func draw_guide(canvas: CanvasItem, creek: CreekCrossing = null) -> void:
+func draw_guide(canvas: CanvasItem, coverage: float = 0.0, depth_scale: Callable = Callable(), project: Callable = Callable()) -> void:
 	var first := maxi(0,sample_times.bsearch(clock_ms-360)-1)
 	var last := mini(samples.size()-1,sample_times.bsearch(clock_ms+2120))
 	var previous := Vector2.ZERO
@@ -609,10 +609,10 @@ func draw_guide(canvas: CanvasItem, creek: CreekCrossing = null) -> void:
 		var envelope := smoothstep(clock_ms-360,clock_ms-80,t)*(1.0-smoothstep(clock_ms+930,clock_ms+2120,t))
 		var p := samples[j]+Vector2(0,GUIDE_Y+1.5*sin(j*.11))
 		var depth := 1.0
-		if creek != null and creek.coverage > .001:
-			depth = creek.depth_scale(p.x)
-			p.y += 65.0*creek.coverage
-			p = creek.project(p)
+		if coverage > .001:
+			depth = depth_scale.call(p.x)
+			p.y += 65.0 * coverage
+			p = project.call(p)
 		var width := (1.1+2.4*pressure)*envelope*wet*minf(depth,1.3)
 		var alpha := (.18+.16*pressure)*wet*envelope
 		if j>first and width+previous_width>.28:

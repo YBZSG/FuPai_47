@@ -50,3 +50,8 @@ static func chart(path: String) -> Dictionary:
 
 static func path_for(chapter: int) -> String:
 	return "res://data/charts/%s.json" % IDS[chapter]
+
+static func landscape_path(chapter: int) -> String:
+	if chapter == 0:
+		return "res://assets/art/story/bamboo_path.png"
+	return "res://assets/art/campaign/%s_paper.png" % IDS[chapter]

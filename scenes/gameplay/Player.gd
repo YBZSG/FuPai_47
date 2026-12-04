@@ -61,6 +61,7 @@ var _slash_dir: String = "right"
 var _slash_alpha: float = 0.0
 const FREE_SWING_CONTACT := .23
 const PREPARED_SWING_CONTACT := .105
+const SLASH_FADE_SPEED := 4.5
 var _guard_held := false
 var _ready_dir := ""
 var _ready_ms := INF
@@ -262,7 +263,10 @@ func play_defeat() -> void:
 func _process(delta: float) -> void:
 	if Conductor.is_paused:
 		return
-	delta *= Conductor.speed
+	advance_motion(delta * Conductor.speed)
+
+
+func advance_motion(delta: float) -> void:
 	if state == ActionState.DEFEAT:
 		_defeat_progress = minf(1.0, _defeat_progress + delta * 0.95)
 		if _defeat_progress >= 1.0 and not _defeat_emitted:
@@ -271,7 +275,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
-	_slash_alpha = maxf(0.0, _slash_alpha - delta * 4.5)
+	_slash_alpha = maxf(0.0, _slash_alpha - delta * SLASH_FADE_SPEED)
 	_parry_flash = maxf(0.0, _parry_flash - delta * 4.5)
 	_hurt_flash = maxf(0.0, _hurt_flash - delta * 4.0)
 

@@ -116,7 +116,7 @@ func _frame_route() -> void:
 	entrance=depth_shots[0].x
 	exit_ms=depth_shots[0].w
 
-func configure(owner_stage: GameStage) -> void:
+func configure(owner_stage: GameStage, loading: bool) -> void:
 	stage=owner_stage
 	chapter=stage.chapter_index
 	if stage.endless_range != Vector2.ZERO:
@@ -312,7 +312,14 @@ func configure(owner_stage: GameStage) -> void:
 	if chapter==3:
 		for lamp: Array in (preload("res://assets/world/campaign/night_lamps.json") as JSON).data:
 			night_lamps.append(Vector4(lamp[0],lamp[1],lamp[2],lamp[3]))
-	for part: MeshInstance3D in scenery.find_children("*","MeshInstance3D",true,false):
+	var meshes := scenery.find_children("*","MeshInstance3D",true,false)
+	var slice_started := Time.get_ticks_usec()
+	for i in meshes.size():
+		if loading and Time.get_ticks_usec() - slice_started >= 12000:
+			SceneLoader.update_setup_progress(lerpf(.26, .43, float(i) / meshes.size()))
+			await get_tree().process_frame
+			slice_started = Time.get_ticks_usec()
+		var part := meshes[i] as MeshInstance3D
 		var kind := str(part.name).get_slice("__",1)
 		var group_name := str(part.name).get_slice("__",0)
 		var campaign_quay := chapter>=4 and stage.endless_range==Vector2.ZERO

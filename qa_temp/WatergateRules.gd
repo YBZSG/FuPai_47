@@ -30,7 +30,8 @@ func run() -> void:
 	GameManager.endless_mods["lone_blade"]=true
 	GameManager.auto_fever=true
 	GameManager.play_chapter(5,true)
-	while not get_tree().current_scene is EndlessStage: await get_tree().process_frame
+	await SceneLoader.scene_revealed
+	await get_tree().process_frame
 	var outer:=get_tree().current_scene as EndlessStage
 	var stage:=outer.stage
 	var hud:=stage.hud

@@ -467,7 +467,7 @@ func _preview() -> void:
 
 func _home() -> void:
 	_stop_audio()
-	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
+	SceneLoader.open(SceneLoader.MAIN_MENU)
 
 func _toggle_audio() -> void:
 	if playing:

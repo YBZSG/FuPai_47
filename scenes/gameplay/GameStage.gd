@@ -32,12 +32,12 @@ var _note_nodes: Dictionary = {} ## note_id (int) -> NoteObject
 var _sfx_player: AudioStreamPlayer = null
 var _sfx_playback: AudioStreamPlaybackPolyphonic = null
 var _sfx_hit_seq: int = 0
-var _sfx_perfect: AudioStreamWAV = null
-var _sfx_good: AudioStreamWAV = null
-var _sfx_parry: AudioStreamWAV = null
-var _sfx_miss: AudioStreamWAV = null
-var _sfx_fever: AudioStreamWAV = null
-var _sfx_duel: AudioStreamWAV
+static var _sfx_perfect := BeatGenerator.create_sfx_hit(true)
+static var _sfx_good := BeatGenerator.create_sfx_hit(false)
+static var _sfx_parry := BeatGenerator.create_sfx_parry()
+static var _sfx_miss := BeatGenerator.create_sfx_miss()
+static var _sfx_fever := BeatGenerator.create_sfx_fever()
+static var _sfx_duel := BeatGenerator.create_sfx_duel()
 
 var _strike_axis := Vector2.ZERO
 var _strike_ms := -1000.0
@@ -78,6 +78,9 @@ var _fever_blend_smooth: float = 0.0
 var _bursts: CPUParticles2D
 
 func _ready() -> void:
+	var loading: bool = SceneLoader.begin_scene_setup()
+	if loading:
+		notes_layer.process_mode = Node.PROCESS_MODE_DISABLED
 	terrain=RouteTerrain.new()
 	_bursts=CPUParticles2D.new()
 	_init_sfx()
@@ -105,10 +108,12 @@ func _ready() -> void:
 		hud.set_rhythm_score(_chart_data)
 	_valley = _chart_data.get("stage_profile", _chart_data["song_id"]) == "valley"
 	_backdrop = Ink.landscape(Campaign.PLATES[chapter_index])
+	if loading:
+		await get_tree().process_frame
 	if Campaign.IDS.find(_chart_data["song_id"])>0 or endless_range!=Vector2.ZERO:
 		_chapter_paper = Sprite2D.new()
 		var number := chapter_index
-		_chapter_paper.texture = load("res://assets/art/campaign/%s_paper.png"%Campaign.IDS[number])
+		_chapter_paper.texture = load(Campaign.landscape_path(number))
 		_chapter_paper.z_index = -2
 		var wash := ShaderMaterial.new()
 		wash.shader = preload("res://scenes/gameplay/CampaignPaper.gdshader")
@@ -116,7 +121,11 @@ func _ready() -> void:
 		_chapter_paper.material = wash
 		add_child(_chapter_paper)
 	if endless_range==Vector2.ZERO:
-		_stream = BeatGenerator.create_demo_track(120, 17) if str(_chart_data["audio_path"]).begins_with("procedural:") else load(str(_chart_data["audio_path"]))
+		var audio_path: String = _chart_data["audio_path"]
+		if audio_path.begins_with("procedural:"):
+			_stream = await BeatGenerator.create_demo_track_during_load(get_tree(), 120, 17) if loading else BeatGenerator.create_demo_track(120, 17)
+		else:
+			_stream = load(audio_path)
 	_speed_segments.assign(_chart_data["speed_segments"])
 	_phrases.assign(_chart_data["phrases"])
 	_ink_material.shader = preload("res://scenes/gameplay/InkStroke.gdshader")
@@ -136,11 +145,14 @@ func _ready() -> void:
 	_bursts.z_index = 12
 	add_child(_bursts)
 	_build_route_curve()
+	if loading:
+		SceneLoader.update_setup_progress(.25)
+		await get_tree().process_frame
 	if _chapter_paper:
 		player.stage_fx=true
 		_passage=CampaignPassage.new()
 		add_child(_passage)
-		_passage.configure(self)
+		await _passage.configure(self, loading)
 		_combat_ink=CombatInk.new()
 		_combat_ink.z_index=21
 		add_child(_combat_ink)
@@ -167,6 +179,9 @@ func _ready() -> void:
 		_underbrush = ValleyUnderbrush.new()
 		_underbrush.z_index = 24
 		add_child(_underbrush)
+	if loading:
+		SceneLoader.update_setup_progress(.55)
+		await get_tree().process_frame
 	var start: float = GameManager.editor_session["start_ms"] if GameManager.editor_preview else endless_range.x
 	if GameManager.practice_phrase >= 0:
 		_seek_target = GameManager.practice_phrase
@@ -190,7 +205,12 @@ func _ready() -> void:
 	if GameManager.practice_phrase >= 0:
 		hud.set_stage_title("乐句练习　×%.2f" % rate)
 	if (creek or _passage) and DisplayServer.get_name() != "headless":
-		_prepare_depth_view(start)
+		await _prepare_depth_view(start, loading)
+	if loading:
+		SceneLoader.update_setup_progress(.98)
+		SceneLoader.finish_scene_setup()
+		await SceneLoader.visibility_changed
+		notes_layer.process_mode = Node.PROCESS_MODE_INHERIT
 	if endless_range==Vector2.ZERO:
 		var campaign_stage: bool = not GameManager.editor_preview and _chart_data["song_id"] == Campaign.IDS[chapter_index]
 		var intro: bool = campaign_stage and GameManager.should_play_intro(chapter_index)
@@ -258,7 +278,7 @@ func _play_outro() -> void:
 	_play_story(_outro_id, hud.resume_result.bind(chapter_index))
 
 
-func _prepare_depth_view(start_ms: float) -> void:
+func _prepare_depth_view(start_ms: float, loading: bool) -> void:
 	var size := get_viewport_rect().size
 	var spans: Array = [Vector4(creek.first_ms-1450.,creek.first_ms,creek.last_ms,creek.last_ms+1420.)] if creek else _passage.depth_shots
 	var end_ms := float(_phrases[_seek_target]["end_ms"]) if _seek_target >= 0 else (endless_range.y if endless_range!=Vector2.ZERO else INF)
@@ -270,7 +290,11 @@ func _prepare_depth_view(start_ms: float) -> void:
 		var turn := span.y
 		var shots := PackedFloat64Array([side])
 		if turn > side: shots.append(turn)
-		for ms in shots:
+		for i in shots.size():
+			if loading:
+				SceneLoader.update_setup_progress(lerpf(.72, .91, float(i) / shots.size()))
+				await get_tree().process_frame
+			var ms := shots[i]
 			var foot := terrain.curve.sample_baked(terrain.sample_distance(ms))
 			var corner := Vector2(foot.x - size.x * _get_camera_anchor_x(ms), terrain.ground_at(ms) + terrain.canopy_camera_offset(ms) - size.y * .65)
 			_place_depth_camera(ms, foot, Rect2(corner, size))
@@ -312,12 +336,6 @@ func _init_sfx() -> void:
 	add_child(_sfx_player)
 	_sfx_player.play()
 	_sfx_playback = _sfx_player.get_stream_playback() as AudioStreamPlaybackPolyphonic
-	_sfx_perfect = BeatGenerator.create_sfx_hit(true)
-	_sfx_good = BeatGenerator.create_sfx_hit(false)
-	_sfx_parry = BeatGenerator.create_sfx_parry()
-	_sfx_miss = BeatGenerator.create_sfx_miss()
-	_sfx_fever = BeatGenerator.create_sfx_fever()
-	_sfx_duel = BeatGenerator.create_sfx_duel()
 
 
 func _connect_signals() -> void:
