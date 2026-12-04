@@ -1,13 +1,14 @@
 extends RefCounted
 
+const STEPS_PER_KEY := 16
 const WEIGHT := preload("res://data/story/acting_weight.json")
 const POSTURE := preload("res://data/story/acting_posture.json")
 
 # Each drawing is timed against the non-looping Cubism gesture or weight-transfer curve.
 static func arrival(step: int, walking: bool) -> float:
-	if step == 0 or step == StoryArt.STEPS_PER_KEY:
-		return float(step) / StoryArt.STEPS_PER_KEY
-	var phase := float(step) / StoryArt.STEPS_PER_KEY
+	if step == 0 or step == STEPS_PER_KEY:
+		return float(step) / STEPS_PER_KEY
+	var phase := float(step) / STEPS_PER_KEY
 	var samples: Array = WEIGHT.data["curves"]["ParamFootTransfer" if walking else "ParamGesture"]
 	var upper := samples.bsearch(phase)
 	var blend := inverse_lerp(samples[upper - 1], samples[upper], phase)

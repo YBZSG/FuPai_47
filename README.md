@@ -2,7 +2,7 @@
 
 《符拍》是一款以明代浙南沿海为背景的水墨节奏动作游戏。玩家从宁村的一堂拍子课出发，跟随戴斗笠的少年走过六章，在音乐中踏石、过桥、护粮与守舟。
 
-0.5.0「守望」为两幕序章与六章主线配上逐句人声。桥头告辞时，少年说完转身向画外迈步。溪上隐士的束发圈、木簪和浅色交领也已接入第一关。[桥头告辞实机](build/previews/少年告辞-转身上路实机.mp4) · [溪上隐士近景](build/previews/02溪上隐士-束发圈与交领实机.jpg)
+0.5.0「守望」为两幕序章与六章主线配上逐句人声。对白动作由 Godot 逐张播放整身原画。男孩踮脚指船，挑担人躬身道谢，少年告辞时直接面向画外，迈步后收脚站稳。溪上隐士的束发圈、木簪和浅色交领也已接入第一关。[少年告辞实机](build/previews/少年告辞-直接反向实机.mp4) · [完整桥头对话](build/previews/桥上的粮担-完整演出.mp4) · [溪上隐士近景](build/previews/02溪上隐士-束发圈与交领实机.jpg)
 
 ## 下载与游玩
 
@@ -26,4 +26,5 @@ git lfs pull
 - `data/story`、`scenes/story` 与 `assets/audio/story` 包含两幕序章和六章的对白、演出逻辑及逐句配音。
 - `data/charts`、`scripts/chart`、`scenes/editor` 与 `music_source` 包含谱面、路径编排器及音乐制作文件。
 - `assets/art` 与 `assets/world` 包含角色立绘、场景画面与三维模型。字体和对应许可在 `assets/fonts`。
-- `build/art-source/story-motion` 包含对白动作原画、Cubism 动作与桥头 RAEA 工程。[少年和挑担人的分层原画与动作](build/art-source/story-motion/live2d/characters/角色绑定.md) · [桥头过场的重渲染方式](build/art-source/story-motion/bridge-dialogue/README.md)
+- `assets/art/story/portrait_animations` 包含对白的整身图集和可直接在 Godot 编辑的 `SpriteFrames`。打开对应 `.tres` 可逐格预览并调整每一格的停留时长。[对白序列帧](assets/art/story/portrait_animations)
+- `build/art-source/story-motion` 包含动作原画、分层 PSD、早期 Cubism 动作稿与桥头 RAEA 工程。[少年和挑担人的分层原画](build/art-source/story-motion/live2d/characters/角色绑定.md) · [桥头过场的重渲染方式](build/art-source/story-motion/bridge-dialogue/README.md)

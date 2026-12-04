@@ -1,0 +1,36 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/story/portrait_animations/driver_rope.png" id="1"]
+
+[sub_resource type="AtlasTexture" id="Cel_0"]
+atlas = ExtResource("1")
+region = Rect2(1, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.500000, 0.995098)
+metadata/foot_x = 0.500000
+
+[sub_resource type="AtlasTexture" id="Cel_1"]
+atlas = ExtResource("1")
+region = Rect2(513, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.500980, 0.995098)
+metadata/foot_x = 0.500980
+
+[sub_resource type="AtlasTexture" id="Cel_2"]
+atlas = ExtResource("1")
+region = Rect2(1025, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.500980, 0.995098)
+metadata/foot_x = 0.500980
+
+[resource]
+animations = [{
+"frames": [
+  {"duration": 6.0, "texture": SubResource("Cel_0")},
+  {"duration": 8.0, "texture": SubResource("Cel_1")},
+  {"duration": 1.0, "texture": SubResource("Cel_2")}
+],
+"loop": false,
+"name": &"default",
+"speed": 60.0
+}]

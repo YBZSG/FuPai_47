@@ -1,18 +1,17 @@
 class_name StoryCutscene
 extends CanvasLayer
 
-const ACTING := preload("res://scenes/story/CubismDialogue.gd")
-const POSTURE_SHADER := preload("res://scenes/story/DialoguePosture.gdshader")
-
 signal cutscene_finished(cutscene_id: String, skipped: bool)
 signal camera_cue_requested(cue: String)
 signal tutorial_skip_requested
 
 @onready var frame: Control = $Frame
-@onready var left: TextureRect = $Frame/Left
-@onready var right: TextureRect = $Frame/Right
+@onready var left: AnimatedSprite2D = $Frame/Left
+@onready var right: AnimatedSprite2D = $Frame/Right
 @onready var still: TextureRect = $Frame/CG
 @onready var film: VideoStreamPlayer = $Frame/Film
+@onready var insert: VideoStreamPlayer = $Frame/Insert
+@onready var floor_grain: Sprite2D = $Frame/FloorGrain
 @onready var speaker: Label = $Frame/Paper/Speaker
 @onready var words: Label = $Frame/Paper/Line
 @onready var counter: Label = $Frame/Paper/Counter
@@ -31,28 +30,18 @@ var showing_caption := false
 var _letters := 0.0
 var _speaking_side := ""
 var _active_cg := ""
+var _insert_actor: AnimatedSprite2D
+var _grain_lift_origin: AtlasTexture
 var _entrance: Tween
 var _pose_tweens: Dictionary = {}
 var _stage_offsets: Dictionary = {}
-var _animation_frame: AtlasTexture
-var _acting_slot: TextureRect
-var _action_name := ""
-var _frame_times := PackedFloat32Array()
-var _frame_columns := 0
-var _frame_index := 0
-var _pose_clock := 0.0
-var _pose_audio_latency := 0.0
-var _scene_time := 0.0
-var _posture_mix := Vector2.ZERO
 var skip: Button
 var skip_lesson: Button
 var _ending_results: Button
 
 func _ready() -> void:
-	for slot: TextureRect in [left, right]:
-		var posture_material := ShaderMaterial.new()
-		posture_material.shader = POSTURE_SHADER
-		slot.material = posture_material
+	for slot: AnimatedSprite2D in [left, right]:
+		slot.frame_changed.connect(_place_portrait.bind(slot))
 	var actions: HBoxContainer = $Frame/Actions
 	skip_lesson = Ink.button("跳过教学", true, false)
 	skip = Ink.button("跳过", true, false)
@@ -71,6 +60,7 @@ func _ready() -> void:
 	_style(caption, 71, Ink.RED)
 	ambience.finished.connect(ambience.play)
 	film.finished.connect(film.hide)
+	insert.finished.connect(_end_insert)
 	frame.resized.connect(_layout_images)
 	frame.modulate.a = 0.0
 
@@ -81,8 +71,6 @@ func _style(label: Label, pixels: int, color: Color) -> void:
 
 func play(id: String, tutorial: bool = false) -> void:
 	_stage_offsets.clear()
-	_scene_time = 0.0
-	_posture_mix = Vector2.ZERO
 	cutscene_id = id
 	scene = StoryScript.get_scene(id)
 	title.text = scene["title"]
@@ -92,101 +80,45 @@ func play(id: String, tutorial: bool = false) -> void:
 	# Establish the two speakers before the narrator opens the scene.
 	for line: Dictionary in scene["lines"]:
 		var side: String = line["side"]
-		if side == "left" and left.texture == null: _portrait(left, line["portrait"])
-		if side == "right" and right.texture == null: _portrait(right, line["portrait"])
+		if side == "left" and not left.has_meta(&"portrait"): _portrait(left, line["portrait"])
+		if side == "right" and not right.has_meta(&"portrait"): _portrait(right, line["portrait"])
 	_layout_images()
 	camera_cue_requested.emit(scene["camera_cue"])
 	_show_line()
 	_entrance = create_tween()
-	_entrance.tween_property(frame, "modulate:a", 1.0, .35)
+	_entrance.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_entrance.tween_property(frame, "modulate:a", 1.0, .12)
 
-func _portrait(slot: TextureRect, id: String, pose: String = "") -> void:
-	if slot.get_meta("portrait", "") == id and slot.get_meta("pose", "") == pose: return
-	slot.set_meta("portrait", id)
-	slot.set_meta("pose", pose)
-	slot.texture = StoryArt.portrait(id, pose)
-	var faces_right := id in ["traveler","boy","porter","deckhand"]
+func _portrait(slot: AnimatedSprite2D, id: String, pose: String = "") -> void:
+	if slot.get_meta(&"portrait", "") == id and slot.get_meta(&"pose", "") == pose:
+		return
+	slot.pause()
+	slot.set_meta(&"portrait", id)
+	slot.set_meta(&"pose", pose)
+	var faces_right := id in ["traveler", "boy", "porter", "deckhand"]
 	slot.flip_h = (slot == left) != faces_right
+	if pose == "depart":
+		slot.flip_h = not slot.flip_h
+	slot.sprite_frames = StoryArt.frames_for(id, pose)
+	slot.set_frame_and_progress(0, 0.0)
+	if slot.sprite_frames.get_frame_count(&"default") > 1:
+		slot.play(&"default")
 
-func _start_portrait_animation(slot: TextureRect, pose: String, beats: Array) -> void:
-	var sheet := StoryArt.animation_sheet(slot.get_meta("portrait"), pose)
-	if sheet == null: return
-	var dense := sheet.get_width() == sheet.get_height()
-	var side := StoryArt.MOTION_CELL if dense else sheet.get_height()
-	_frame_columns = floori(float(sheet.get_width()) / side)
-	var count := (beats.size() - 1) * StoryArt.STEPS_PER_KEY + 1 if dense else _frame_columns
-	var move_time := .56 if pose in ["wait", "fan", "grain", "guide"] else .51
-	var walk: bool = pose == "depart" or (pose == "point" and slot.get_meta("portrait") == "boy")
-	_frame_times.resize(count)
-	_frame_times[0] = 0.0
-	_frame_index = 0
-	_pose_audio_latency = AudioServer.get_output_latency()
-	_pose_clock = -_pose_audio_latency
-	if dense:
-		var samples := PackedFloat32Array([0.0])
-		var shortest := 1.0
-		for step in range(1, StoryArt.STEPS_PER_KEY + 1):
-			var eased := ACTING.arrival(step, walk)
-			shortest = minf(shortest, eased - samples[step - 1])
-			samples.append(eased)
-		for segment in beats.size() - 1:
-			var arrival: float = beats[segment + 1]
-			var onset := maxf(beats[segment], arrival - move_time)
-			var span := arrival - onset
-			var even_step := span / StoryArt.STEPS_PER_KEY
-			# Use the full Cubism curve where the voice leaves room. In short accents keep the drawings legible at 60 Hz.
-			var minimum := minf(1.0 / 60.0, span / (StoryArt.STEPS_PER_KEY + .5))
-			var weight := clampf(inverse_lerp(even_step, shortest * span, minimum), 0.0, 1.0)
-			for step in range(1, StoryArt.STEPS_PER_KEY + 1):
-				var phase := lerpf(float(step) / StoryArt.STEPS_PER_KEY, samples[step], weight)
-				_frame_times[segment * StoryArt.STEPS_PER_KEY + step] = lerpf(onset, arrival, phase)
-	else:
-		for i in range(1, count):
-			var k := float(i * (beats.size() - 1)) / (count - 1)
-			_frame_times[i] = lerpf(beats[floori(k)], beats[ceili(k)], k - floorf(k))
-	_animation_frame = AtlasTexture.new()
-	_animation_frame.atlas = sheet
-	_animation_frame.filter_clip = true
-	_animation_frame.region = Rect2(1, 1, side - 2, side - 2)
-	_acting_slot = slot
-	_action_name = "%s_%s" % [slot.get_meta("portrait"), pose]
-	StoryArt.register_frame(_animation_frame, _action_name, 0, count)
-	slot.texture = _animation_frame
-
-func _update_portrait_animation(delta: float) -> void:
-	var last := _frame_times.size() - 1
-	if voice.playing:
-		# The mixed cursor advances in blocks. Draw smoothly between them and follow it after a stall.
-		var cursor := voice.get_playback_position() - _pose_audio_latency
-		_pose_clock = clampf(_pose_clock, cursor - .032, cursor + .032)
-	# Finish the step and scarf follow-through after the last syllable.
-	var index := clampi(_frame_times.bsearch(_pose_clock, false) - 1, 0, last)
-	_pose_clock += delta
-	if index > _frame_index:
-		_frame_index = index
-		var side := _animation_frame.region.size.x + 2
-		var cell := Vector2(index % _frame_columns, floori(float(index) / _frame_columns))
-		_animation_frame.region.position = cell * side + Vector2.ONE
-		StoryArt.register_frame(_animation_frame, _action_name, index, last + 1)
-		_place_portrait(_acting_slot)
-	if index == last:
-		# The actor can hold this full drawing while listening to the next speaker.
-		_animation_frame = null
+func _drawing(slot: AnimatedSprite2D) -> AtlasTexture:
+	return slot.sprite_frames.get_frame_texture(slot.animation, slot.frame) as AtlasTexture
 
 func _layout_images() -> void:
 	var extent := frame.size
 	# In the closing shot the traveler's hat sits near the top of the painting.
 	var cover := Vector2(16, 9) * maxf(extent.x / 16.0, extent.y / 9.0)
 	var framing := Vector2(.5, .12 if _active_cg.begins_with("cg_epilogue_two_boats") else .5)
-	if $Frame/FilmMatte.visible:
-		cover = Vector2(16, 9) * minf(extent.x / 16.0, extent.y / 9.0)
-	for picture: Control in [still, film]:
+	for picture: Control in [still, film, insert]:
 		picture.size = cover
 		picture.position = (extent - cover) * framing
-	for slot: TextureRect in [left, right]:
-		if slot.texture != null: _place_portrait(slot)
+	for slot: AnimatedSprite2D in [left, right]:
+		if slot.has_meta(&"portrait"): _place_portrait(slot)
 
-func _place_portrait(slot: TextureRect) -> void:
+func _place_portrait(slot: AnimatedSprite2D) -> void:
 	var extent := frame.size
 	var id: String = slot.get_meta("portrait")
 	var h := extent.y * (.51 if id in ["boy","child"] else .72 if id == "traveler" else .67)
@@ -195,58 +127,44 @@ func _place_portrait(slot: TextureRect) -> void:
 		# Stage the conversation between the outer carriers, with the same central axis on wider displays.
 		half_span = minf(extent.x * .22, extent.y * .31)
 		if id == "porter": h = extent.y * .60
-	var anchor: Vector2 = slot.texture.get_meta(&"standing_anchor")
-	anchor.x -= float(slot.texture.get_meta(&"planted_x", 0.0))
+	var drawing := _drawing(slot)
+	var anchor: Vector2 = drawing.get_meta(&"standing_anchor")
+	anchor.x -= float(drawing.get_meta(&"planted_x", 0.0))
 	if slot.flip_h: anchor.x = 1.0 - anchor.x
 	var across := extent.x * .5 + (-half_span if slot == left else half_span)
-	slot.size = Vector2(h,h)
-	slot.position = Vector2(across + h * float(_stage_offsets.get(slot, 0.0)), extent.y * .732) - h * anchor
-	var material := slot.material as ShaderMaterial
-	material.set_shader_parameter(&"side_pixels", h)
-	material.set_shader_parameter(&"sole_fraction", anchor.y)
+	var mark := Vector2(across, extent.y * .732)
+	slot.scale = Vector2.ONE * (h / drawing.get_height())
+	slot.position = mark + Vector2.RIGHT * h * float(_stage_offsets.get(slot, 0.0)) - h * anchor
+	if slot == left and _grain_lift_origin != null:
+		var lift_anchor: Vector2 = _grain_lift_origin.get_meta(&"standing_anchor")
+		floor_grain.position = mark - h * lift_anchor
+		floor_grain.scale = Vector2.ONE * (h / _grain_lift_origin.get_height())
 
-func _foot_from_mark(slot: TextureRect) -> float:
-	var anchor: Vector2 = slot.texture.get_meta(&"standing_anchor")
-	var offset := float(slot.texture.get_meta(&"foot_x")) + float(slot.texture.get_meta(&"planted_x", 0.0)) - anchor.x
+func _foot_from_mark(slot: AnimatedSprite2D) -> float:
+	var drawing := _drawing(slot)
+	var anchor: Vector2 = drawing.get_meta(&"standing_anchor")
+	var offset := float(drawing.get_meta(&"foot_x")) + float(drawing.get_meta(&"planted_x", 0.0)) - anchor.x
 	return -offset if slot.flip_h else offset
 
 func _show_line() -> void:
 	# A page turn freezes the drawing on screen. A new role or pose replaces it below.
 	var onstage := {}
-	for slot: TextureRect in [left, right]:
+	for slot: AnimatedSprite2D in [left, right]:
 		if slot.visible and _stage_offsets.has(slot):
-			onstage[slot] = [slot.get_meta("portrait"), slot.texture, float(_stage_offsets[slot]) + _foot_from_mark(slot)]
-	_animation_frame = null
+			onstage[slot] = [slot.get_meta("portrait"), _drawing(slot), float(_stage_offsets[slot]) + _foot_from_mark(slot)]
+		slot.pause()
 	var lines: Array = scene["lines"]
 	var line: Dictionary = lines[line_index]
 	_speaking_side = line["side"]
 	var key: String = line["cg"]
-	var filmed := false
-	if scene.has("line_film"):
-		var shot := "%s/line_%02d" % [scene["line_film"], line_index + 1]
-		if ResourceLoader.exists("res://assets/art/story/" + shot + ".ogv"):
-			key = shot
-			filmed = true
-	$Frame/FilmMatte.visible = filmed
-	$Frame/Paper.anchor_top = .851 if filmed else .744
-	$Frame/Paper.anchor_bottom = .992 if filmed else .96
-	# A narrow film caption has room for two text lines beside the speaker's name.
-	speaker.anchor_right = .16 if filmed else .70
-	words.anchor_left = .183 if filmed else .032
-	words.anchor_top = .07 if filmed else .33
-	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if filmed else VERTICAL_ALIGNMENT_TOP
-	counter.anchor_left = .032 if filmed else .70
-	counter.anchor_right = .172 if filmed else .965
-	counter.anchor_top = .53 if filmed else .065
-	counter.anchor_bottom = .93 if filmed else .30
-	counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if filmed else HORIZONTAL_ALIGNMENT_RIGHT
-	if key != _active_cg:
-		_active_cg = key
+	var background: String = scene.get("backdrop", "") if key.is_empty() else key
+	if background != _active_cg:
+		_active_cg = background
 		film.stop()
 		film.hide()
 		still.hide()
 		$Frame/Fallback.hide()
-		var path := "res://assets/art/story/" + key
+		var path := "res://assets/art/story/" + background
 		if ResourceLoader.exists(path + ".png"):
 			still.texture = load(path + ".png")
 			still.show()
@@ -254,25 +172,38 @@ func _show_line() -> void:
 				film.stream = load(path + ".ogv")
 				film.show()
 				film.play()
-		elif not key.is_empty():
-			$Frame/Fallback.cg_key = key
+		elif not background.is_empty():
+			$Frame/Fallback.cg_key = background
 			$Frame/Fallback.show()
 			$Frame/Fallback.queue_redraw()
-	var speaking_slot: TextureRect
+	_insert_actor = null
+	insert.stop()
+	insert.hide()
+	var speaking_slot: AnimatedSprite2D
 	if _speaking_side in ["left", "right"]:
 		speaking_slot = left if _speaking_side == "left" else right
 		_portrait(speaking_slot, line["portrait"], line.get("pose", ""))
 		if line.has("reaction"):
 			var listener := right if speaking_slot == left else left
 			_portrait(listener, listener.get_meta("portrait"), line["reaction"])
-	for slot: TextureRect in [left, right]:
-		slot.visible = key.is_empty() and slot.texture != null
+	if cutscene_id == "ch1_bridge_outro" and speaking_slot == left:
+		floor_grain.visible = line["pose"] != "grain"
+		if not floor_grain.visible: _grain_lift_origin = _drawing(left)
+	if line.has("insert"):
+		if speaking_slot != null and speaking_slot.is_playing():
+			speaking_slot.pause()
+			_insert_actor = speaking_slot
+		insert.stream = load("res://assets/art/story/%s.ogv" % line["insert"])
+		insert.show()
+		insert.play()
+	for slot: AnimatedSprite2D in [left, right]:
+		slot.visible = key.is_empty() and slot.has_meta(&"portrait")
 		if slot.visible:
 			var talking := slot == speaking_slot
 			var emphasis := talking or _speaking_side == "center"
 			if _pose_tweens.has(slot): (_pose_tweens[slot] as Tween).kill()
 			var pose := create_tween().set_trans(Tween.TRANS_SINE)
-			pose.tween_property(slot,"modulate",Color.WHITE if emphasis else Color("a3aaa1"),.20)
+			pose.tween_property(slot, "modulate", Color.WHITE if emphasis else Color("c4c8bf"), .10)
 			_pose_tweens[slot] = pose
 	speaker.text = str(line["speaker"]) + ("　·　画外" if _speaking_side == "off" else "")
 	words.text = line["text"]
@@ -281,14 +212,12 @@ func _show_line() -> void:
 	counter.text = ("AI 配音　　" if line_index == 0 else "") + "%d / %d　›" % [line_index + 1, lines.size()]
 	voice.stop()
 	voice.stream = load("res://assets/audio/story/voice/%s_%02d.ogg" % [cutscene_id, line_index+1])
-	if key.is_empty() and speaking_slot != null and line.has("pose_times"):
-		_start_portrait_animation(speaking_slot, line["pose"], line["pose_times"])
-	for slot: TextureRect in [left, right]:
+	for slot: AnimatedSprite2D in [left, right]:
 		if not slot.visible: continue
 		var previous: Array = onstage.get(slot, [])
 		if previous.is_empty() or previous[0] != slot.get_meta("portrait"):
 			_stage_offsets[slot] = 0.0
-		elif previous[1] != slot.texture:
+		elif previous[1] != _drawing(slot):
 			# A returning speaker changes drawing on the spot where the previous pose actually stopped.
 			_stage_offsets[slot] = float(previous[2]) - _foot_from_mark(slot)
 	_layout_images()
@@ -298,20 +227,14 @@ func _show_line() -> void:
 		foley.stream = load("res://assets/audio/story/foley/%s.ogg" % line["sfx"])
 		foley.play()
 
+func _end_insert() -> void:
+	insert.hide()
+	if _insert_actor != null:
+		_insert_actor.play()
+		_insert_actor = null
+
 func _process(delta: float) -> void:
 	if cutscene_id.is_empty() or closing or showing_caption: return
-	_scene_time += delta
-	if _animation_frame != null: _update_portrait_animation(delta)
-	for i in 2:
-		var slot := left if i == 0 else right
-		if not slot.visible: continue
-		var speaking := _speaking_side == ("left" if i == 0 else "right")
-		_posture_mix[i] = move_toward(_posture_mix[i], 1.0 if speaking else 0.0, delta / .20)
-		var phase := _scene_time + float(i) * .73
-		var posture: Vector2 = ACTING.posture(phase, false).lerp(ACTING.posture(phase, true), _posture_mix[i])
-		posture.x *= float(slot.texture.get_meta(&"facing_weight", 1.0))
-		if slot == right: posture.x = -posture.x
-		(slot.material as ShaderMaterial).set_shader_parameter(&"posture", posture)
 	if words.visible_characters < 0: return
 	_letters += delta * 32.0
 	words.visible_characters = -1 if _letters >= words.text.length() else int(_letters)
@@ -382,6 +305,8 @@ func _input(event: InputEvent) -> void:
 func _finish(skipped: bool) -> void:
 	if closing: return
 	closing = true
+	_insert_actor = null
+	if insert.visible: insert.paused = true
 	if _ending_results:
 		# Fading both paintings together would expose the previous bridge underneath the colophon.
 		still.hide()

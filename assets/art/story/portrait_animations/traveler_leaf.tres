@@ -1,0 +1,76 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/story/portrait_animations/traveler_leaf.png" id="1"]
+
+[sub_resource type="AtlasTexture" id="Cel_0"]
+atlas = ExtResource("1")
+region = Rect2(1, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5088
+
+[sub_resource type="AtlasTexture" id="Cel_1"]
+atlas = ExtResource("1")
+region = Rect2(513, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5088
+
+[sub_resource type="AtlasTexture" id="Cel_2"]
+atlas = ExtResource("1")
+region = Rect2(1025, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5088
+
+[sub_resource type="AtlasTexture" id="Cel_3"]
+atlas = ExtResource("1")
+region = Rect2(1537, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5088
+
+[sub_resource type="AtlasTexture" id="Cel_4"]
+atlas = ExtResource("1")
+region = Rect2(2049, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5098
+
+[sub_resource type="AtlasTexture" id="Cel_5"]
+atlas = ExtResource("1")
+region = Rect2(2561, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5088
+
+[sub_resource type="AtlasTexture" id="Cel_6"]
+atlas = ExtResource("1")
+region = Rect2(3073, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5069
+
+[sub_resource type="AtlasTexture" id="Cel_7"]
+atlas = ExtResource("1")
+region = Rect2(3585, 1, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.456, 0.9402)
+metadata/foot_x = 0.5078
+
+[resource]
+animations = [{
+"frames": [
+  {"duration": 4.0, "texture": SubResource("Cel_0")},
+  {"duration": 2.0, "texture": SubResource("Cel_1")},
+  {"duration": 3.0, "texture": SubResource("Cel_2")},
+  {"duration": 3.0, "texture": SubResource("Cel_3")},
+  {"duration": 6.0, "texture": SubResource("Cel_4")},
+  {"duration": 3.0, "texture": SubResource("Cel_5")},
+  {"duration": 5.0, "texture": SubResource("Cel_6")},
+  {"duration": 1.0, "texture": SubResource("Cel_7")}
+],
+"loop": false,
+"name": &"default",
+"speed": 60.0
+}]

@@ -85,7 +85,7 @@ def share(work):
             or video["r_frame_rate"] != f"{FPS}/1" or int(video["nb_frames"]) != TIMING["frames"]
             or audio["codec_name"] != "aac"):
         raise ValueError("Share copy has an unexpected video or audio stream")
-    target = ROOT / "build/previews/桥上的粮担-完整演出.mp4"
+    target = ROOT / "build/previews/桥上的粮担-旧版RAEA分镜.mp4"
     install(encoded, target)
     print(target, video["nb_frames"], FPS, metadata["format"]["duration"], audio["codec_name"])
 

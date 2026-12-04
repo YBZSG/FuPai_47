@@ -72,10 +72,12 @@
   "portrait_gestures": {
     "medium": "ImageGen。透明水墨全身动作，墨黑脸，服饰、发型和身量以角色参照为准。",
     "registration": "pack_poses.py 按原立绘的脚底线、动作身高和道具伸展范围装入方格。",
-    "turn_inbetweens": {
-      "source": "portrait-sources/traveler_turn_inbetweens.png",
-      "reference": "成年行旅侠客八视图，告辞动作第 16、32、48、64 幅。",
-      "prompt": "Two complete transparent full-body animation breakdowns of the same grown traveler. First, he straightens from his right-facing bow into a true right side profile and lowers his forearm from his belt. Second, his back turns twenty degrees toward the left and the two rust scarf tails settle obliquely across his back. Keep the woven hat, layered gray robes, wrapped boots, solid ink-black face and distinct charcoal hair locks edged in brown-gray."
+    "departure": {
+      "gait": "portrait-sources/traveler_depart_forward.png",
+      "gait_keys": [2, 4, 5, 6, 7],
+      "recovery": "portrait-sources/traveler_depart_recovery.png",
+      "reference": "成年行旅侠客八视图右图与原迈步定稿第 7、2 格（从 0 起算）。三幅收步原画保持同一个右侧面，游戏整身翻向。",
+      "prompt": "Paint three consecutive full-body recovery drawings of this grown Ming traveler on a transparent three-cell strip. Preserve his right side profile, mature proportions, straw hat, two rust-red scarf tails streaming left, distinct charcoal-brown hair locks bordering the ink-black face, layered gray-brown robe, wrapped limbs and cloth boots. In the first drawing the forward boot is flat and the rear boot comes off the ground. In the second the rear boot draws under the hip and the arms slow. In the third both boots stand flat close together as the arms settle. Keep every scarf tip, fingertip and sole fully visible."
     },
     "sheets": [
       {

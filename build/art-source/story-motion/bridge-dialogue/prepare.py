@@ -7,7 +7,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageFilter
+
+from grain_prop import floor_grain
 
 HERE = Path(__file__).resolve().parent
 GAME = HERE.parents[3]
@@ -49,7 +51,7 @@ def stage(work, layout):
         shutil.copy2(HERE / name, work / name)
     shutil.copy2(HERE.parent / "live2d/bridge-sampled.json", work / "bridge-sampled.json")
     shutil.copy2(GAME / "data/story/acting_posture.json", work / "posture-sampled.json")
-    shutil.copy2(GAME / "data/story/traveler_departure.json", work / "traveler-departure.json")
+    shutil.copy2(HERE.parent / "portrait-sources/traveler_turn_registration.json", work / "traveler-departure.json")
     for art in (HERE / "assets").glob("*.png"):
         shutil.copy2(art, media / art.name)
     background = Image.open(media / "bridge-background.png")
@@ -71,16 +73,7 @@ def stage(work, layout):
             register_feet(frame, pose).save(media / f"{pose}-{index}.png")
 
     # The grain sack lying on the planks is the very same painted sack visible in the first contact pose.
-    sheet = Image.open(GAME / "assets/art/story/portrait_animations/traveler_grain.png").convert("RGBA")
-    tile = sheet.crop((0, 0, 512, 512))
-    mask = Image.new("L", tile.size)
-    ImageDraw.Draw(mask).polygon([
-        (336, 404), (344, 400), (356, 397), (384, 399), (384, 490), (307, 490),
-        (307, 444), (319, 434), (321, 431), (326, 430), (328, 426), (334, 423),
-        (336, 420), (335, 417), (336, 413),
-    ], fill=255)
-    tile.putalpha(ImageChops.multiply(tile.getchannel("A"), mask))
-    tile.crop((308, 396, 382, 485)).save(media / "sack.png")
+    floor_grain().crop((308, 396, 382, 485)).save(media / "sack.png")
 
     sound = GAME / "assets/audio/story"
     for index in range(1, 6):

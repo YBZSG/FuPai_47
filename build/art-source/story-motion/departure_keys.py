@@ -1,6 +1,5 @@
-"""Register the messenger's full-body turn and outward step on the bridge planks."""
+"""Register eight right-facing departure drawings to the same bridge floor."""
 
-import argparse
 import json
 import re
 from pathlib import Path
@@ -8,106 +7,90 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
 SOURCES = HERE / "portrait-sources"
-SIDE = 512
-HIP_BY_FRAME = {0: 296, 16: 296, 20: 296, 26: 294, 32: 293, 48: 288, 56: 286,
-                64: 284, 80: 281, 88: 234, 96: 170, 112: 170}
+CELL = 512
+FLOOR = 482
 
 
-def cell(strip, index, count):
-    return strip.crop((round(strip.width * index / count), 0,
-                       round(strip.width * (index + 1) / count), strip.height))
+def drawings(filename, count, indices):
+    with Image.open(SOURCES / filename) as sheet:
+        width = sheet.width // count
+        return [sheet.crop((i * width, 0, (i + 1) * width, sheet.height)).convert("RGBA")
+                for i in indices]
 
 
-def registered(image, hip_x, height=None):
-    alpha = np.asarray(image.getchannel("A"))
-    rows = np.flatnonzero((alpha > 175).sum(1) >= 4)
-    top, sole = int(rows[0]), int(rows[-1])
-    if height is not None:
-        scale = height / (sole - top)
-        image = image.resize((round(image.width * scale), round(image.height * scale)), Image.Resampling.LANCZOS)
-        return registered(image, hip_x)
-    torso = []
-    for y in range(top + round((sole - top) * .51), top + round((sole - top) * .69)):
-        runs = list(re.finditer(b"\x01+", (alpha[y] > 175).tobytes()))
-        span = max(runs, key=lambda run: run.end() - run.start())
-        torso.append((span.start() + span.end() - 1) / 2)
-    frame = Image.new("RGBA", (SIDE, SIDE))
-    frame.paste(image, (round(hip_x - np.median(torso)), 482 - sole))
-    return frame
+def body_bounds(ink):
+    rows = [y for y, row in enumerate(ink) if b"\x01" * 4 in row.tobytes()]
+    return rows[0], rows[-1]
+
+
+def hip_center(ink, top, sole):
+    height = sole - top
+    centers = []
+    for row in ink[top + round(height * .51):top + round(height * .69)]:
+        robe = max(re.finditer(b"\x01+", row.tobytes()), key=lambda run: run.end() - run.start())
+        centers.append((robe.start() + robe.end() - 1) / 2)
+    return float(np.median(centers))
+
+
+def atlas_coord(pixel):
+    # The game's AtlasTexture trims one pixel from both sides of a cell.
+    return round((float(pixel) - .5) / (CELL - 2), 6)
 
 
 def paint():
-    walk = Image.open(SOURCES / "traveler_depart_forward.png").convert("RGBA")
-    turn = Image.open(SOURCES / "traveler_turn_away.png").convert("RGBA")
-    # He reads the tracks facing his companion, turns over his shoulder, then travels stage left.
-    keys = [registered(cell(walk, i, 8), HIP_BY_FRAME[i * 16]) for i in (0, 1)]
-    for index, height in enumerate((438, 440, 441)):
-        keys.append(registered(cell(turn, index, 3), HIP_BY_FRAME[len(keys) * 16], height))
-    for index in (4, 6, 7):
-        outward = cell(walk, index, 8).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        keys.append(registered(outward, HIP_BY_FRAME[len(keys) * 16]))
-    sheet = Image.new("RGBA", (SIDE * len(keys), SIDE))
-    for index, key in enumerate(keys):
-        sheet.paste(key, (index * SIDE, 0))
-    sheet.save(HERE.parents[2] / "assets/art/story/portrait_animations/traveler_depart.png")
+    gait = drawings("traveler_depart_forward.png", 8, (2, 4, 5, 6, 7))
+    recovery = drawings("traveler_depart_recovery.png", 3, (0, 1, 2))
+    sheet = Image.new("RGBA", (8 * CELL, CELL))
+    feet, hips = [], []
+    for i, art in enumerate(gait + recovery):
+        if i >= len(gait):
+            top, sole = body_bounds(np.asarray(art.getchannel("A")) >= 176)
+            scale = 437 / (sole - top)
+            art = art.resize((round(art.width * scale), round(art.height * scale)), Image.Resampling.LANCZOS)
+        # Remove the almost transparent export noise outside the painted silhouettes.
+        rgba = np.array(art)
+        rgba[rgba[:, :, 3] < 9] = 0
+        art = Image.fromarray(rgba)
+        ink = rgba[:, :, 3] >= 176
+        top, sole = body_bounds(ink)
+        toes = np.flatnonzero(ink[sole - 12:sole + 1].any(0))
+        if i <= 3:
+            # The standing boot stays put until the other heel lands across it.
+            dx = 202 - toes[toes < 300][-1]
+        if i in (3, 4):
+            heel = 350 + np.flatnonzero(ink[sole - 8:sole + 1, 350:].any(0))[0]
+            if i == 3:
+                landed_heel = dx + heel
+            else:
+                dx = landed_heel - heel
+                planted_toe = dx + toes[-1]
+        if i >= 5:
+            dx = planted_toe - toes[-1]
+        dy = FLOOR - sole
+        left, upper, right, lower = art.getbbox()
+        assert 1 < left + dx and right + dx < CELL - 1 and 1 < upper + dy and lower + dy < CELL - 1
+        frame = Image.new("RGBA", (CELL, CELL))
+        frame.paste(art, (int(dx), int(dy)))
+        sheet.paste(frame, (i * CELL, 0))
+        boots = np.flatnonzero(ink[sole - round((sole - top) * .067):sole + 1].any(0))
+        feet.append(atlas_coord(dx + (boots[0] + boots[-1]) / 2))
+        hips.append(atlas_coord(dx + hip_center(ink, top, sole)))
 
-
-def breakdowns(keys):
-    """The cap, the scarf and the passing boot each need a drawing between silhouettes."""
-    walk = Image.open(SOURCES / "traveler_depart_forward.png").convert("RGBA")
-    turn = Image.open(SOURCES / "traveler_turn_inbetweens.png").convert("RGBA")
-    poses = [(i * 16, image, HIP_BY_FRAME[i * 16]) for i, image in enumerate(keys)]
-    for i, art, height in [
-        (20, cell(walk, 3, 8), None),
-        (26, cell(turn, 0, 2), 438),
-        (56, cell(turn, 1, 2), 440),
-        (88, cell(walk, 5, 8).transpose(Image.Transpose.FLIP_LEFT_RIGHT), None),
-    ]:
-        x = HIP_BY_FRAME[i]
-        poses.append((i, registered(art, x, height), x))
-    return sorted(poses, key=lambda drawing: drawing[0])
-
-
-def measure(sheet, count, columns):
-    side = sheet.width // columns
-    rows = []
-    for i in range(count):
-        x, y = (i % columns) * side, (i // columns) * side
-        alpha = np.asarray(sheet.crop((x, y, x + side, y + side)).getchannel("A"))
-        opaque = alpha >= 176
-        y = next(y for y in range(side - 1, 0, -1) if b"\x01"*max(3, round(side*.008)) in opaque[y].tobytes())
-        height = y - np.flatnonzero(opaque.any(1))[0]
-        feet = np.flatnonzero(opaque[y-round(height*.067):y+1].any(0))
-        toes = np.flatnonzero(opaque[y-round(height*.032):y+1].any(0))
-        rows.append(((y-.5)/(side-2), ((feet[0]+feet[-1])/2-.5)/(side-2),
-                     toes[0]/(side-2), toes[-1]/(side-2), feet[-1]/(side-2)))
-    return np.array(rows)
-
-
-def register_motion(atlas):
-    root = HERE.parents[2]
-    dense = measure(Image.open(atlas).convert("RGBA"), 113, 11)
-    keys = measure(Image.open(root/"assets/art/story/portrait_animations/traveler_depart.png").convert("RGBA"), 8, 8)
-    planted = np.zeros(113)
-    # The boot nearest the porter holds the reading pose. Weight passes to the outer boot
-    # on the turn, to the following boot at the passing pose, then onto the leading heel.
-    for start, end, contact in [(0, 48, 3), (48, 84, 2), (84, 96, 4), (96, 112, 2)]:
-        planted[start:end+1] = planted[start] + dense[start,contact] - dense[start:end+1,contact]
-    hips = np.interp(np.arange(113), list(HIP_BY_FRAME), list(HIP_BY_FRAME.values())) / SIDE
-    motion = {"sole_y": dense[:, 0], "foot_x": dense[:, 1], "key_sole_y": keys[:, 0],
-              "key_foot_x": keys[:, 1], "planted_x": planted, "hip_x": hips}
-    dest = root/"data/story/traveler_departure.json"
-    dest.write_text(json.dumps({key: values.round(6).tolist() for key, values in motion.items()},
-                               separators=(",", ":")) + "\n", encoding="utf-8")
+    sheet.save(ROOT / "assets/art/story/portrait_animations/traveler_depart.png")
+    registration = {
+        "anchor_x": hips[0],
+        "key_sole_y": [atlas_coord(FLOOR)] * 8,
+        "key_foot_x": feet,
+        "key_planted_x": [0] * 8,
+        "key_hip_x": hips,
+    }
+    (ROOT / "data/story/traveler_departure.json").write_text(
+        json.dumps(registration, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--register", type=Path, help="Measure the completed dense atlas for both the film and Godot.")
-    args = parser.parse_args()
-    if args.register:
-        register_motion(args.register)
-    else:
-        paint()
+    paint()

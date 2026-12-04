@@ -71,9 +71,19 @@ func read_scene(play: StoryCutscene, id: String) -> void:
 		safe = safe and not play.words.get_global_rect().intersects(play.speaker.get_global_rect())
 		if idx == 0:
 			await capture(id)
+		if id == "ch1_bridge_outro":
+			check(play.left.visible and play.right.visible and play.still.visible and not play.film.visible
+				and play.still.texture.resource_path.ends_with("bridge_film/bridge_stage.png"), "bridge line %d uses the two live portraits" % [idx + 1])
+			check(play.floor_grain.visible == (idx >= 2), "bridge sack remains on the planks after the traveler frees his hands")
+			if idx == 0:
+				check(play.insert.stream.resource_path.ends_with("bridge_film/grain_insert.ogv"), "the opening detail shows the granary mark")
+				if play.insert.is_playing():
+					check(play.left.frame == 0 and not play.left.is_playing(), "first drawing held for the cut")
+					await play.insert.finished
+					check(play.left.frame == 0 and play.left.is_playing(), "lifting starts on the first uncovered frame")
+				await capture("bridge_grain_figures")
+			check(not play.insert.visible and play.left.visible and play.right.visible, "bridge line %d reads on the portrait stage" % [idx + 1])
 		var cg: String = line["cg"]
-		if play.scene.has("line_film"):
-			cg = "%s/line_%02d" % [play.scene["line_film"], idx + 1]
 		if not cg.is_empty() and cg != previous_cg:
 			previous_cg = cg
 			check(play.film.is_playing() and play.film.stream.resource_path.ends_with(cg+".ogv"), "RAEA cue on line %d: %s" % [idx+1,cg])

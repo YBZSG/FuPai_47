@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scenes/story/StoryCutscene.gd" id="1"]
 [ext_resource type="Script" path="res://scenes/story/StoryFallback.gd" id="2"]
 [ext_resource type="Shader" path="res://scenes/story/StoryPaper.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://assets/art/story/bridge_film/grain_rest.png" id="4"]
 
 [sub_resource type="ShaderMaterial" id="Paper"]
 shader = ExtResource("3")
@@ -31,13 +32,6 @@ anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("2")
 
-[node name="FilmMatte" type="ColorRect" parent="Frame"]
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-color = Color(0.105, 0.129, 0.121, 1)
-
 [node name="CG" type="TextureRect" parent="Frame"]
 visible = false
 mouse_filter = 2
@@ -56,15 +50,22 @@ texture = SubResource("Shade")
 expand_mode = 1
 mouse_filter = 2
 
-[node name="Left" type="TextureRect" parent="Frame"]
-expand_mode = 1
-stretch_mode = 5
-mouse_filter = 2
+[node name="FloorGrain" type="Sprite2D" parent="Frame"]
+visible = false
+texture = ExtResource("4")
+centered = false
 
-[node name="Right" type="TextureRect" parent="Frame"]
-expand_mode = 1
-stretch_mode = 5
+[node name="Left" type="AnimatedSprite2D" parent="Frame"]
+centered = false
+
+[node name="Right" type="AnimatedSprite2D" parent="Frame"]
+centered = false
+
+[node name="Insert" type="VideoStreamPlayer" parent="Frame"]
+visible = false
+expand = true
 mouse_filter = 2
+volume_db = -80.0
 
 [node name="Paper" type="ColorRect" parent="Frame"]
 material = SubResource("Paper")

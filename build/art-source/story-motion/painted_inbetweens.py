@@ -6,7 +6,6 @@ import subprocess
 
 import numpy as np
 from PIL import Image
-from departure_keys import breakdowns
 
 
 ART = Path(__file__).resolve().parents[3] / "assets/art/story"
@@ -69,33 +68,12 @@ def interpolate(keys, subdivisions, directory, engine, model, gpu):
 
 
 def render(action, engine, model, gpu, work, outdir):
+    if action == "traveler_depart":
+        raise ValueError("The departure holds eight painted frames. Build it with departure_keys.py.")
     keys = Image.open(ART / "portrait_animations" / (action + ".png")).convert("RGBA")
     assert keys.size == (4096, 512)
     cels = [keys.crop((512*i, 0, 512*(i+1), 512)) for i in range(8)]
-    if action == "traveler_depart":
-        # Estimate the movement of the cloth and limbs in body coordinates. The crossing step
-        # moves a third of a cell and would dissolve between two locations in a stationary frame.
-        poses = breakdowns(cels)
-        centered = []
-        for _, cel, hip in poses:
-            layer = Image.new("RGBA", cel.size)
-            layer.paste(cel, (256 - hip, 0))
-            centered.append(layer)
-        flow = interpolate(centered, 16, work / action, engine, model, gpu)
-        dense = []
-        for j in range(len(poses) - 1):
-            start, original, hip = poses[j]
-            end, _, next_hip = poses[j + 1]
-            dense.append(original.resize((CELL, CELL), Image.Resampling.LANCZOS))
-            for i in range(start + 1, end):
-                t = (i - start) / (end - start)
-                cel = flow[16*j + round(16*t)]
-                x = (hip + (next_hip - hip)*t - 256) * CELL / 512
-                dense.append(cel.transform(cel.size, Image.Transform.AFFINE,
-                                           (1, 0, -x, 0, 1, 0), Image.Resampling.BICUBIC))
-        dense.append(cels[-1].resize((CELL, CELL), Image.Resampling.LANCZOS))
-    else:
-        dense = interpolate(cels, 16, work / action, engine, model, gpu)
+    dense = interpolate(cels, 16, work / action, engine, model, gpu)
     if action in BREAKDOWNS:
         segment, path = BREAKDOWNS[action]
         strip = Image.open(Path(__file__).with_name("portrait-sources") / path)
