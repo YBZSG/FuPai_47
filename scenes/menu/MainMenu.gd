@@ -149,7 +149,7 @@ func _home() -> void:
 	_action("节拍校准", _calibrate.bind(_home))
 	_action("设置", _settings)
 	if not OS.has_feature("mobile"):
-		_action("路径编排器", func() -> void: get_tree().change_scene_to_file(GameManager.EDITOR_SCENE))
+		_action("路径编排器", SceneLoader.open.bind(GameManager.EDITOR_SCENE))
 	_action("退出游戏", get_tree().quit)
 	if OS.has_feature("pc"):
 		var help := Ink.label("WASD 导航　回车确认　退格返回",22,Ink.BLACK)

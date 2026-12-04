@@ -57,7 +57,7 @@ func run() -> void:
 	check(entry != null, "menu entry")
 	await shot("menu")
 	click(entry)
-	await get_tree().scene_changed
+	await SceneLoader.scene_revealed
 	await frames(6)
 	editor = get_tree().current_scene
 	check(editor.route_editor.visible, "menu opens route workspace")
@@ -147,7 +147,7 @@ func run() -> void:
 		var distance_ref: Vector2 = canvas.model.position_at(cursor)
 		var path: String = editor.path_field.text
 		click(button(editor,"从光标试玩"))
-		await get_tree().scene_changed
+		await SceneLoader.scene_revealed
 		await frames(3)
 		var stage := get_tree().current_scene as GameStage
 		check(stage.chapter_index == i and stage._chart_data["rhythm_lesson"] == raw["rhythm_lesson"], id+" real chapter")
@@ -176,7 +176,7 @@ func run() -> void:
 		stage._on_song_finished()
 		check(stage.hud._modal_panel.visible and not stage.hud._casket.visible,id+" preview results")
 		click(button(stage.hud,"返回编排器"))
-		await get_tree().scene_changed
+		await SceneLoader.scene_revealed
 		await frames(4)
 		Conductor.set_process(true)
 		editor = get_tree().current_scene
@@ -200,12 +200,12 @@ func run() -> void:
 			editor._load(legacy)
 			editor._route_seek(57000.)
 			editor._preview()
-			await get_tree().scene_changed
+			await SceneLoader.scene_revealed
 			await frames()
 			var old_stage := get_tree().current_scene as GameStage
 			check(old_stage.creek.duel.contacts.size() == 3 and old_stage._performance.timeline.at(57000.).get("clip_id") == "creek_duel", "original GitHub v2 plays with creek adapter")
 			GameManager.return_home()
-			await get_tree().scene_changed
+			await SceneLoader.scene_revealed
 			editor = get_tree().current_scene
 	await frames()
 	editor._load(Campaign.path_for(1))
@@ -229,7 +229,7 @@ func run() -> void:
 	edited["motion_path"] = loop
 	editor._commit(edited)
 	editor._preview()
-	await get_tree().scene_changed
+	await SceneLoader.scene_revealed
 	await frames()
 	var loop_stage := get_tree().current_scene as GameStage
 	loop_stage.set_process(false)
@@ -241,7 +241,7 @@ func run() -> void:
 		check(loop_stage.path_follow.position.distance_to(path_model.position_at(ms)) < 1.1, "authored Bezier and rewind at "+str(ms))
 	check(loop_stage.path_camera.target_at(6000.,Vector2(1920,1080),.3).x < path_model.position_at(6000.).x, "camera anticipates reversing route")
 	GameManager.return_home()
-	await get_tree().scene_changed
+	await SceneLoader.scene_revealed
 	check(FileAccess.get_file_as_bytes(SaveManager.SAVE_PATH) == save_before, "preview exit also preserves save")
 	print("PATH_EDITOR_QA passed=",passed," failed=",failures)
 	get_tree().quit(1 if failures else 0)

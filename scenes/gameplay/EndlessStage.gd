@@ -20,11 +20,17 @@ var _recent_misses: Array[int] = []
 
 
 func _ready() -> void:
+	var loading: bool = SceneLoader.begin_scene_setup()
+	if loading:
+		await get_tree().process_frame
 	GameManager.chapter = 5
 	GameManager.endless = true
 	GameManager.reset_endless_runtime()
 	chart_data = Campaign.chart("res://data/charts/endless_watergate.json")
 	score.prepare()
+	if loading:
+		SceneLoader.update_setup_progress(.12)
+		await get_tree().process_frame
 
 	stage = STAGE.instantiate() as GameStage
 	stage.chapter_index = 5
@@ -36,6 +42,9 @@ func _ready() -> void:
 
 	Conductor.section_changed.connect(_enter_boat)
 	Conductor.beat_changed.connect(_on_beat)
+	if loading:
+		SceneLoader.finish_scene_setup()
+		await SceneLoader.scene_revealed
 	Conductor.play_endless(score, GameManager.audio_offset_ms)
 
 

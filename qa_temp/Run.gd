@@ -104,7 +104,8 @@ func run() -> void:
 	menu._new_game()
 	check(menu.sheet.get_child(0).text == "另起一卷", "overwrite confirmation")
 	menu.sheet.get_child(-1).pressed.emit()
-	await frames(5)
+	await SceneLoader.scene_revealed
+	await frames()
 	var village = get_tree().current_scene
 	check(not SaveManager.village_learned and village.has_method("_step"), "new game opens the village tutorial")
 	village.story.skip.pressed.emit()
@@ -131,14 +132,16 @@ func run() -> void:
 	for strike in [KEY_W, KEY_S, KEY_A, KEY_D]:
 		village._process((village.target_ms - village.view_ms)/1000.)
 		tap_key(strike)
+	await get_tree().create_timer(.35).timeout
 	check(village.phase == village.Phase.P2_BLOCK, "four directional strikes open the guard lesson")
 	key(KEY_SPACE,true)
 	for leaf in 4:
 		village._process((village.target_ms - village.view_ms)/1000.)
 	key(KEY_SPACE,false)
+	await get_tree().create_timer(.35).timeout
 	check(village.phase == village.Phase.P2_OUTRO, "four held guards complete the bamboo lesson")
 	village.story.skip.pressed.emit()
-	await get_tree().create_timer(.33).timeout
+	await SceneLoader.scene_revealed
 	Conductor.set_process(true)
 	await frames()
 	var g: GameStage = get_tree().current_scene as GameStage
@@ -654,6 +657,7 @@ func run() -> void:
 	check(g.hud._pause_panel.visible and not g.hud._practice_panel.visible and Conductor.is_paused,"Escape in the practice list returns to pause")
 	g.hud.practice_requested.emit()
 	g.hud.practice_selected.emit(0,0.5)
+	await SceneLoader.scene_revealed
 	await frames()
 	g = get_tree().current_scene
 	check(Conductor.speed == 0.5 and g.judge_engine.notes.back()["time_ms"] < 16000, "slow practice filters phrase")
@@ -661,6 +665,7 @@ func run() -> void:
 	g._process(0.0)
 	check(Conductor.song_time_ms < 100 and SaveManager.cleared == 0, "practice loops without reward")
 	g._on_retry_requested()
+	await SceneLoader.scene_revealed
 	await frames()
 	g = get_tree().current_scene
 	g._rewind(3,false)
@@ -671,6 +676,7 @@ func run() -> void:
 	await get_tree().create_timer(0.85).timeout
 	check(Conductor.song_time_ms < 48000 and g.judge_engine.hp < 100 and g.judge_engine.score == 0,"water penalty rewinds phrase")
 	g._on_retry_requested()
+	await SceneLoader.scene_revealed
 	await frames()
 	var valley_traveler := ""
 	var learned_rhythms: Array[PackedByteArray] = []
@@ -908,6 +914,7 @@ func run() -> void:
 			await shot("竹叶符入匣")
 			var first_score := int(SaveManager.best_scores["valley"])
 			g._on_retry_requested()
+			await SceneLoader.scene_revealed
 			await frames()
 			g = get_tree().current_scene
 			GameManager.set_auto_fever(false)
@@ -947,9 +954,11 @@ func run() -> void:
 			await get_tree().create_timer(.33).timeout
 		check(g.hud._next.has_focus(),"continue is focused on the revealed or repeat result")
 		tap_key(KEY_ENTER)
+		await SceneLoader.scene_revealed
 		await frames()
 		if chapter < 5:
 			tap_key(KEY_ENTER)
+			await SceneLoader.scene_revealed
 			await frames()
 	check(kinds.size() == 5,"all five note types")
 	SaveManager.load_data()
@@ -963,6 +972,7 @@ func run() -> void:
 	var admit := get_viewport().gui_get_focus_owner() as Button
 	check(admit != null and admit.text == "开闸追舟", "six cleared chapters unlock Watergate on the main menu")
 	tap_key(KEY_ENTER)
+	await SceneLoader.scene_revealed
 	await frames()
 	var endless_stage := get_tree().current_scene as EndlessStage
 	var music := endless_stage.score
@@ -1021,9 +1031,11 @@ func run() -> void:
 	check(not g.hud._pause_panel.visible and SaveManager.reached==story_before,"Escape leaves the endless result open and story progress intact")
 	check(g.hud._retry_btn.has_focus(),"defeat selects Retry")
 	tap_key(KEY_BACKSPACE)
+	await SceneLoader.scene_revealed
 	await frames()
 	check(get_tree().current_scene.scene_file_path=="res://scenes/menu/MainMenu.tscn","Backspace returns from the endless result to the cover")
 	GameManager.play_original()
+	await SceneLoader.scene_revealed
 	await frames()
 	g = get_tree().current_scene
 	check(g.terrain.ground_at(8000) - g.terrain.ground_at(6500) > 150 and g.terrain.ground_at(4500) < g.terrain.ground_at(3000), "hand sketch rises to the archer and descends for the hold")
@@ -1049,6 +1061,7 @@ func run() -> void:
 	g._on_song_finished()
 	check(g.hud._modal_title.text.contains("试演完成") and g.hud._retry_btn.has_focus(),"demo clear selects Retry")
 	tap_key(KEY_BACKSPACE)
+	await SceneLoader.scene_revealed
 	await frames()
 	check(get_tree().current_scene.scene_file_path=="res://scenes/menu/MainMenu.tscn","Backspace leaves the demo result")
 	get_tree().unload_current_scene()

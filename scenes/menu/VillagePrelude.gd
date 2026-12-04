@@ -45,6 +45,7 @@ var camera_pan := 0.0
 var camera_tween: Tween
 
 func _ready() -> void:
+	var loading: bool = SceneLoader.begin_scene_setup()
 	Conductor.stop_song()
 	fighter = preload("res://scenes/gameplay/Player.tscn").instantiate()
 	fighter.stage_fx = true
@@ -80,8 +81,10 @@ func _ready() -> void:
 	drummer.stream = BeatGenerator.create_valley_percussion("bamboo")
 	drummer.volume_db = -8
 	add_child(drummer)
-	drum = BeatGenerator.create_demo_track(120,3)
+	drum = await BeatGenerator.create_demo_track_during_load(get_tree(), 120, 3) if loading else BeatGenerator.create_demo_track(120, 3)
 	_enter(Phase.P1_INTRO)
+	if loading:
+		SceneLoader.finish_scene_setup()
 
 func _place(item: Control, x0: float, y0: float, x1: float, y1: float) -> void:
 	item.anchor_left = x0

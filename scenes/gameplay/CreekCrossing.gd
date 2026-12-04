@@ -827,5 +827,5 @@ func _blade_trail(ms: float, actor: Player) -> void:
 
 func _draw() -> void:
 	if terrain == null: return
-	terrain.draw_guide(self,self)
+	terrain.draw_guide(self, coverage, depth_scale, project)
 

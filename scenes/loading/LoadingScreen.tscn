@@ -1,0 +1,130 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://autoload/SceneLoader.gd" id="1_loader"]
+[ext_resource type="Script" path="res://scenes/loading/LoadingPractice.gd" id="2_practice"]
+[ext_resource type="PackedScene" path="res://scenes/gameplay/Player.tscn" id="3_player"]
+[ext_resource type="Texture2D" path="res://assets/art/training_props.png" id="4_props"]
+[ext_resource type="FontVariation" path="res://assets/fonts/brush.tres" id="5_brush"]
+
+[sub_resource type="AtlasTexture" id="StrawDummy"]
+atlas = ExtResource("4_props")
+region = Rect2(1448, 0, 724, 724)
+filter_clip = true
+
+[sub_resource type="StyleBoxFlat" id="Track"]
+bg_color = Color(0.76, 0.72, 0.63, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
+[sub_resource type="StyleBoxFlat" id="Fill"]
+bg_color = Color(0.588, 0.243, 0.192, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
+[node name="SceneLoader" type="CanvasLayer"]
+process_mode = 3
+layer = 100
+visible = false
+script = ExtResource("1_loader")
+
+[node name="Paper" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.961, 0.929, 0.875, 1)
+
+[node name="Landscape" type="TextureRect" parent="Paper"]
+modulate = Color(1, 1, 1, 0.42)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+flip_h = true
+
+[node name="Center" type="Control" parent="Paper"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Practice" type="Node2D" parent="Paper/Center"]
+visible = false
+script = ExtResource("2_practice")
+
+[node name="Dummy" type="Sprite2D" parent="Paper/Center/Practice"]
+modulate = Color(0.95, 0.88, 0.79, 1)
+position = Vector2(128, 96)
+scale = Vector2(0.35, 0.35)
+texture = SubResource("StrawDummy")
+offset = Vector2(0, -346)
+
+[node name="Player" parent="Paper/Center/Practice" instance=ExtResource("3_player")]
+process_mode = 4
+position = Vector2(-126, 96)
+scale = Vector2(1.98, 1.98)
+
+[node name="Hint" type="Label" parent="Paper/Center/Practice"]
+offset_left = -270.0
+offset_top = 129.0
+offset_right = 270.0
+theme_override_colors/font_color = Color(0.326, 0.388, 0.352, 1)
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 1
+
+[node name="HitSound" type="AudioStreamPlayer" parent="Paper/Center/Practice"]
+volume_db = -18.0
+
+[node name="Footer" type="VBoxContainer" parent="Paper"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 72.0
+offset_top = -56.0
+offset_right = 396.0
+offset_bottom = -56.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Status" type="Label" parent="Paper/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.149, 0.2, 0.18, 1)
+theme_override_fonts/font = ExtResource("5_brush")
+theme_override_font_sizes/font_size = 36
+text = "加载中"
+
+[node name="Progress" type="ProgressBar" parent="Paper/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 7)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("Track")
+theme_override_styles/fill = SubResource("Fill")
+max_value = 1.0
+step = 0.0
+show_percentage = false
+
+[node name="Retry" type="Button" parent="Paper/Footer"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+text = "重试"

@@ -207,8 +207,7 @@ func restart_stage() -> void:
 	if not editor_preview:
 		is_retrying = true
 		replay_story_once = false
-	Conductor.stop_song()
-	get_tree().reload_current_scene()
+	SceneLoader.open(get_tree().current_scene.scene_file_path, Campaign.landscape_path(chapter))
 
 func should_play_intro(index: int) -> bool:
 	if not SaveManager.has_story or endless or practice_phrase >= 0 or is_retrying: return false
@@ -222,7 +221,7 @@ func play_chapter(index: int, infinite: bool = false, with_story: bool = false) 
 	is_retrying = false
 	replay_story_once = with_story
 	if index == 0 and not infinite and not SaveManager.village_learned:
-		get_tree().change_scene_to_file("res://scenes/menu/VillagePrelude.tscn")
+		SceneLoader.open("res://scenes/menu/VillagePrelude.tscn", "res://assets/art/story/ningcun_market.png")
 		return
 	chapter = 5 if infinite else index
 	endless = infinite
@@ -230,30 +229,27 @@ func play_chapter(index: int, infinite: bool = false, with_story: bool = false) 
 	practice_phrase = -1
 	furthest_phrase = 0
 	current_chart_path = "res://data/charts/endless_chasing_boat.json" if infinite else Campaign.path_for(chapter)
-	get_tree().change_scene_to_file("res://scenes/gameplay/EndlessStage.tscn" if infinite else "res://scenes/gameplay/GameStage.tscn")
+	SceneLoader.open("res://scenes/gameplay/EndlessStage.tscn" if infinite else "res://scenes/gameplay/GameStage.tscn", Campaign.landscape_path(chapter))
 
 func preview_chart(session: Dictionary) -> void:
 	editor_session = session
 	editor_session["previous_chapter"] = chapter
 	chapter = maxi(0, Campaign.IDS.find(session["chart"]["song_id"]))
 	editor_preview = true
-	Conductor.stop_song()
-	get_tree().change_scene_to_file("res://scenes/gameplay/GameStage.tscn")
+	SceneLoader.open("res://scenes/gameplay/GameStage.tscn", Campaign.landscape_path(chapter))
 
 func return_home() -> void:
 	if editor_preview:
-		Conductor.stop_song()
 		editor_preview = false
 		chapter = editor_session["previous_chapter"]
-		get_tree().change_scene_to_file(EDITOR_SCENE)
+		SceneLoader.open(EDITOR_SCENE)
 		return
 	replay_story_once = false
 	is_retrying = false
-	Conductor.stop_song()
 	practice_phrase = -1
 	endless = false
 	reset_endless_runtime()
-	get_tree().change_scene_to_file("res://scenes/menu/MainMenu.tscn")
+	SceneLoader.open(SceneLoader.MAIN_MENU)
 
 func play_original() -> void:
 	replay_story_once = false
@@ -263,4 +259,4 @@ func play_original() -> void:
 	practice_phrase = -1
 	furthest_phrase = 0
 	current_chart_path = "res://data/charts/demo_slice.json"
-	get_tree().change_scene_to_file("res://scenes/gameplay/GameStage.tscn")
+	SceneLoader.open("res://scenes/gameplay/GameStage.tscn", Campaign.landscape_path(chapter))

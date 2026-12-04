@@ -52,6 +52,16 @@ static func create_demo_track(bpm: float = 120.0, total_measures: int = 18) -> A
 	return _float_buffer_to_wav(buffer)
 
 
+static func create_demo_track_during_load(tree: SceneTree, bpm: float, total_measures: int) -> AudioStreamWAV:
+	var track: Array[AudioStreamWAV] = [null]
+	var task := WorkerThreadPool.add_task(func() -> void:
+		track[0] = create_demo_track(bpm, total_measures))
+	while not WorkerThreadPool.is_task_completed(task):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	return track[0]
+
+
 static func create_sfx_hit(is_perfect: bool) -> AudioStreamWAV:
 	var duration: float = 0.135 if is_perfect else 0.105
 	var count: int = int(duration * float(SAMPLE_RATE))
