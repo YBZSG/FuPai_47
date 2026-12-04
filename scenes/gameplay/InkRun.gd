@@ -20,9 +20,7 @@ const NECK := Vector2(256,156)
 const HAND_SIZE := Vector2(.235,.29)
 const PAINT := preload("res://assets/art/traveler_stride.png")
 const PATCHES := preload("res://assets/art/traveler_run_parts.json")
-# Woven straw, crossed linen and bindings sampled from the approved guard portrait.
-# Each clothing vertex pairs its position on the original rig with its portrait UV.
-const CLOTH := preload("res://assets/art/traveler_costume.png")
+const OPEN_PALM_PAINT := preload("res://assets/art/traveler_costume.png")
 const CLOTH_PATCHES := preload("res://assets/art/traveler_costume_parts.json")
 enum Drill { NONE, CUT, LEAF }
 const LEAF_CONTACT := Vector2(52.,-117.)
@@ -35,7 +33,8 @@ const CYCLE_DATA := preload("res://assets/art/traveler_run_cycle.json")
 static var pieces: Dictionary[String,ArrayMesh] = {}
 
 static func _prepare() -> void:
-	var patches: Dictionary = PATCHES.data.merged(CLOTH_PATCHES.data)
+	var patches: Dictionary = PATCHES.data.duplicate()
+	patches["open_palm"] = CLOTH_PATCHES.data["open_palm"]
 	for key: String in patches:
 		var polygon := PackedVector2Array()
 		var uv := PackedVector2Array()
@@ -44,7 +43,7 @@ static func _prepare() -> void:
 			var v := Vector2(point[0],point[1])
 			polygon.append(v)
 			if point.size() == 4:
-				uv.append(Vector2(point[2],point[3])/CLOTH.get_size())
+				uv.append(Vector2(point[2],point[3])/OPEN_PALM_PAINT.get_size())
 			else:
 				uv.append((v+source_offset)/PAINT.get_size())
 		var buffers := []
@@ -61,12 +60,12 @@ static func _placed(anchor: Vector2, at: Vector2, angle: float, size: Vector2) -
 	m.origin = at - m.basis_xform(anchor)
 	return m
 
-static func _limb(canvas: CanvasItem, part: String, a: Vector2,b: Vector2, at: Vector2,end: Vector2,width: float,col: Color, texture: Texture2D = PAINT) -> void:
+static func _limb(canvas: CanvasItem, part: String, a: Vector2,b: Vector2, at: Vector2,end: Vector2,width: float,col: Color) -> void:
 	var raw := b-a
 	var axis := end-at
 	var rotation := Transform2D(raw.angle(),a).affine_inverse()
 	var placement := Transform2D(axis.angle(),Vector2(axis.length()/raw.length(),width),0.,at)
-	canvas.draw_mesh(pieces[part],texture,placement*rotation,col)
+	canvas.draw_mesh(pieces[part],PAINT,placement*rotation,col)
 
 static func _sample(phase: float, channel: int) -> float:
 	var frames: Array = CYCLE_DATA.data
@@ -124,7 +123,6 @@ static func _leg(canvas: CanvasItem, hip: Vector2, contact: Vector2, pitch: floa
 	var knee := hip+delta.normalized()*along+Vector2(delta.y,-delta.x).normalized()*bend
 	_limb(canvas,"thigh",HIP,KNEE,hip,knee,.37,col)
 	_limb(canvas,"shin",KNEE,ANKLE,knee,ankle,.38,col)
-	_limb(canvas,"gaiter",KNEE,ANKLE,knee,ankle,.38,col,CLOTH)
 	canvas.draw_mesh(pieces["shoe"],PAINT,_placed(ANKLE,ankle,pitch,shoe_scale),col)
 
 static func arm_angles(phase: float, drive: float) -> Vector2:
@@ -139,11 +137,11 @@ static func _arm(canvas: CanvasItem, shoulder: Vector2, angles: Vector2, color: 
 	var hand := elbow+Vector2.DOWN.rotated(-angles.y)*24.
 	_limb(canvas,"sleeve",SHOULDER,ELBOW,shoulder,elbow,.39,color)
 	var wrist := elbow.lerp(hand,.68)
-	_limb(canvas,"wrist_wrap",ELBOW,WRIST,elbow,wrist,.40,color,CLOTH)
+	_limb(canvas,"forearm",ELBOW,WRIST,elbow,wrist,.40,color)
 	var gesture := lerp_angle((hand-elbow).angle(),.32,smoothstep(.85,1.85,angles.y)*.75)
 	if palm_up >= 0.:
 		var palm := _placed(Vector2(7,55),wrist,lerpf(2.52,0.,palm_up),Vector2(.34,.34))
-		canvas.draw_mesh(pieces["open_palm"],CLOTH,palm,color)
+		canvas.draw_mesh(pieces["open_palm"],OPEN_PALM_PAINT,palm,color)
 	else:
 		canvas.draw_mesh(pieces["hand"],PAINT,_placed(Vector2(313,232),wrist,gesture,hand_size),color)
 	return wrist+Vector2(5.,-.7).rotated(gesture)
@@ -317,11 +315,7 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	if air>=0.: hem_angle-=.23*sin(TAU*clampf(air-.10,0.,1.))*in_flight
 	var hem := _placed(belt,body*belt,hem_angle,Vector2(.39,.35))
 	canvas.draw_mesh(pieces["hem"],PAINT,hem,tint)
-	canvas.draw_mesh(pieces["coat_front"],CLOTH,hem,tint)
 	canvas.draw_mesh(pieces["coat"],PAINT,body,tint)
-	canvas.draw_mesh(pieces["lapel"],CLOTH,body,tint)
-	canvas.draw_mesh(pieces["waist_wrap"],CLOTH,body,tint)
-	canvas.draw_mesh(pieces["sash_end"],CLOTH,hem,tint)
 	var hand_size := Vector2(.29,.39) if drill == Drill.LEAF else HAND_SIZE
 	var hand := _arm(canvas,lead,arm,tint,-1.,hand_size)
 	var blade_size := 1. if drill == Drill.CUT else weight
@@ -340,5 +334,4 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	var look_back := maxf(0.,-turn)*weight
 	var head := _placed(NECK,neck,.06+.12*drive+.018*cos(phase*TAU*2.)-slope*.8-.17*look_back,Vector2(.286-.03*look_back,.34))
 	canvas.draw_mesh(pieces["head"],PAINT,head,tint)
-	canvas.draw_mesh(pieces["hat_weave"],CLOTH,head,tint)
 	canvas.draw_set_transform(Vector2.ZERO)
