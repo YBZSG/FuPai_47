@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from PIL import Image
+from hermit_profile import PATCH, raised_fan_patch
 
 
 SOURCE = Path(__file__).resolve().parent
@@ -57,6 +58,8 @@ def pack():
             y = baseline - height
             assert 1 <= x and x + width < CELL and 1 <= y and baseline < CELL
             sheet.paste(cutout, (index % 3 * CELL + x, index // 3 * CELL + y))
+        if name == "village_gestures":
+            sheet.paste(raised_fan_patch(), (2*CELL+PATCH[0], 0))
         sheet.save(DESTINATION / f"{name}.png")
 
 

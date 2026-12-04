@@ -6,71 +6,103 @@
 atlas = ExtResource("1")
 region = Rect2(1, 1, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.278431
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.478431
+metadata/planted_x = 0.0
+metadata/ink_edges = Vector2(0.280392, 0.719608)
 
 [sub_resource type="AtlasTexture" id="Cel_1"]
 atlas = ExtResource("1")
 region = Rect2(513, 1, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.287255
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.508824
+metadata/planted_x = -0.021569
+metadata/ink_edges = Vector2(0.280392, 0.721569)
 
 [sub_resource type="AtlasTexture" id="Cel_2"]
 atlas = ExtResource("1")
 region = Rect2(1025, 1, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.417647
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.515686
+metadata/planted_x = 0.101961
+metadata/ink_edges = Vector2(0.264706, 0.733333)
 
 [sub_resource type="AtlasTexture" id="Cel_3"]
 atlas = ExtResource("1")
-region = Rect2(1537, 1, 510, 510)
+region = Rect2(1, 513, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.528431
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.526471
+metadata/planted_x = 0.201961
+metadata/ink_edges = Vector2(0.221569, 0.780392)
 
 [sub_resource type="AtlasTexture" id="Cel_4"]
 atlas = ExtResource("1")
-region = Rect2(2049, 1, 510, 510)
+region = Rect2(513, 513, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.527451
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.507843
+metadata/planted_x = 0.219608
+metadata/ink_edges = Vector2(0.22549, 0.772549)
 
 [sub_resource type="AtlasTexture" id="Cel_5"]
 atlas = ExtResource("1")
-region = Rect2(2561, 1, 510, 510)
+region = Rect2(1025, 513, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.590196
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.476471
+metadata/planted_x = 0.313725
+metadata/ink_edges = Vector2(0.258824, 0.743137)
 
 [sub_resource type="AtlasTexture" id="Cel_6"]
 atlas = ExtResource("1")
-region = Rect2(3073, 1, 510, 510)
+region = Rect2(1, 1025, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.677451
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.386275
+metadata/planted_x = 0.529412
+metadata/ink_edges = Vector2(0.209804, 0.788235)
 
 [sub_resource type="AtlasTexture" id="Cel_7"]
 atlas = ExtResource("1")
-region = Rect2(3585, 1, 510, 510)
+region = Rect2(513, 1025, 510, 510)
 filter_clip = true
-metadata/standing_anchor = Vector2(0.258333, 0.944118)
-metadata/foot_x = 0.678431
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.513725
+metadata/planted_x = 0.668627
+metadata/ink_edges = Vector2(0.176471, 0.82549)
+
+[sub_resource type="AtlasTexture" id="Cel_8"]
+atlas = ExtResource("1")
+region = Rect2(1025, 1025, 510, 510)
+filter_clip = true
+metadata/standing_anchor = Vector2(0.458333, 0.944118)
+metadata/foot_x = 0.526471
+metadata/planted_x = 0.764706
+metadata/ink_edges = Vector2(0.231373, 0.768627)
 
 [resource]
-animations = [{
-"frames": [
-  {"duration": 5.0, "texture": SubResource("Cel_0")},
-  {"duration": 3.0, "texture": SubResource("Cel_1")},
+metadata/stride_x = 0.935294
+animations = [{"frames": [
+  {"duration": 3.0, "texture": SubResource("Cel_0")},
+  {"duration": 4.0, "texture": SubResource("Cel_1")},
   {"duration": 4.0, "texture": SubResource("Cel_2")},
-  {"duration": 5.0, "texture": SubResource("Cel_3")},
+  {"duration": 4.0, "texture": SubResource("Cel_3")},
   {"duration": 5.0, "texture": SubResource("Cel_4")},
   {"duration": 5.0, "texture": SubResource("Cel_5")},
-  {"duration": 6.0, "texture": SubResource("Cel_6")},
-  {"duration": 1.0, "texture": SubResource("Cel_7")}
-],
-"loop": false,
-"name": &"default",
-"speed": 60.0
-}]
+  {"duration": 5.0, "texture": SubResource("Cel_6")},
+  {"duration": 5.0, "texture": SubResource("Cel_7")},
+  {"duration": 4.0, "texture": SubResource("Cel_8")}
+], "loop": false, "name": &"default", "speed": 60.0},
+{"frames": [
+  {"duration": 4.0, "texture": SubResource("Cel_1")},
+  {"duration": 4.0, "texture": SubResource("Cel_2")},
+  {"duration": 4.0, "texture": SubResource("Cel_3")},
+  {"duration": 5.0, "texture": SubResource("Cel_4")},
+  {"duration": 5.0, "texture": SubResource("Cel_5")},
+  {"duration": 5.0, "texture": SubResource("Cel_6")},
+  {"duration": 5.0, "texture": SubResource("Cel_7")},
+  {"duration": 4.0, "texture": SubResource("Cel_8")}
+], "loop": true, "name": &"walk", "speed": 60.0}]

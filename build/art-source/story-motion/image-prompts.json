@@ -70,12 +70,20 @@
     "cg_epilogue_two_boats_lead": "第三拍，长大的少年停步转身，把掌心降到本地孩子够得着的高度。"
   },
   "portrait_gestures": {
+    "hermit_profile": {
+      "source": "portrait-sources/hermit_profile.png",
+      "registration": "hermit_profile.py",
+      "reference": "build/符拍_角色建模八视图/八视图/02_溪上隐士/02_左45度图.png",
+      "prompt": "Paint one complete, realistically proportioned adult hermit head looking left, in the same muted hand-inked game style. Isolate the head and short neck on transparency. Give him a compact round topknot, one subdued cloth band and a thin horizontal wooden hairpin. Paint the face and exposed neck in featureless black ink, with swept charcoal-brown hair. Keep the existing cloth ribbons in the separately registered original poses."
+    },
     "medium": "ImageGen。透明水墨全身动作，墨黑脸，服饰、发型和身量以角色参照为准。",
     "registration": "pack_poses.py 按原立绘的脚底线、动作身高和道具伸展范围装入方格。",
     "departure": {
       "gait": "portrait-sources/traveler_depart_forward.png",
       "gait_keys": [2, 4, 5, 6, 7],
       "recovery": "portrait-sources/traveler_depart_recovery.png",
+      "alternate_stride": "portrait-sources/traveler_depart_alternate.png",
+      "alternate_prompt": "Three right-facing full-body drawings of the same grown traveler. His near sleeve and hand sweep behind him while the opposite boot swings forward, makes heel contact, and accepts his weight. Keep the two scarf tails, hat, grey-brown hair, black face and outfit matched to the approved walk. The first recovery drawing and the two alternating strides repeat until the last scarf tip clears the screen.",
       "reference": "成年行旅侠客八视图右图与原迈步定稿第 7、2 格（从 0 起算）。三幅收步原画保持同一个右侧面，游戏整身翻向。",
       "prompt": "Paint three consecutive full-body recovery drawings of this grown Ming traveler on a transparent three-cell strip. Preserve his right side profile, mature proportions, straw hat, two rust-red scarf tails streaming left, distinct charcoal-brown hair locks bordering the ink-black face, layered gray-brown robe, wrapped limbs and cloth boots. In the first drawing the forward boot is flat and the rear boot comes off the ground. In the second the rear boot draws under the hip and the arms slow. In the third both boots stand flat close together as the arms settle. Keep every scarf tip, fingertip and sole fully visible."
     },

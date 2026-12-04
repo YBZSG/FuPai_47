@@ -83,6 +83,7 @@ var footwork_phase := 0.
 var _footwork_timer := 0.
 var guard_weight := 0.
 var push_weight := 0.
+var _bamboo_drill := InkRun.Drill.NONE
 
 
 func set_watch_stance(ms: float) -> void:
@@ -93,6 +94,13 @@ func set_watch_stance(ms: float) -> void:
 	footwork_phase = .26
 	run_feet[0] = Vector2(19.,0.)
 	run_feet[1] = Vector2(-17.,0.)
+
+func set_bamboo_stance(ms: float, receiving: bool) -> void:
+	set_watch_stance(ms)
+	_bamboo_drill = InkRun.Drill.LEAF if receiving else InkRun.Drill.CUT
+	# 足尖位于鞋底前缘。两只鞋并向前方，承重点分居腰线两侧。
+	run_feet[0] = Vector2(33.,-1.5)
+	run_feet[1] = Vector2(-13.,0.)
 
 
 static func salute_phase_at(ms: float) -> float:
@@ -161,6 +169,7 @@ func reset() -> void:
 	footwork_weight = 0.
 	guard_weight = 0.
 	push_weight = 0.
+	_bamboo_drill = InkRun.Drill.NONE
 	_footwork_timer = 0.
 	_free_swing = false
 	_frenzy_step = 0
@@ -271,7 +280,8 @@ func _process(delta: float) -> void:
 		if _state_timer <= 0.0 and state != ActionState.HOLD_PUSH:
 			state = ActionState.PARRY if _guard_held else ActionState.RUN
 	_animate_cut(delta)
-	guard_weight=lerpf(guard_weight,1. if state==ActionState.PARRY else 0.,1.-exp(-delta*(27. if state==ActionState.PARRY else 16.)))
+	var guard_rate := 14. if _bamboo_drill == InkRun.Drill.LEAF else (27. if state==ActionState.PARRY else 16.)
+	guard_weight=lerpf(guard_weight,1. if state==ActionState.PARRY else 0.,1.-exp(-delta*guard_rate))
 	push_weight=lerpf(push_weight,1. if state==ActionState.HOLD_PUSH else 0.,1.-exp(-delta*(24. if state==ActionState.HOLD_PUSH else 16.)))
 	_footwork_timer=maxf(0.,_footwork_timer-delta)
 	var advance := 1. if _footwork_timer>0. or state in [ActionState.PARRY,ActionState.HOLD_PUSH] else 0.
@@ -415,7 +425,11 @@ func _draw_action_key(sheet: Texture2D, frame: int, tint: Color) -> void:
 func _draw() -> void:
 	var tint := Color.WHITE.lerp(Color("#b8533b"), _hurt_flash)
 	draw_set_transform(Vector2(0, 1), 0, Vector2(1, 0.19))
-	if jump_phase <= 0.08 or jump_phase >= 0.92:
+	if _bamboo_drill != InkRun.Drill.NONE:
+		for foot in run_feet:
+			draw_set_transform(foot+Vector2(-10.,1.),0.,Vector2(1.,.16))
+			draw_circle(Vector2.ZERO,12.,Color("#27332d44"))
+	elif jump_phase <= 0.08 or jump_phase >= 0.92:
 		draw_circle(Vector2.ZERO, 25, Color("#27332d44"))
 	draw_set_transform(Vector2.ZERO)
 	if state == ActionState.DEFEAT:
@@ -433,20 +447,32 @@ func _draw() -> void:
 	else:
 		var kneel := smoothstep(.10,.78,_defeat_progress) if state==ActionState.DEFEAT else 0.
 		var recoil := (1.-smoothstep(.02,.48,_defeat_progress)) if state==ActionState.DEFEAT else _hurt_flash
-		var travel := InkRun.travel_pose(stride_phase*.25,jump_phase if leaping else -1.,run_drive)*(1.-footwork_weight)
+		var travel := Vector3.ZERO
+		if _bamboo_drill == InkRun.Drill.NONE:
+			travel = InkRun.travel_pose(stride_phase*.25,jump_phase if leaping else -1.,run_drive)*(1.-footwork_weight)
 		var settle := smoothstep(.06,.96,salute_step) if state==ActionState.RUN else 0.
 		var cut := _cut_pose
 		var turn := _cut_turn
 		if settle>0.:
 			cut=cut.lerp(Vector4(-49,26,13,6),maxf(settle,1.-_cut_weight))
 			turn=lerpf(lerpf(1.,_cut_turn,_cut_weight),-1.,settle)
+		var body := combat_body_pose()
+		var cut_weight := lerpf(_cut_weight,.92,settle)
+		var impact := 0.
+		if _bamboo_drill == InkRun.Drill.LEAF:
+			var hit_age := 1.-_parry_flash
+			impact = smoothstep(0.,.22,hit_age)*(1.-smoothstep(.22,1.,hit_age))
+			body = Vector4(-.014*impact,-.035*impact,0.,.034*impact)
+			cut_weight = 0.
+		elif _bamboo_drill == InkRun.Drill.CUT:
+			body.w *= .58
 		InkRun.paint(self,stride_phase*.25,ground_angle*(1.-settle) if not leaping else 0.,tint,run_drive,jump_feet if leaping else run_feet,
-			cut,lerpf(_cut_weight,.92,settle),turn,jump_phase if leaping else -1.,
+			cut,cut_weight,turn,jump_phase if leaping else -1.,
 			lerpf(footwork_weight,1.,settle),push_weight,recoil,kneel,
-			Vector4(travel.x,travel.y,travel.z,0.)*(1.-settle)+combat_body_pose(),two_hand_guard())
+			Vector4(travel.x,travel.y,travel.z,0.)*(1.-settle)+body,two_hand_guard(),_bamboo_drill,impact)
 	draw_set_transform(Vector2.ZERO)
 	# 挥击刀光
-	if _slash_alpha > 0.02 and not stage_fx:
+	if _slash_alpha > .24 and not stage_fx:
 		var arc_center: Vector2 = Vector2(24.0, -56.0)
 		var base_ang: float = _dir_to_angle(_slash_dir)
 		var slash_col: Color = Color(0.95, 0.76, 0.22, _slash_alpha) if is_fever else Color(0.85, 0.22, 0.18, _slash_alpha)

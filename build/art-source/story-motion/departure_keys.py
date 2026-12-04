@@ -1,4 +1,4 @@
-"""Register eight right-facing departure drawings to the same bridge floor."""
+"""Register the opening stance and two alternating steps of the traveler's exit."""
 
 import json
 import re
@@ -43,10 +43,13 @@ def atlas_coord(pixel):
 
 def paint():
     gait = drawings("traveler_depart_forward.png", 8, (2, 4, 5, 6, 7))
-    recovery = drawings("traveler_depart_recovery.png", 3, (0, 1, 2))
-    sheet = Image.new("RGBA", (8 * CELL, CELL))
-    feet, hips = [], []
-    for i, art in enumerate(gait + recovery):
+    passing = drawings("traveler_depart_recovery.png", 3, (0,))
+    alternate = drawings("traveler_depart_alternate.png", 3, (0, 1, 2))
+    keys = gait + passing + alternate
+    sheet = Image.new("RGBA", (3 * CELL, 3 * CELL))
+    feet, hips, travels, edges = [], [], [], []
+    first_toe = 202
+    for i, art in enumerate(keys):
         if i >= len(gait):
             top, sole = body_bounds(np.asarray(art.getchannel("A")) >= 176)
             scale = 437 / (sole - top)
@@ -54,42 +57,79 @@ def paint():
         # Remove the almost transparent export noise outside the painted silhouettes.
         rgba = np.array(art)
         rgba[rgba[:, :, 3] < 9] = 0
-        art = Image.fromarray(rgba)
         ink = rgba[:, :, 3] >= 176
         top, sole = body_bounds(ink)
+        face = rgba[top+42:top+82, :, :3][ink[top+42:top+82]]
+        shade = np.percentile(face, 10, axis=0)
+        if i == 4:
+            reference_shade = shade
+        if i > 4:
+            # Match the facial ink exposure across sources while retaining the separate hair values.
+            for ch in range(3):
+                lut = np.rint(np.interp(np.arange(256), [0, shade[ch], 108, 255],
+                                        [0, reference_shade[ch], 108, 255])).astype(np.uint8)
+                rgba[:, :, ch] = lut[rgba[:, :, ch]]
+        art = Image.fromarray(rgba)
         toes = np.flatnonzero(ink[sole - 12:sole + 1].any(0))
         if i <= 3:
-            # The standing boot stays put until the other heel lands across it.
-            dx = 202 - toes[toes < 300][-1]
-        if i in (3, 4):
-            heel = 350 + np.flatnonzero(ink[sole - 8:sole + 1, 350:].any(0))[0]
-            if i == 3:
-                landed_heel = dx + heel
-            else:
-                dx = landed_heel - heel
-                planted_toe = dx + toes[-1]
-        if i >= 5:
-            dx = planted_toe - toes[-1]
+            dx = first_toe - toes[toes < 300][-1]
+        elif i in (4, 8):
+            split = 350 if i == 4 else 245
+            heel = split + np.flatnonzero(ink[sole - 8:sole + 1, split:].any(0))[0]
+            dx = landed_heel - heel
+            planted_toe = dx + toes[-1]
+        else:
+            support = toes[toes < 220][-1] if i == 7 else toes[-1]
+            dx = planted_toe - support
+        if i in (3, 7):
+            split = 350 if i == 3 else 245
+            landed_heel = dx + split + np.flatnonzero(ink[sole - 8:sole + 1, split:].any(0))[0]
         dy = FLOOR - sole
         left, upper, right, lower = art.getbbox()
-        assert 1 < left + dx and right + dx < CELL - 1 and 1 < upper + dy and lower + dy < CELL - 1
+        pack_x = round((CELL - left - right) * .5)
+        assert 1 < left + pack_x and right + pack_x < CELL - 1 and 1 < upper + dy and lower + dy < CELL - 1
         frame = Image.new("RGBA", (CELL, CELL))
-        frame.paste(art, (int(dx), int(dy)))
-        sheet.paste(frame, (i * CELL, 0))
+        frame.paste(art, (pack_x, int(dy)))
+        sheet.paste(frame, (i % 3 * CELL, i // 3 * CELL))
         boots = np.flatnonzero(ink[sole - round((sole - top) * .067):sole + 1].any(0))
-        feet.append(atlas_coord(dx + (boots[0] + boots[-1]) / 2))
-        hips.append(atlas_coord(dx + hip_center(ink, top, sole)))
+        feet.append(atlas_coord(pack_x + (boots[0] + boots[-1]) / 2))
+        hips.append(atlas_coord(pack_x + hip_center(ink, top, sole)))
+        if i == 0:
+            origin = dx - pack_x
+        travels.append(round(float(dx - pack_x - origin) / (CELL - 2), 6))
+        # Outer pixel edges, including the translucent scarf tips, in Godot's trimmed texture.
+        edges.append([round((pack_x + left - 1) / 510, 6), round((pack_x + right - 1) / 510, 6)])
 
-    sheet.save(ROOT / "assets/art/story/portrait_animations/traveler_depart.png")
+    target = ROOT / "assets/art/story/portrait_animations/traveler_depart"
+    sheet.save(target.with_suffix(".png"))
+    stride = round(float(planted_toe - first_toe) / (CELL - 2), 6)
     registration = {
         "anchor_x": hips[0],
-        "key_sole_y": [atlas_coord(FLOOR)] * 8,
+        "key_sole_y": [atlas_coord(FLOOR)] * len(keys),
         "key_foot_x": feet,
-        "key_planted_x": [0] * 8,
+        "key_planted_x": travels,
         "key_hip_x": hips,
+        "ink_edges": edges,
+        "stride_x": stride,
     }
     (ROOT / "data/story/traveler_departure.json").write_text(
         json.dumps(registration, indent=2) + "\n", encoding="utf-8")
+    ticks = (3, 4, 4, 4, 5, 5, 5, 5, 4)
+    text = ['[gd_resource type="SpriteFrames" format=3]', '',
+            '[ext_resource type="Texture2D" path="res://assets/art/story/portrait_animations/traveler_depart.png" id="1"]']
+    for i, (foot, travel, edge) in enumerate(zip(feet, travels, edges, strict=True)):
+        text.extend(['', f'[sub_resource type="AtlasTexture" id="Cel_{i}"]', 'atlas = ExtResource("1")',
+                     f'region = Rect2({CELL*(i%3)+1}, {CELL*(i//3)+1}, 510, 510)', 'filter_clip = true',
+                     f'metadata/standing_anchor = Vector2({hips[0]}, {atlas_coord(FLOOR)})',
+                     f'metadata/foot_x = {foot}', f'metadata/planted_x = {travel}',
+                     f'metadata/ink_edges = Vector2({edge[0]}, {edge[1]})'])
+    text.extend(['', '[resource]', f'metadata/stride_x = {stride}'])
+    animations = []
+    for name, start, loop in [('default', 0, 'false'), ('walk', 1, 'true')]:
+        frames = [f'  {{"duration": {ticks[i]:.1f}, "texture": SubResource("Cel_{i}")}}' for i in range(start, len(keys))]
+        animations.append('{"frames": [\n' + ',\n'.join(frames) + f'\n], "loop": {loop}, "name": &"{name}", "speed": 60.0}}')
+    text.append('animations = [' + ',\n'.join(animations) + ']')
+    target.with_suffix(".tres").write_text("\n".join(text) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

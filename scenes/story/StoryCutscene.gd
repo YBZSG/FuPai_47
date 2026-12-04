@@ -4,6 +4,9 @@ extends CanvasLayer
 signal cutscene_finished(cutscene_id: String, skipped: bool)
 signal camera_cue_requested(cue: String)
 signal tutorial_skip_requested
+signal departure_finished
+
+enum Departure { NONE, WAITING_FOR_VOICE, WALKING, OFFSTAGE }
 
 @onready var frame: Control = $Frame
 @onready var left: AnimatedSprite2D = $Frame/Left
@@ -32,6 +35,9 @@ var _speaking_side := ""
 var _active_cg := ""
 var _insert_actor: AnimatedSprite2D
 var _grain_lift_origin: AtlasTexture
+var _departure := Departure.NONE
+var _departing_actor: AnimatedSprite2D
+var _continue_after_departure := false
 var _entrance: Tween
 var _pose_tweens: Dictionary = {}
 var _stage_offsets: Dictionary = {}
@@ -42,6 +48,8 @@ var _ending_results: Button
 func _ready() -> void:
 	for slot: AnimatedSprite2D in [left, right]:
 		slot.frame_changed.connect(_place_portrait.bind(slot))
+		slot.animation_finished.connect(_continue_stride.bind(slot))
+		slot.animation_looped.connect(_continue_stride.bind(slot))
 	var actions: HBoxContainer = $Frame/Actions
 	skip_lesson = Ink.button("跳过教学", true, false)
 	skip = Ink.button("跳过", true, false)
@@ -61,6 +69,7 @@ func _ready() -> void:
 	ambience.finished.connect(ambience.play)
 	film.finished.connect(film.hide)
 	insert.finished.connect(_end_insert)
+	voice.finished.connect(_start_departure)
 	frame.resized.connect(_layout_images)
 	frame.modulate.a = 0.0
 
@@ -155,6 +164,9 @@ func _show_line() -> void:
 		slot.pause()
 	var lines: Array = scene["lines"]
 	var line: Dictionary = lines[line_index]
+	_departure = Departure.WAITING_FOR_VOICE if line.has("after_pose") else Departure.NONE
+	_continue_after_departure = false
+	_departing_actor = null
 	_speaking_side = line["side"]
 	var key: String = line["cg"]
 	var background: String = scene.get("backdrop", "") if key.is_empty() else key
@@ -183,11 +195,13 @@ func _show_line() -> void:
 	if _speaking_side in ["left", "right"]:
 		speaking_slot = left if _speaking_side == "left" else right
 		_portrait(speaking_slot, line["portrait"], line.get("pose", ""))
+		if _departure == Departure.WAITING_FOR_VOICE:
+			_departing_actor = speaking_slot
 		if line.has("reaction"):
 			var listener := right if speaking_slot == left else left
 			_portrait(listener, listener.get_meta("portrait"), line["reaction"])
 	if cutscene_id == "ch1_bridge_outro" and speaking_slot == left:
-		floor_grain.visible = line["pose"] != "grain"
+		floor_grain.visible = line.get("pose", "") != "grain"
 		if not floor_grain.visible: _grain_lift_origin = _drawing(left)
 	if line.has("insert"):
 		if speaking_slot != null and speaking_slot.is_playing():
@@ -233,11 +247,48 @@ func _end_insert() -> void:
 		_insert_actor.play()
 		_insert_actor = null
 
+func _start_departure() -> void:
+	if _departure != Departure.WAITING_FOR_VOICE or closing: return
+	_departure = Departure.WALKING
+	var slot := _departing_actor
+	var previous_foot := float(_stage_offsets[slot]) + _foot_from_mark(slot)
+	var line: Dictionary = scene["lines"][line_index]
+	_portrait(slot, line["portrait"], line["after_pose"])
+	_stage_offsets[slot] = previous_foot - _foot_from_mark(slot)
+	_place_portrait(slot)
+	foley.stream = load("res://assets/audio/story/foley/%s.ogg" % line["after_sfx"])
+	foley.play()
+
+func _continue_stride(slot: AnimatedSprite2D) -> void:
+	if _departure != Departure.WALKING or slot != _departing_actor: return
+	var distance := float(slot.sprite_frames.get_meta(&"stride_x"))
+	_stage_offsets[slot] += -distance if slot.flip_h else distance
+	if slot.animation != &"walk": slot.play(&"walk")
+	_place_portrait(slot)
+
+func _check_departure_edge() -> void:
+	var slot := _departing_actor
+	var drawing := _drawing(slot)
+	var edges: Vector2 = drawing.get_meta(&"ink_edges")
+	var width := drawing.get_width() * slot.scale.x
+	var last_pixel := slot.position.x + width * (1.0 - edges.x if slot.flip_h else edges.x)
+	if (slot.flip_h and last_pixel > 0.0) or (not slot.flip_h and last_pixel < frame.size.x): return
+	slot.pause()
+	slot.hide()
+	_departure = Departure.OFFSTAGE
+	departure_finished.emit()
+	if _continue_after_departure and not showing_caption and not closing: _turn_page()
+
 func _process(delta: float) -> void:
 	if cutscene_id.is_empty() or closing or showing_caption: return
-	if words.visible_characters < 0: return
-	_letters += delta * 32.0
-	words.visible_characters = -1 if _letters >= words.text.length() else int(_letters)
+	if words.visible_characters >= 0:
+		_letters += delta * 32.0
+		words.visible_characters = -1 if _letters >= words.text.length() else int(_letters)
+	if _departure == Departure.WAITING_FOR_VOICE and not voice.playing and words.visible_characters < 0:
+		# Normal playback delivers finished during this frame. A stopped voice has no such signal.
+		_start_departure.call_deferred()
+	elif _departure == Departure.WALKING:
+		_check_departure_edge()
 
 func advance() -> void:
 	if closing or cutscene_id.is_empty(): return
@@ -245,7 +296,13 @@ func advance() -> void:
 		_finish(false)
 	elif words.visible_characters >= 0:
 		words.visible_characters = -1
-	elif line_index + 1 < scene["lines"].size():
+	elif _departure in [Departure.WAITING_FOR_VOICE, Departure.WALKING]:
+		_continue_after_departure = true
+	else:
+		_turn_page()
+
+func _turn_page() -> void:
+	if line_index + 1 < scene["lines"].size():
 		line_index += 1
 		_show_line()
 	elif str(scene["transition_caption"]).is_empty():
@@ -306,6 +363,9 @@ func _finish(skipped: bool) -> void:
 	if closing: return
 	closing = true
 	_insert_actor = null
+	if _departure == Departure.WALKING: _departing_actor.pause()
+	_departure = Departure.NONE
+	_continue_after_departure = false
 	if insert.visible: insert.paused = true
 	if _ending_results:
 		# Fading both paintings together would expose the previous bridge underneath the colophon.

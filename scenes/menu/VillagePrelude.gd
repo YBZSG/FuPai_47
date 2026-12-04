@@ -7,6 +7,8 @@ const DIRECTIONS := ["up","down","left","right"]
 const CUT_NAMES := ["↑　上挑","↓　下劈","←　左回斩","→　右横斩"]
 const BEAT := 500.0
 const WINDOW := 180.0
+# Position, tip height and cut height, in the fighter's drawing coordinates.
+const STALKS := [Vector3(87,136,104), Vector3(76,95,54), Vector3(-114,131,93), Vector3(117,129,93)]
 const STORY := preload("res://scenes/story/StoryCutscene.tscn")
 var phase := Phase.P1_INTRO
 var story: StoryCutscene
@@ -32,6 +34,9 @@ var last_beat := -1
 var target_ms := 1000.0
 var count := 0
 var held := false
+var leaf_hit_ms := -INF
+var cut_hit_ms := -INF
+var facing_left := false
 var pointer := -1
 var origin := Vector2.ZERO
 var touch_cut := false
@@ -42,6 +47,7 @@ var camera_tween: Tween
 func _ready() -> void:
 	Conductor.stop_song()
 	fighter = preload("res://scenes/gameplay/Player.tscn").instantiate()
+	fighter.stage_fx = true
 	add_child(fighter)
 	add_child(lesson)
 	lesson.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -92,8 +98,14 @@ func _enter(next: Phase) -> void:
 	target_ms = 1000.0
 	pointer = -1
 	held = false
+	leaf_hit_ms = -INF
+	cut_hit_ms = -INF
+	facing_left = false
 	fighter.set_guard(false)
 	fighter.visible = phase in [Phase.P2_SLASH,Phase.P2_BLOCK]
+	if fighter.visible:
+		fighter.set_bamboo_stance(0., phase == Phase.P2_BLOCK)
+		fighter.prepare_cut("", INF)
 	lesson.visible = not STORIES.has(phase)
 	queue_redraw()
 	if STORIES.has(phase):
@@ -191,44 +203,57 @@ func _process(delta: float) -> void:
 				Conductor.seek_to(0)
 		return
 	view_ms += delta * 1000.0
+	fighter.set_bamboo_stance(view_ms, phase == Phase.P2_BLOCK)
+	if count == 4:
+		if fighter.state == Player.ActionState.RUN and fighter.guard_weight < .20:
+			_enter(Phase.P2_BLOCK if phase == Phase.P2_SLASH else Phase.P2_OUTRO)
+		return
 	var beat := floori(view_ms / BEAT)
 	if beat != last_beat:
 		last_beat = beat
 		drummer.pitch_scale = 1.12 if beat % 4 == 0 else 1.0
 		drummer.play()
 	if phase == Phase.P2_SLASH:
+		var direction: String = DIRECTIONS[count]
+		if fighter.state == Player.ActionState.RUN:
+			facing_left = direction == "left"
 		if view_ms > target_ms + WINDOW:
 			feedback.text = "顺着箭势出刀，再来一拍。"
 			target_ms += BEAT * ceilf((view_ms-target_ms-WINDOW)/BEAT)
+		fighter.prepare_cut("right" if direction == "left" else direction, maxf(0.,target_ms-view_ms))
 	elif view_ms >= target_ms:
 		target_ms = (beat + 1) * BEAT
 		if held:
 			count += 1
+			leaf_hit_ms = view_ms
 			fighter.play_parry()
 			feedback.text = "接住　%d / 4" % count
-			if count == 4: _enter(Phase.P2_OUTRO)
+			if count == 4: fighter.set_guard(false)
 		else:
 			feedback.text = "莫急松手，按住接完这一串。"
 
 func _cut(direction: String) -> void:
-	if phase != Phase.P2_SLASH: return
-	fighter.play_slash(direction, true)
+	if phase != Phase.P2_SLASH or count == 4: return
+	facing_left = direction == "left"
+	fighter.play_slash("right" if facing_left else direction)
 	if direction != DIRECTIONS[count] or absf(view_ms-target_ms) > WINDOW:
 		feedback.text = "顺着箭势出刀，再来一拍。"
 		return
 	count += 1
+	cut_hit_ms = view_ms
+	feedback.text = "斩竹　%d / 4" % count
 	if count == 4:
-		_enter(Phase.P2_BLOCK)
+		fighter.prepare_cut("", INF)
+		prompt.text = "四竹已斩"
 	else:
 		target_ms += BEAT
 		prompt.text = CUT_NAMES[count]
-		feedback.text = "斩竹　%d / 4" % count
 
 func _hold(down: bool) -> void:
 	if phase != Phase.P2_BLOCK: return
 	held = down
-	fighter.set_guard(held)
-	if not down and count > 0:
+	fighter.set_guard(held and count < 4)
+	if not down and count > 0 and count < 4:
 		count = 0
 		feedback.text = "莫急松手，按住接完这一串。"
 
@@ -313,33 +338,49 @@ func _draw() -> void:
 			draw_texture_rect(boy if actor == 0 else elder, Rect2(x-height*.5,ground.y-height-bob,height,height),false)
 	else:
 		fighter.position = ground
-		fighter.scale = Vector2.ONE * (size.y/520.0)
-		var target := ground + Vector2(size.x*.125,0)
+		var actor_scale := size.y/520.
+		fighter.scale = Vector2(-1. if facing_left else 1.,1.)*actor_scale
 		if phase == Phase.P2_SLASH:
-			for i in 4:
-				var foot := target + Vector2(i*size.x*.040,0)
-				var tip := foot - Vector2(12,size.y*(.032 if i < count else .145+i*.012))
-				Brush.line(self,foot,tip,9,Color("45593b"),2)
-				if i >= count:
+			var age := clampf((view_ms-cut_hit_ms-24.)/185.,0.,1.)
+			for i in STALKS.size():
+				var stalk: Vector3 = STALKS[i]
+				var foot := ground + Vector2(stalk.x,0)*actor_scale
+				var tip := Vector2(-.08,-1.)*stalk.y*actor_scale
+				var cut := Vector2(-.08,-1.)*stalk.z*actor_scale
+				Brush.line(self,foot,foot+cut,8,Color("45593b"),1.)
+				if i >= count or (i == count-1 and age < 1.):
+					var moved := age if i < count else 0.
+					var side := -1. if i == 2 else 1.
+					var drift := Vector2(22.*side*moved,30.*moved*moved-14.*moved)*actor_scale
+					draw_set_transform(foot+cut+drift,side*.95*moved)
+					var alpha := 1.-smoothstep(.60,1.,moved)
+					Brush.line(self,Vector2.ZERO,tip-cut,7,Color(Color("45593b"),alpha),1.)
 					for j in 3:
-						var joint := foot.lerp(tip,.37+j*.21)
-						draw_line(joint-Vector2(5,0),joint+Vector2(5,-1),Ink.PAPER,2,true)
+						var joint := (tip-cut)*(.14+j*.33)
+						draw_line(joint-Vector2(4,0),joint+Vector2(4,-1),Color(Ink.PAPER,alpha),2,true)
 						var edge := joint + Vector2(24 if j%2 == 0 else -19,-12)
-						draw_colored_polygon(PackedVector2Array([joint,edge,edge+Vector2(-9,9)]),Color("50643f"))
-			var aim := target + Vector2(count*size.x*.04,-size.y*.205)
-			var radius := 25. + 33.*clampf((target_ms-view_ms)/BEAT,0,1)
-			draw_circle(aim,28,Ink.PAPER)
-			draw_arc(aim,radius,0,TAU,48,Ink.RED,3,true)
-			var axis: Vector2 = [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT][count]
-			var head := aim + axis*16.
-			draw_line(aim-axis*15.,head,Ink.BLACK,4,true)
-			draw_polyline(PackedVector2Array([head-axis*9.+axis.orthogonal()*8.,head,head-axis*9.-axis.orthogonal()*8.]),Ink.BLACK,4,true)
+						draw_colored_polygon(PackedVector2Array([joint,edge,edge+Vector2(-9,9)]),Color(Color("50643f"),alpha))
+					draw_set_transform(Vector2.ZERO)
+			if count < 4:
+				var next: Vector3 = STALKS[count]
+				var aim := ground + Vector2(next.x-.08*next.y,-next.y-27.)*actor_scale
+				var radius := 25. + 33.*clampf((target_ms-view_ms)/BEAT,0,1)
+				draw_circle(aim,28,Ink.PAPER)
+				draw_arc(aim,radius,0,TAU,48,Ink.RED,3,true)
+				var axis: Vector2 = [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT][count]
+				var head := aim + axis*16.
+				draw_line(aim-axis*15.,head,Ink.BLACK,4,true)
+				draw_polyline(PackedVector2Array([head-axis*9.+axis.orthogonal()*8.,head,head-axis*9.-axis.orthogonal()*8.]),Ink.BLACK,4,true)
 		else:
-			var reach := clampf(1.-(target_ms-view_ms)/BEAT,0,1)
-			var at := ground + Vector2(67.,-size.y*.116)
-			var leaf := at + Vector2((1.-reach)*size.x*.28,-sin(PI*reach)*45.-12.)
-			draw_colored_polygon(PackedVector2Array([leaf-Vector2(19,0),leaf+Vector2(0,-8),leaf+Vector2(25,-6),leaf+Vector2(2,6)]),Color("708244"))
-			Brush.arc_stroke(self,at,48,-1.30,2.55,9 if held else 5,Color("e5b34b"))
+			var at := ground + InkRun.LEAF_CONTACT*fighter.scale
+			if count < 4:
+				var reach := clampf(1.-(target_ms-view_ms)/BEAT,0,1)
+				var leaf := at + Vector2((1.-reach)*size.x*.24,-sin(PI*reach)*size.y*.06)
+				_draw_leaf(leaf,lerpf(-.55,.20,reach),1.)
+			var age := (view_ms-leaf_hit_ms)/240.
+			if age < 1.:
+				var away := at + Vector2(39.*age,-26.*sin(PI*age)+18.*age*age)*fighter.scale
+				_draw_leaf(away,lerpf(.2,2.1,age),1.-smoothstep(.55,1.,age))
 	for i in 4:
 		var at := size * Vector2(.5,.648) + Vector2((i-1.5)*63,0)
 		var hit := response.has(i+4) if phase == Phase.P1_STEP else i < count
@@ -348,3 +389,9 @@ func _draw() -> void:
 		if phase == Phase.P1_STEP and i == 2: draw_line(at-Vector2(9,0),at+Vector2(9,0),color,3,true)
 		else: draw_circle(at,8,color)
 		if posmod(floori(view_ms/BEAT),4) == i: draw_arc(at,21,0,TAU,32,color,3,true)
+
+func _draw_leaf(at: Vector2, angle: float, opacity: float) -> void:
+	draw_set_transform(at,angle,fighter.scale)
+	draw_colored_polygon(PackedVector2Array([Vector2(-12,0),Vector2(-1,-4),Vector2(13,-3),Vector2(1,3)]),Color(Color("6c7b42"),opacity))
+	draw_line(Vector2(-9,0),Vector2(9,-2),Color(Color("434e31"),opacity),1.,true)
+	draw_set_transform(Vector2.ZERO)

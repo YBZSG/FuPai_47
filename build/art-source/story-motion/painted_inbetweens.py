@@ -69,7 +69,7 @@ def interpolate(keys, subdivisions, directory, engine, model, gpu):
 
 def render(action, engine, model, gpu, work, outdir):
     if action == "traveler_depart":
-        raise ValueError("The departure holds eight painted frames. Build it with departure_keys.py.")
+        raise ValueError("Build the painted departure walk with departure_keys.py.")
     keys = Image.open(ART / "portrait_animations" / (action + ".png")).convert("RGBA")
     assert keys.size == (4096, 512)
     cels = [keys.crop((512*i, 0, 512*(i+1), 512)) for i in range(8)]

@@ -55,7 +55,7 @@ const SCENES := {
 			{"speaker": "隐士", "side": "right", "portrait": "hermit", "cg": "", "sfx": "fan", "text": "你方才出刀前，第三拍总要停稳半瞬。这步子，谁教你的？"},
 			{"speaker": "少年", "side": "left", "portrait": "traveler", "pose": "leaf", "cg": "", "sfx": "", "text": "我阿公。小时候我性子急，他总叫我第三拍停下来等等他。"},
 			{"speaker": "隐士", "side": "right", "portrait": "hermit", "cg": "", "sfx": "", "text": "好步子。不过山下官道那帮挑粮的乡亲，平时这会儿早过桥了，今儿却连一声扁担响也没听见。"},
-			{"speaker": "少年", "side": "left", "portrait": "traveler", "pose": "depart", "cg": "", "sfx": "steps", "text": "山下怕是出事了。晚辈告辞，这就去桥头看看。"},
+			{"speaker": "少年", "side": "left", "portrait": "traveler", "after_pose": "depart", "after_sfx": "steps", "cg": "", "sfx": "", "text": "山下怕是出事了。晚辈告辞，这就去桥头看看。"},
 		],
 	},
 	"ch1_bridge_intro": {
@@ -73,7 +73,7 @@ const SCENES := {
 			{"speaker": "挑担人", "side": "right", "portrait": "porter", "pose": "thanks", "cg": "", "sfx": "", "text": "多亏小哥搭手！这是外县官仓特拨过来救急的，一半留给附近遭灾的乡亲，剩下的还要赶送永昌堡。"},
 			{"speaker": "少年", "side": "left", "portrait": "traveler", "pose": "ask", "cg": "", "sfx": "", "text": "方才趁乱被他们抢走多少？"},
 			{"speaker": "挑担人", "side": "right", "portrait": "porter", "pose": "point", "cg": "", "sfx": "", "text": "前头四五袋给拖进西山了。过了木栅就是流寇窝，山路难走得很。"},
-			{"speaker": "少年", "side": "left", "portrait": "traveler", "pose": "depart", "cg": "", "sfx": "steps", "text": "地上还挂着片沾泥的碎袋布，脚印一直朝山上去了。大叔你先领乡亲过桥，山上那几袋，我去追回来。"},
+			{"speaker": "少年", "side": "left", "portrait": "traveler", "after_pose": "depart", "after_sfx": "steps", "cg": "", "sfx": "", "text": "地上还挂着片沾泥的碎袋布，脚印一直朝山上去了。大叔你先领乡亲过桥，山上那几袋，我去追回来。"},
 		],
 	},
 	"ch2_stockade_intro": {
@@ -90,7 +90,7 @@ const SCENES := {
 			{"speaker": "赶车人", "side": "right", "portrait": "driver", "pose": "rope", "cg": "", "sfx": "rope", "text": "多谢小哥割绳松绑！我从上游赶粮车走了两天，半路给他们扣在棚屋里……桥上那些挑担的乡亲没事吧？"},
 			{"speaker": "少年", "side": "left", "portrait": "traveler", "pose": "ask", "cg": "", "sfx": "", "text": "桥已经通了，乡亲都平安。寨里剩下的这些粮，你们能抬下山吗？"},
 			{"speaker": "赶车人", "side": "right", "portrait": "driver", "cg": "", "sfx": "", "text": "能！帮我把里屋那两个伙计也解开，他们熟近路。只是天黑前，已有几车粮给拖去县城夜街了，说是经后门进去，有个短刀客专门在那儿接应！"},
-			{"speaker": "少年", "side": "left", "portrait": "traveler", "pose": "depart", "cg": "", "sfx": "cloth", "text": "好，你们带粮回桥头，顺道托人往下一站报个平安。夜城那几车，我接着追。"},
+			{"speaker": "少年", "side": "left", "portrait": "traveler", "after_pose": "depart", "after_sfx": "cloth", "cg": "", "sfx": "", "text": "好，你们带粮回桥头，顺道托人往下一站报个平安。夜城那几车，我接着追。"},
 		],
 	},
 	"ch3_lantern_intro": {
