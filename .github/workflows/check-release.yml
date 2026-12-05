@@ -1,0 +1,22 @@
+name: Verify FuPai downloads
+on:
+  push:
+    branches: [cde/verify-054-downloads]
+    paths: ['restore.py', '.github/workflows/check-release.yml']
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [Godot-source.zip, Art-source.zip, H5.zip, Android.apk]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 restore.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ matrix.kind }}
