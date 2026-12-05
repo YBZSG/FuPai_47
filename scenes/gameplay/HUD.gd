@@ -15,6 +15,8 @@ signal auto_fever_toggled()
 
 const HP_SEGMENTS: int = 10
 const MenuLayout := preload("res://scenes/menu/MenuLayout.gd")
+const STAGE_PAPER := preload("res://scenes/gameplay/StagePaper.gdshader")
+const BRUSH_TINT := preload("res://scenes/menu/BrushTint.gdshader")
 
 var _hp_ratio: float = 1.0
 var _fever_energy: float = 0.0
@@ -44,8 +46,9 @@ var _diff_btn: Button = null
 var _fever_mode_btn: Button = null
 var _fever_orb: Control = null
 
-var _pause_panel: PanelContainer = null
-var _modal_panel: PanelContainer = null
+var _pause_panel: Control
+var _modal_panel: Control
+var _result_column: VBoxContainer
 var _modal_title: Label = null
 var _modal_body: Label = null
 var _modal_practice_btn: Button = null
@@ -57,11 +60,14 @@ var _pause_practice: Button
 var _next: Button
 var _casket: RewardCasket
 var _casket_film: Tween
+var _open_casket_btn: Button
+var _reward_title: Label
 var _reward_detail: Label
 var _result_home: Button
-var _practice_panel: PanelContainer
+var _practice_panel: Control
 var _stage_label: Label
 var _curtain: ColorRect
+var _paper_mist := ShaderMaterial.new()
 var _hint: Label
 var _lamp_rack := Control.new()
 var _boat_gauge := Control.new()
@@ -115,6 +121,12 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	var performance := Control.new()
+	performance.name = "Performance"
+	performance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(performance)
+	performance.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	if GameManager.endless:
 		_blood_edges = ColorRect.new()
 		_blood_edges.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -123,7 +135,7 @@ func _build_ui() -> void:
 		shade.shader = preload("res://scenes/gameplay/EndlessLowHealth.gdshader")
 		_blood_edges.material = shade
 		_blood_edges.hide()
-		root.add_child(_blood_edges)
+		performance.add_child(_blood_edges)
 
 	# 安全区外边距
 	var safe_rect: Rect2i = DisplayServer.get_display_safe_area()
@@ -137,7 +149,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_right", 36)
 	margin.add_theme_constant_override("margin_top", margin_t)
 	margin.add_theme_constant_override("margin_bottom", 28)
-	root.add_child(margin)
+	performance.add_child(margin)
 
 	# 顶栏
 	var top_bar: HBoxContainer = HBoxContainer.new()
@@ -155,14 +167,6 @@ func _build_ui() -> void:
 	_pause_btn.add_theme_color_override("font_outline_color",Color("#f6efdfdf"))
 	_pause_btn.pressed.connect(_on_pause_pressed)
 	top_bar.add_child(_pause_btn)
-
-	_diff_btn = _create_ink_button("难度: 侠士")
-	_diff_btn.pressed.connect(func() -> void: difficulty_cycled.emit())
-	top_bar.add_child(_diff_btn)
-
-	_fever_mode_btn = _create_ink_button("斩: 自动")
-	_fever_mode_btn.pressed.connect(func() -> void: auto_fever_toggled.emit())
-	top_bar.add_child(_fever_mode_btn)
 
 	# 中间：10格血条 + 乐句与四拍提示
 	var center_box: VBoxContainer = VBoxContainer.new()
@@ -262,7 +266,7 @@ func _build_ui() -> void:
 	# 中央判定飘字
 	_judge_label = InkVerdict.new()
 	_judge_label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	root.add_child(_judge_label)
+	performance.add_child(_judge_label)
 	_judge_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_judge_label.anchor_top = .24
 	_judge_label.anchor_bottom = .24
@@ -277,7 +281,7 @@ func _build_ui() -> void:
 	_judge_label.material = _judge_ink
 	_judge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_judge_detail_label = Label.new()
-	root.add_child(_judge_detail_label)
+	performance.add_child(_judge_detail_label)
 	_judge_detail_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_judge_detail_label.anchor_top = .24
 	_judge_detail_label.anchor_bottom = .24
@@ -293,7 +297,7 @@ func _build_ui() -> void:
 	var hint_label: Label = Label.new()
 	_hint = hint_label
 	var hints := CenterContainer.new()
-	root.add_child(hints)
+	performance.add_child(hints)
 	hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hints.offset_top = -65.0
 	hints.offset_bottom = -14.0
@@ -328,149 +332,229 @@ func _build_ui() -> void:
 	_fever_orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fever_orb.draw.connect(_draw_fever_orb)
 	_fever_orb.gui_input.connect(_on_fever_orb_gui_input)
-	root.add_child(_fever_orb)
+	performance.add_child(_fever_orb)
 
-	# 暂停遮罩弹窗
+	# 暖雾之上承载暂停、练习与关底界面。
 	_curtain = ColorRect.new()
-	_curtain.color = Color("#17272166")
+	_paper_mist.shader = STAGE_PAPER
+	_paper_mist.set_shader_parameter("paper_color", MenuLayout.PAPER_MIST)
+	_curtain.material = _paper_mist
 	root.add_child(_curtain)
 	_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_curtain.hide()
-	_pause_panel = _build_center_panel(root, "歇一拍", "")
-	_pause_panel.add_theme_stylebox_override("panel", MenuLayout.paper_panel())
-	_pause_panel.offset_left = -367
-	_pause_panel.offset_right = 367
-	var p_vbox: VBoxContainer = _pause_panel.get_child(0) as VBoxContainer
-	_resume_btn = _create_ink_button("继续游玩")
-	_resume_btn.pressed.connect(_on_pause_pressed)
-	p_vbox.add_child(_resume_btn)
-	var settings_row := VBoxContainer.new()
-	settings_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	p_vbox.add_child(settings_row)
-	settings_row.visible = not GameManager.editor_preview
-	_diff_btn.reparent(settings_row)
-	_fever_mode_btn.reparent(settings_row)
-	var water_quality := _create_ink_button(GameManager.water_quality_caption())
-	water_quality.pressed.connect(func() -> void:
-		GameManager.cycle_water_quality()
-		water_quality.text = GameManager.water_quality_caption())
-	settings_row.add_child(water_quality)
-	top_bar.move_child(_pause_btn,0)
-	_stage_label.reparent(p_vbox)
-	p_vbox.move_child(_stage_label, 1)
-	_stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stage_label.add_theme_font_override("font", MenuLayout.BODY)
-	var pause_rule := ColorRect.new()
-	pause_rule.color = MenuLayout.RED
-	pause_rule.custom_minimum_size = Vector2(52, 3)
-	pause_rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	pause_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p_vbox.add_child(pause_rule)
-	p_vbox.move_child(pause_rule, 2)
+	_curtain.visibility_changed.connect(func() -> void:
+		performance.modulate.a = .30 if _curtain.visible else 1.0)
+	_build_pause_menu(root)
+	_build_result_menu(root)
+
 	sub_info.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_hp_bar_container.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var abilities := HBoxContainer.new()
 	abilities.alignment = BoxContainer.ALIGNMENT_CENTER
-	abilities.add_theme_constant_override("separation",18)
+	abilities.add_theme_constant_override("separation", 18)
 	top_bar.add_child(abilities)
-	top_bar.move_child(score_box,-1)
-	for chapter in range(1,4):
-		if not GameManager.has_art(chapter+1): continue
+	top_bar.move_child(score_box, -1)
+	for chapter in range(1, 4):
+		if not GameManager.has_art(chapter + 1):
+			continue
 		var seal := TextureRect.new()
 		seal.texture = Campaign.seal_prints[chapter]
 		seal.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		seal.custom_minimum_size = Vector2(50,50)
+		seal.custom_minimum_size = Vector2(50, 50)
 		seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		seal.accessibility_name = Campaign.REWARDS[chapter]
 		abilities.add_child(seal)
-	var restart_btn: Button = _create_ink_button("重试这段" if GameManager.editor_preview else "从关首重试")
-	restart_btn.pressed.connect(func() -> void: retry_requested.emit())
-	p_vbox.add_child(restart_btn)
-	_pause_practice = _create_ink_button("乐句练习")
+
+
+func _build_pause_menu(root: Control) -> void:
+	_pause_panel = _stage_panel(root, "PauseMenu", 390.0, .126)
+	var column := _pause_panel.get_child(0) as VBoxContainer
+	var heading := MenuLayout.label("歇一拍", 98, MenuLayout.TEXT, true)
+	column.add_child(heading)
+	_add_cinnabar_mark(heading)
+	_stage_label.reparent(column)
+	_stage_label.add_theme_font_override("font", Ink.BRUSH)
+	_stage_label.add_theme_font_size_override("font_size", 40)
+	_stage_label.add_theme_color_override("font_color", MenuLayout.TEXT)
+	MenuLayout.space(column, 24)
+	_resume_btn = _stage_action("继续游玩", 322.0)
+	_resume_btn.pressed.connect(_on_pause_pressed)
+	column.add_child(_resume_btn)
+	MenuLayout.space(column, 18)
+
+	var settings := VBoxContainer.new()
+	settings.visible = not GameManager.editor_preview
+	settings.add_theme_constant_override("separation", 0)
+	column.add_child(settings)
+	_diff_btn = _pause_setting(settings, "难度", GameManager.get_difficulty_name())
+	_diff_btn.pressed.connect(func() -> void: difficulty_cycled.emit())
+	_fever_mode_btn = _pause_setting(settings, "斩意", "自动")
+	_fever_mode_btn.pressed.connect(func() -> void: auto_fever_toggled.emit())
+	var water := _pause_setting(settings, "水面画质", _water_quality_value())
+	water.pressed.connect(func() -> void:
+		GameManager.cycle_water_quality()
+		water.text = _water_quality_value())
+
+	MenuLayout.space(column, 30)
+	var restart := _stage_action("重试这段" if GameManager.editor_preview else "从关首重试", 250.0, true)
+	restart.pressed.connect(func() -> void: retry_requested.emit())
+	column.add_child(restart)
+	_pause_practice = _stage_action("乐句练习", 250.0, true)
 	_pause_practice.pressed.connect(func() -> void: practice_requested.emit())
-	p_vbox.add_child(_pause_practice)
-	var leave := _create_ink_button("返回编排器" if GameManager.editor_preview else "返回行卷")
+	column.add_child(_pause_practice)
+	var leave := _stage_action("返回编排器" if GameManager.editor_preview else "返回行卷", 250.0, true)
 	leave.pressed.connect(GameManager.return_home)
-	p_vbox.add_child(leave)
-	for button: Button in [_resume_btn, _diff_btn, _fever_mode_btn, water_quality, restart_btn, _pause_practice, leave]:
-		button.custom_minimum_size.x = 310
-		button.add_theme_stylebox_override("focus", Ink.brush_fill(.95))
-		button.add_theme_color_override("font_color", MenuLayout.TEXT)
-		button.add_theme_color_override("font_focus_color", MenuLayout.PAPER)
-	_pause_panel.visible = false
+	column.add_child(leave)
+	_pause_panel.hide()
 
-	# 战败 / 结算弹窗
-	_modal_panel = _build_center_panel(root, "胜负已分", "")
-	var m_vbox: VBoxContainer = _modal_panel.get_child(0) as VBoxContainer
-	_modal_title = m_vbox.get_child(0) as Label
-	_modal_body = m_vbox.get_child(1) as Label
-	_retry_btn = _create_ink_button("重试这段" if GameManager.editor_preview else "从关首重试")
-	_retry_btn.pressed.connect(func() -> void: retry_requested.emit())
-	m_vbox.add_child(_retry_btn)
-	_modal_practice_btn = _create_ink_button("乐句练习")
-	_modal_practice_btn.pressed.connect(func() -> void: practice_requested.emit())
-	m_vbox.add_child(_modal_practice_btn)
-	_casket = RewardCasket.new()
-	_casket.custom_minimum_size = Vector2(258,164)
-	_casket.pressed.connect(_open_chest)
-	m_vbox.add_child(_casket)
-	m_vbox.move_child(_casket,2)
-	_casket.hide()
-	_reward_detail = Ink.label("",24,Ink.SOFT)
+
+func _build_result_menu(root: Control) -> void:
+	_modal_panel = _stage_panel(root, "ResultMenu", 530.0, .188)
+	_result_column = _modal_panel.get_child(0) as VBoxContainer
+	_modal_title = MenuLayout.label("胜负已分", 72, MenuLayout.TEXT, true)
+	_result_column.add_child(_modal_title)
+	_reward_title = MenuLayout.label("", 96, MenuLayout.TEXT, true)
+	_result_column.add_child(_reward_title)
+	_add_cinnabar_mark(_reward_title)
+	_reward_title.hide()
+	_reward_detail = MenuLayout.label("", 32, MenuLayout.TEXT, true)
 	_reward_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reward_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	m_vbox.add_child(_reward_detail)
-	m_vbox.move_child(_reward_detail,3)
+	_result_column.add_child(_reward_detail)
 	_reward_detail.hide()
-	_next = Ink.button("继续行路", true)
+
+	_modal_body = MenuLayout.label("", 25, MenuLayout.SUBTLE)
+	_modal_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_result_column.add_child(_modal_body)
+	_modal_body.hide()
+
+	var space := Control.new()
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_result_column.add_child(space)
+	_open_casket_btn = _stage_action("开匣", 352.0)
+	_open_casket_btn.pressed.connect(_open_chest)
+	_result_column.add_child(_open_casket_btn)
+	_open_casket_btn.hide()
+	_next = _stage_action("继续行路", 352.0)
 	_next.pressed.connect(func() -> void: next_requested.emit())
-	m_vbox.add_child(_next)
+	_result_column.add_child(_next)
 	_next.hide()
-	_result_home = _create_ink_button("返回编排器" if GameManager.editor_preview else "返回行卷")
+
+	var other_actions := HBoxContainer.new()
+	other_actions.add_theme_constant_override("separation", 10)
+	_result_column.add_child(other_actions)
+	_retry_btn = _stage_action("重试这段" if GameManager.editor_preview else "从关首重试", 235.0, true)
+	_retry_btn.pressed.connect(func() -> void: retry_requested.emit())
+	other_actions.add_child(_retry_btn)
+	_result_home = _stage_action("返回编排器" if GameManager.editor_preview else "返回行卷", 220.0, true)
 	_result_home.pressed.connect(GameManager.return_home)
-	m_vbox.add_child(_result_home)
-	_modal_panel.visible = false
+	other_actions.add_child(_result_home)
+	_modal_practice_btn = _stage_action("乐句练习", 250.0, true)
+	_modal_practice_btn.pressed.connect(func() -> void: practice_requested.emit())
+	_result_column.add_child(_modal_practice_btn)
+
+	_casket = RewardCasket.new()
+	_casket.name = "Casket"
+	_casket.pressed.connect(_open_chest)
+	_modal_panel.add_child(_casket)
+	_casket.anchor_left = .486
+	_casket.anchor_right = .486
+	_casket.anchor_top = .52
+	_casket.anchor_bottom = .52
+	_casket.offset_left = -315.0
+	_casket.offset_right = 315.0
+	_casket.offset_top = -212.0
+	_casket.offset_bottom = 246.0
+	_casket.hide()
+	_modal_panel.hide()
 
 
-func _build_center_panel(parent: Control, title_text: String, body_text: String) -> PanelContainer:
-	var panel: PanelContainer = PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.offset_left = -389
-	panel.offset_right = 389
-	panel.offset_top = -390
-	panel.offset_bottom = 390
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	panel.add_theme_stylebox_override("panel",Ink.folio())
-	parent.add_child(panel)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 16)
-	panel.add_child(vbox)
-
-	var title: Label = Label.new()
-	title.text = title_text
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font",Ink.BRUSH)
-	title.add_theme_font_size_override("font_size", 56)
-	title.add_theme_color_override("font_color", Color(0.12, 0.12, 0.14, 1.0))
-	vbox.add_child(title)
-
-	var body: Label = Label.new()
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.text = body_text
-	body.visible = not body_text.is_empty()
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.add_theme_font_size_override("font_size", 22)
-	body.add_theme_color_override("font_color", Color(0.24, 0.22, 0.20, 1.0))
-	vbox.add_child(body)
-
+func _stage_panel(root: Control, panel_name: String, width: float, top: float) -> Control:
+	var panel := Control.new()
+	panel.name = panel_name
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	column.anchor_left = .054
+	column.anchor_right = .054
+	column.anchor_top = top
+	column.anchor_bottom = .862
+	column.offset_right = width
+	if OS.has_feature("mobile"):
+		var apply_insets := func() -> void:
+			var safe := DisplayServer.get_display_safe_area()
+			var scale_to_ui := panel.get_viewport_rect().size / Vector2(get_window().size)
+			column.offset_left = maxf(0.0, safe.position.x * scale_to_ui.x - panel.size.x * column.anchor_left)
+			column.offset_top = maxf(0.0, safe.position.y * scale_to_ui.y - panel.size.y * top)
+			column.offset_right = column.offset_left + width
+		panel.resized.connect(apply_insets)
+		apply_insets.call()
 	return panel
+
+
+func _add_cinnabar_mark(heading: Label) -> void:
+	heading.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var brush := AtlasTexture.new()
+	brush.atlas = Ink.SWIPE
+	brush.region = Ink.brush_fill().region_rect
+	brush.filter_clip = true
+	var stroke := TextureRect.new()
+	stroke.texture = brush
+	stroke.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stroke.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stroke.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	stroke.offset_left = 12.0
+	stroke.offset_right = 102.0
+	stroke.offset_top = 31.0
+	stroke.offset_bottom = 44.0
+	stroke.rotation_degrees = -23.0
+	var ink := ShaderMaterial.new()
+	ink.shader = BRUSH_TINT
+	stroke.material = ink
+	stroke.self_modulate = MenuLayout.RED
+	heading.add_child(stroke)
+
+
+func _stage_action(words: String, width: float, align_left := false) -> Button:
+	var button := MenuLayout.action(words)
+	button.custom_minimum_size = Vector2(width, 57 if align_left else 70)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT if align_left else HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_stylebox_override("focus", Ink.brush_fill(.95))
+	button.add_theme_color_override("font_focus_color", MenuLayout.PAPER)
+	return button
+
+
+func _pause_setting(parent: VBoxContainer, title: String, value: String) -> Button:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	parent.add_child(row)
+	var caption := MenuLayout.label(title, 35, MenuLayout.TEXT, true)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(caption)
+
+	var button := MenuLayout.action(value)
+	button.accessibility_description = title
+	button.custom_minimum_size = Vector2(188, 58)
+	button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var clear := StyleBoxEmpty.new()
+	clear.set_content_margin_all(4)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		button.add_theme_stylebox_override(state, clear)
+	button.add_theme_color_override("font_hover_color", MenuLayout.RED)
+	button.add_theme_color_override("font_pressed_color", MenuLayout.RED)
+	row.add_child(button)
+	MenuLayout.rule(parent)
+	return button
+
+
+func _water_quality_value() -> String:
+	return GameManager.water_quality_caption().trim_prefix("水面画质　")
 
 
 func _create_ink_button(label_text: String) -> Button:
@@ -626,7 +710,7 @@ func show_defeat_modal() -> void:
 	_curtain.show()
 	_modal_panel.visible = true
 	_retry_btn.grab_focus()
-	Ink.unfold(_modal_panel)
+	Ink.unfold(_result_column)
 
 
 func show_clear_modal(score: int, max_combo: int, perfects: int, goods: int, misses: int) -> void:
@@ -637,16 +721,16 @@ func show_clear_modal(score: int, max_combo: int, perfects: int, goods: int, mis
 	_modal_practice_btn.visible = false
 	_modal_panel.visible = true
 	if GameManager.editor_preview: _result_home.grab_focus()
-	Ink.unfold(_modal_panel)
+	Ink.unfold(_result_column)
 
 
 func _refresh_mode_buttons() -> void:
 	if _diff_btn != null:
 		_diff_btn.disabled = GameManager.endless
-		_diff_btn.text = "难度　%s" % GameManager.get_difficulty_name()
+		_diff_btn.text = GameManager.get_difficulty_name()
 	if _fever_mode_btn != null:
 		_fever_mode_btn.disabled = GameManager.has_endless_mod("lone_blade")
-		_fever_mode_btn.text = "孤刀　手动斩意" if _fever_mode_btn.disabled else ("斩意　自动" if GameManager.auto_fever else "斩意　手动")
+		_fever_mode_btn.text = "孤刀 · 手动" if _fever_mode_btn.disabled else ("自动" if GameManager.auto_fever else "手动")
 
 
 func _update_fever_orb_mouse_filter() -> void:
@@ -693,7 +777,7 @@ func _on_pause_pressed() -> void:
 	_pause_panel.visible = _is_paused
 	if _is_paused:
 		_resume_btn.grab_focus()
-		Ink.unfold(_pause_panel)
+		Ink.unfold(_pause_panel.get_child(0) as Control)
 	_curtain.visible = _is_paused
 	pause_toggled.emit(_is_paused)
 
@@ -912,7 +996,8 @@ func show_reward(first: bool, index: int, story_follows: bool = false) -> void:
 	if first:
 		_casket.chapter = index
 		_casket.show()
-		_casket.grab_focus()
+		_open_casket_btn.show()
+		_open_casket_btn.grab_focus()
 	else:
 		_modal_body.text += "\n已藏符印　%s" % Campaign.REWARDS[index]
 		if _next.visible: _next.grab_focus()
@@ -924,61 +1009,80 @@ func resume_result(index: int) -> void:
 	_next.grab_focus()
 
 func _open_chest() -> void:
-	if _casket.disabled: return
+	if _casket.disabled:
+		return
 	_casket.disabled = true
-	_casket.focus_mode = Control.FOCUS_NONE
 	_casket.mouse_default_cursor_shape = Control.CURSOR_ARROW
-	var siblings: Array[Control] = []
-	for item: Control in _casket.get_parent().get_children():
-		if item != _casket and item.visible:
-			siblings.append(item)
+	_open_casket_btn.hide()
+	var visible_controls: Array[Control] = []
+	for item: Control in _result_column.get_children():
+		if item.visible:
+			visible_controls.append(item)
 			item.hide()
 	_casket.screening = true
 	_casket.caption = ""
-	_casket.custom_minimum_size = Vector2(550,455)
-	Ink.sound(_casket,"page")
+	Ink.sound(_casket, "page")
 	_casket_film = _casket.create_tween()
-	_casket_film.tween_property(_casket,"opened",1.0,float(RewardCasket.FRAMES)/RewardCasket.FPS)
-	_casket_film.parallel().tween_callback(Ink.sound.bind(_casket,"seal")).set_delay(19.0/RewardCasket.FPS)
+	_casket_film.tween_property(_casket, "opened", 1.0, float(RewardCasket.FRAMES) / RewardCasket.FPS)
+	_casket_film.parallel().tween_method(func(amount: float) -> void:
+		_paper_mist.set_shader_parameter("reward_light", amount), 0.0, 1.0, .90).set_delay(.36)
+	_casket_film.parallel().tween_callback(Ink.sound.bind(_casket, "seal")).set_delay(19.0 / RewardCasket.FPS)
 	_casket_film.tween_callback(func() -> void: _casket.caption = Campaign.REWARDS[_casket.chapter])
-	_casket_film.tween_property(_casket,"unfolded",1.0,.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_casket_film.tween_property(_casket, "unfolded", 1.0, .32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_casket_film.tween_interval(.53)
 	_casket_film.tween_callback(func() -> void:
 		_casket.screening = false
-		_casket.custom_minimum_size = Vector2(258,164)
-		for item in siblings: item.show()
+		for item: Control in visible_controls:
+			item.show()
+		_modal_title.add_theme_font_size_override("font_size", 46)
+		_reward_title.text = _casket.caption
+		_reward_title.show()
 		_reward_detail.text = Campaign.REWARD_DETAILS[_casket.chapter]
 		_reward_detail.show()
-		if _next.visible: _next.grab_focus()
+		if _next.visible:
+			_next.grab_focus()
 		reward_revealed.emit())
+
 
 func show_practice(phrases: Array[Dictionary], last: int) -> void:
 	_pause_panel.hide()
 	_modal_panel.hide()
 	_curtain.show()
-	_practice_panel = _build_center_panel($RootControl, "乐句练习", "")
-	_practice_panel.add_theme_stylebox_override("panel", MenuLayout.paper_panel())
-	Ink.unfold(_practice_panel)
-	var col := _practice_panel.get_child(0) as VBoxContainer
+	_practice_panel = _stage_panel($RootControl, "PracticeMenu", 450.0, .155)
+	var column := _practice_panel.get_child(0) as VBoxContainer
+	var title := MenuLayout.label("乐句练习", 78, MenuLayout.TEXT, true)
+	column.add_child(title)
+	_add_cinnabar_mark(title)
+	MenuLayout.space(column, 34)
 	var choice := OptionButton.new()
-	choice.custom_minimum_size.y = 60
-	for i in range(last + 1):
-		choice.add_item(str(phrases[i]["name"]))
+	for index in range(last + 1):
+		choice.add_item(str(phrases[index]["name"]))
 	choice.select(last)
-	col.add_child(choice)
-	choice.grab_focus()
 	var speed := OptionButton.new()
-	for rate: String in ["原速　1.00×","慢练　0.75×","拆拍　0.50×"]:
+	for rate: String in ["原速　1.00×", "慢练　0.75×", "拆拍　0.50×"]:
 		speed.add_item(rate)
 	speed.select(1)
-	speed.custom_minimum_size.y = 60
-	col.add_child(speed)
-	var start := Ink.button("开始循环", true)
-	start.pressed.connect(func() -> void: practice_selected.emit(choice.selected, [1.0,0.75,0.5][speed.selected]))
-	col.add_child(start)
-	var back := Ink.button("返回")
+	for selector: OptionButton in [choice, speed]:
+		selector.custom_minimum_size.y = 70
+		selector.add_theme_font_override("font", MenuLayout.BODY)
+		selector.add_theme_font_size_override("font_size", 32)
+		selector.add_theme_color_override("font_color", MenuLayout.TEXT)
+		selector.add_theme_color_override("font_focus_color", MenuLayout.TEXT)
+		var surface := Ink.box(Color(MenuLayout.PAPER_BACKGROUND, .66), Color("#a89675"))
+		for state: String in ["normal", "hover", "pressed"]:
+			selector.add_theme_stylebox_override(state, surface)
+		selector.add_theme_stylebox_override("focus", MenuLayout.focus_line())
+		column.add_child(selector)
+	choice.grab_focus()
+	MenuLayout.space(column, 18)
+	var start := _stage_action("开始循环", 322.0)
+	start.pressed.connect(func() -> void: practice_selected.emit(choice.selected, [1.0, 0.75, 0.5][speed.selected]))
+	column.add_child(start)
+	var back := _stage_action("返回", 200.0, true)
 	back.pressed.connect(_close_practice)
-	col.add_child(back)
+	column.add_child(back)
+	Ink.unfold(column)
+
 
 func _close_practice() -> void:
 	_practice_panel.hide()

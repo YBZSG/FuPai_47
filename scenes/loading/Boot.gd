@@ -19,7 +19,7 @@ var _ink_material := ShaderMaterial.new()
 
 func _ready() -> void:
 	$Paper.color = Layout.PAPER_BACKGROUND
-	$Backdrop/InkRiver.self_modulate = Layout.COVER_TINT
+	$Backdrop/InkRiver.self_modulate = Layout.IDLE_TINT
 	%Enter.pressed.connect(_enter_game)
 	%Enter.grab_focus()
 	_ink_material.shader = SPLASH_SHADER

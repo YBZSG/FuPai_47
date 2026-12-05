@@ -6,8 +6,10 @@ const SUBTLE := Color("#5b5b53")
 const INACTIVE := Color("#77776c")
 const RED := Color("#963d2e")
 const PAPER := Color("#faf8f1")
-const PAPER_BACKGROUND := Color("#f1eee6")
-const COVER_TINT := Color(1.027, 1.014, .978, 1.0)
+const PAPER_BACKGROUND := Color("#eee6d6")
+const PAPER_MIST := Color("#e3dbc9")
+const COVER_TINT := Color(1.055, 1.014, .918, 1.0)
+const IDLE_TINT := Color(.986, .951, .900, 1.0)
 
 
 static func column(parent: Control, left: float, right: float, top: float) -> VBoxContainer:
@@ -44,18 +46,6 @@ static func rule(parent: Container) -> void:
 	separator.add_theme_stylebox_override("separator", line)
 	separator.add_theme_constant_override("separation", 2)
 	parent.add_child(separator)
-
-
-static func paper_panel() -> StyleBoxFlat:
-	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color(PAPER_BACKGROUND, .96)
-	paper.border_color = Color("#dad3c4")
-	paper.set_border_width_all(1)
-	paper.set_corner_radius_all(4)
-	paper.shadow_color = Color(TEXT, .24)
-	paper.shadow_size = 15
-	paper.set_content_margin_all(48)
-	return paper
 
 
 static func focus_line() -> StyleBoxFlat:
