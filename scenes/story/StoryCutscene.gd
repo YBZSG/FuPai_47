@@ -20,7 +20,6 @@ enum Departure { NONE, WAITING_FOR_VOICE, WALKING, OFFSTAGE }
 @onready var counter: Label = $Frame/Paper/Counter
 @onready var title: Label = $Frame/Title
 @onready var caption: Label = $Frame/EndPaper/Caption
-var unlock: Label
 @onready var voice: AudioStreamPlayer = $Voice
 @onready var ambience: AudioStreamPlayer = $Ambience
 @onready var foley: AudioStreamPlayer = $Foley
@@ -321,7 +320,6 @@ func _turn_page() -> void:
 			frame.add_child(ending)
 			caption = ending.get_node("Caption")
 			caption.text = scene["transition_caption"]
-			unlock = ending.get_node("Unlock")
 			_ending_results = ending.get_node("Results")
 			_ending_results.pressed.connect(_finish.bind(false))
 			_ending_results.grab_focus()

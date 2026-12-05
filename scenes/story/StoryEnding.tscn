@@ -63,19 +63,6 @@ theme_override_font_sizes/font_size = 150
 theme_override_colors/font_color = Color(0.105, 0.122, 0.115, 1)
 vertical_alignment = 1
 
-[node name="Unlock" type="Label" parent="."]
-anchor_left = 0.083
-anchor_right = 0.083
-anchor_top = 0.566
-anchor_bottom = 0.566
-offset_right = 400.0
-offset_bottom = 62.0
-theme_override_fonts/font = ExtResource("4")
-theme_override_font_sizes/font_size = 39
-theme_override_colors/font_color = Color(0.224, 0.267, 0.233, 1)
-text = "无尽模式已解锁"
-vertical_alignment = 1
-
 [node name="Results" type="Button" parent="."]
 anchor_left = 0.083
 anchor_right = 0.083
