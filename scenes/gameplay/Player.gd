@@ -438,7 +438,6 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if state == ActionState.DEFEAT:
 		tint = Color("#e8e0cd")
-		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
 	var finish := 1.-(1.-salute_step)*SALUTE_STEP_MS/SALUTE_PAINT_MS
 	if saluting and state==ActionState.RUN:

@@ -2,6 +2,10 @@ extends Control
 
 const HOME_COVER := preload("res://assets/art/menu_cover.jpg")
 const COVER_TITLE_CENTER_X := .48
+const MOBILE_WORDMARK_CENTER := Vector2(785.5, 273.0)
+const MOBILE_RING_DIAMETER := 550.0
+const INK_RING := preload("res://assets/art/ink_circle.png")
+const COVER_WORDMARK := preload("res://scenes/loading/CoverWordmark.tscn")
 const MOBILE_MENU := "菜单"
 const MOBILE_HOME_INK := preload("res://assets/art/menu_ink_oval.tres")
 const Layout := preload("res://scenes/menu/MenuLayout.gd")
@@ -22,6 +26,8 @@ var sheet := BoxContainer.new()
 var mobile := GameManager.uses_touch_ui()
 var mobile_menu_button := Ink.button(MOBILE_MENU)
 var bg := TextureRect.new()
+var _mobile_title_ring: Node2D
+var _mobile_wordmark: TextureRect
 var beat_hint: Label
 var taps: Array[float] = []
 var landscape_ink := ShaderMaterial.new()
@@ -38,6 +44,22 @@ func _ready() -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if mobile:
+		_mobile_title_ring = Node2D.new()
+		_mobile_title_ring.name = "TitleRing"
+		add_child(_mobile_title_ring)
+		_mobile_title_ring.hide()
+		var stroke := Sprite2D.new()
+		stroke.texture = INK_RING
+		stroke.modulate.a = .24
+		_mobile_title_ring.add_child(stroke)
+		var start := deg_to_rad(-24.0)
+		stroke.rotation = start
+		stroke.create_tween().set_loops().tween_property(stroke, "rotation", start + TAU, 8.0).from(start)
+		_mobile_wordmark = COVER_WORDMARK.instantiate() as TextureRect
+		_mobile_wordmark.self_modulate = Layout.COVER_TINT
+		add_child(_mobile_wordmark)
+		_mobile_wordmark.hide()
 	add_child(mount)
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mount.add_child(panel)
@@ -106,6 +128,23 @@ func _position_mobile_controls() -> void:
 	page_root.offset_top = top_inset
 	page_root.offset_right = -right_inset
 	page_root.offset_bottom = -maxf(screen.y - safe.end.y, 0.0) * ui_scale.y
+	if bg.texture == HOME_COVER:
+		_fit_mobile_cover()
+
+func _fit_mobile_cover() -> void:
+	# The wordmark is painted into the cover a little left of the image midpoint.
+	var cover_scale := maxf(size.x / (2.0 * MOBILE_WORDMARK_CENTER.x), size.y / HOME_COVER.get_height())
+	var cover_size := HOME_COVER.get_size() * cover_scale
+	var center_y := size.y * (.392 if _page_title.is_empty() else .275)
+	var top := clampf(center_y - MOBILE_WORDMARK_CENTER.y * cover_scale, size.y - cover_size.y, 0.0)
+	bg.size = cover_size
+	bg.position = Vector2(size.x * .5 - MOBILE_WORDMARK_CENTER.x * cover_scale, top)
+	_mobile_title_ring.position = bg.position + MOBILE_WORDMARK_CENTER * cover_scale
+	var diameter := minf(MOBILE_RING_DIAMETER * cover_scale, _mobile_title_ring.position.y * 1.94)
+	_mobile_title_ring.scale = Vector2.ONE * (diameter / INK_RING.get_width())
+	var wordmark_rect := (_mobile_wordmark.texture as AtlasTexture).region
+	_mobile_wordmark.position = bg.position + wordmark_rect.position * cover_scale
+	_mobile_wordmark.size = wordmark_rect.size * cover_scale
 
 func _page(heading: String, back: Callable = Callable()) -> void:
 	var selected := get_viewport().gui_get_focus_owner()
@@ -120,6 +159,16 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	bg.flip_h = not on_cover
 	bg.material = null if on_cover else landscape_ink
 	bg.self_modulate = Layout.COVER_TINT if on_cover else Color.WHITE
+	if mobile:
+		_mobile_title_ring.visible = mobile_home
+		_mobile_wordmark.visible = mobile_home
+		if on_cover:
+			bg.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+			bg.stretch_mode = TextureRect.STRETCH_SCALE
+			_fit_mobile_cover()
+		else:
+			bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	page_root.visible = not on_cover
 	mount.visible = on_cover
 	mobile_menu_button.visible = mobile_home
@@ -140,8 +189,9 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	sheet.alignment = BoxContainer.ALIGNMENT_CENTER if on_cover else BoxContainer.ALIGNMENT_BEGIN
 	if on_cover:
 		var half_width := .26 if mobile_home else .135
-		mount.anchor_left = COVER_TITLE_CENTER_X - half_width
-		mount.anchor_right = COVER_TITLE_CENTER_X + half_width
+		var center := .5 if mobile else COVER_TITLE_CENTER_X
+		mount.anchor_left = center - half_width
+		mount.anchor_right = center + half_width
 		mount.anchor_top = .795 if mobile_home else .405
 		mount.anchor_bottom = .95 if mobile_home else (.90 if mobile else .85)
 		sheet.add_theme_constant_override("separation", 84 if mobile_home else 4)

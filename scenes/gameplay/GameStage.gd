@@ -42,8 +42,6 @@ static var _sfx_duel := BeatGenerator.create_sfx_duel()
 var _strike_axis := Vector2.ZERO
 var _strike_ms := -1000.0
 var _shake_intensity: float = 0.0
-var _is_defeat_mask_active: bool = false
-var _defeat_mask_alpha: float = 0.0
 var terrain: RouteTerrain
 var creek: CreekCrossing
 var _stage_cleared: bool = false
@@ -483,11 +481,6 @@ func _process(delta: float) -> void:
 	if _shake_intensity > 0.0:
 		_shake_intensity = maxf(0.0, _shake_intensity - delta * 42.0)
 
-	if _is_defeat_mask_active:
-		_defeat_mask_alpha = minf(1.0, _defeat_mask_alpha + delta * 3.5)
-		queue_redraw()
-		return
-
 	if not Conductor.is_playing or Conductor.is_paused:
 		return
 
@@ -648,7 +641,7 @@ func _draw() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 
 	var area := Rect2(cam_pos - vp * 0.5, vp)
-	if not _is_defeat_mask_active and not _chapter_paper and (not creek or creek.coverage < 1.):
+	if not _chapter_paper and (not creek or not creek.visible or creek.coverage < 1.):
 		var drift := Vector2(sin(path_follow.progress * 0.00007) * 18, 0)
 		var tone := Color.WHITE
 		var paper_rect := Rect2(area.position-Vector2(28,12)+drift,vp+Vector2(56,24))
@@ -659,11 +652,6 @@ func _draw() -> void:
 				_draw_landscape(_previous_backdrop,paper_rect,Color(1,1,1,previous_alpha))
 		if _valley:
 			draw_rect(area,Color("#f7e8ce32"))
-	if _is_defeat_mask_active:
-		# 战败演出：全屏水墨遮罩，隐藏场景与其他角色，仅留主角（z_index 更高）播放失败动画
-		draw_rect(Rect2(cam_pos - vp, vp * 2.0), Color(0.08, 0.08, 0.10, _defeat_mask_alpha))
-		return
-
 	# 1. 水墨远山剪影（视差背景）
 	if _splash:
 		for radius in [36.0, 55.0, 80.0]:
@@ -915,19 +903,16 @@ func _on_stroke_visual(start_pos: Vector2, end_pos: Vector2, _dir: String) -> vo
 func _on_player_defeated() -> void:
 	Conductor.stop_song()
 	touch_input.input_enabled = false
-	_is_defeat_mask_active = true
-	_defeat_mask_alpha = 0.0
 	notes_layer.visible = false
 	if _rhythm_lane: _rhythm_lane.hide()
 	if _performance: _performance.hide()
-	terrain.hide()
-	if _chapter_paper: _chapter_paper.hide()
 	if _passage: _passage.stop()
 	if _combat_ink: _combat_ink.hide()
 	if _valley:
 		_sage.hide()
-		_underbrush.hide()
 		creek.hide()
+		terrain.show()
+		terrain.modulate.a = 1.0
 		player.modulate.a = 1.0
 	hud.hide_performance()
 	_bursts.emitting = false

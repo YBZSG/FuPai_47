@@ -49,6 +49,8 @@ var _fever_orb: Control = null
 var _pause_panel: Control
 var _modal_panel: Control
 var _result_column: VBoxContainer
+var _result_spacing: Control
+var _result_actions: BoxContainer
 var _modal_title: Label = null
 var _modal_body: Label = null
 var _modal_practice_btn: Button = null
@@ -429,10 +431,10 @@ func _build_result_menu(root: Control) -> void:
 	_result_column.add_child(_modal_body)
 	_modal_body.hide()
 
-	var space := Control.new()
-	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_result_column.add_child(space)
+	_result_spacing = Control.new()
+	_result_spacing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_result_spacing.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_result_column.add_child(_result_spacing)
 	_open_casket_btn = _stage_action("开匣", 352.0)
 	_open_casket_btn.pressed.connect(_open_chest)
 	_result_column.add_child(_open_casket_btn)
@@ -442,15 +444,15 @@ func _build_result_menu(root: Control) -> void:
 	_result_column.add_child(_next)
 	_next.hide()
 
-	var other_actions := HBoxContainer.new()
-	other_actions.add_theme_constant_override("separation", 10)
-	_result_column.add_child(other_actions)
+	_result_actions = BoxContainer.new()
+	_result_actions.add_theme_constant_override("separation", 10)
+	_result_column.add_child(_result_actions)
 	_retry_btn = _stage_action("重试这段" if GameManager.editor_preview else "从关首重试", 235.0, true)
 	_retry_btn.pressed.connect(func() -> void: retry_requested.emit())
-	other_actions.add_child(_retry_btn)
+	_result_actions.add_child(_retry_btn)
 	_result_home = _stage_action("返回编排器" if GameManager.editor_preview else "返回行卷", 220.0, true)
 	_result_home.pressed.connect(GameManager.return_home)
-	other_actions.add_child(_result_home)
+	_result_actions.add_child(_result_home)
 	_modal_practice_btn = _stage_action("乐句练习", 250.0, true)
 	_modal_practice_btn.pressed.connect(func() -> void: practice_requested.emit())
 	_result_column.add_child(_modal_practice_btn)
@@ -486,7 +488,7 @@ func _stage_panel(root: Control, panel_name: String, width: float, top: float) -
 	column.anchor_top = top
 	column.anchor_bottom = .862
 	column.offset_right = width
-	if OS.has_feature("mobile"):
+	if GameManager.uses_touch_ui():
 		var apply_insets := func() -> void:
 			var safe := DisplayServer.get_display_safe_area()
 			var scale_to_ui := panel.get_viewport_rect().size / Vector2(get_window().size)
@@ -703,9 +705,43 @@ func refresh_settings() -> void:
 
 
 func show_defeat_modal() -> void:
+	var landscape := TextureRect.new()
+	landscape.name = "DefeatLandscape"
+	landscape.texture = load(Campaign.landscape_path(GameManager.chapter))
+	landscape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	landscape.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	landscape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	landscape.self_modulate = Color(1.02, .99, .95)
+	landscape.modulate.a = 0.0
+	var root := _modal_panel.get_parent() as Control
+	root.add_child(landscape)
+	root.move_child(landscape, _curtain.get_index())
+	landscape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	landscape.create_tween().tween_property(landscape, "modulate:a", 1.0, .36).set_trans(Tween.TRANS_SINE)
+
 	_modal_title.text = "力竭败退"
-	_modal_body.text = ""
-	_modal_body.hide()
+	_modal_body.text = Campaign.TITLES[GameManager.chapter]
+	_modal_body.show()
+	if not GameManager.endless:
+		_modal_title.add_theme_font_size_override("font_size", 83)
+		_add_cinnabar_mark(_modal_title)
+		_modal_body.add_theme_font_override("font", Ink.BRUSH)
+		_modal_body.add_theme_font_size_override("font_size", 36)
+		_result_column.anchor_left = .067
+		_result_column.anchor_right = .067
+		_result_spacing.size_flags_vertical = Control.SIZE_FILL
+		_result_spacing.custom_minimum_size.y = 57
+		_result_actions.vertical = true
+		_modal_practice_btn.reparent(_result_actions, false)
+		_result_actions.move_child(_modal_practice_btn, 1)
+		_retry_btn.custom_minimum_size = Vector2(334, 86)
+		_retry_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_retry_btn.add_theme_stylebox_override("normal", Ink.brush_fill(.91))
+		_retry_btn.add_theme_color_override("font_color", MenuLayout.PAPER)
+		for button: Button in [_modal_practice_btn, _result_home]:
+			button.custom_minimum_size = Vector2(330, 76)
+			button.add_theme_stylebox_override("focus", MenuLayout.focus_line())
+			button.add_theme_color_override("font_focus_color", MenuLayout.TEXT)
 	_modal_practice_btn.visible = _practice_allowed
 	_curtain.show()
 	_modal_panel.visible = true
