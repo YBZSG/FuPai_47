@@ -43,6 +43,10 @@ git lfs pull
 
 [早期试玩包与实机录像](https://github.com/YBZSG/FuPai_47/releases/tag/archive-early-builds-20261205)保留了 0.4.4 及以前的独有产物。旧角色制作变体和检查工程的差异可从[历史制作分支](https://github.com/YBZSG/FuPai_47/tree/cde/legacy-authoring-sources-20261205)恢复。原始[《竹影试招》原型](https://github.com/YBZSG/FuPai_47/tree/cde/original-paper-prototype-0.1.0)单独保存。
 
+同一历史下载页的 `FuPai-Workspace-Character-authoring.zip` 收录角色制作文件，`FuPai-Workspace-Development-references.zip` 收录制作参考，`FuPai-Workspace-Review-recordings.zip` 收录验收录像。按 ZIP 内的原相对路径取回所需文件，可用包内的 `SHA256.json` 校验。
+
+0.5.4 发布后的[工作区迁移与界面验收记录](build/手机界面验收-20261206/迁移记录.md)保留了桌面包在两种手机横屏比例下的画面和败退后重试的复测结果。
+
 [追舟原型分支](https://github.com/YBZSG/FuPai_47/tree/cde/boat-chase-source-20261205)保存未发行的隐藏关、谱面和编曲源文件。[第三章二维动作实录](build/评审/2026-12-05_木寨小兵二维/小兵二维挥刀-第三章实录.mp4)与[原画对照](build/评审/2026-12-05_木寨小兵二维/小兵原画与关卡对照.jpg)随主线保存。
 
 ## 项目内容

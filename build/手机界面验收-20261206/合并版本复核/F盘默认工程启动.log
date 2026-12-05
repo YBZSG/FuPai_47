@@ -1,0 +1,4 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS res://scenes/loading/Boot.tscn loads its title and animated backdrop
+PASS the standby screen enters the main menu in the default F drive project

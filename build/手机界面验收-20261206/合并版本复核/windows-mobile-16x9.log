@@ -1,0 +1,21 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5070 Laptop GPU
+
+PASS captured boot-reference
+PASS wordmark and ring share the viewport center
+Layout viewport=[P: (0.0, 0.0), S: (1920.0, 1080.0)] ring=(960.0, 333.6474) button_a=[P: (567.8, 882.6), S: (350.0, 118.0)] button_b=[P: (1001.8, 882.6), S: (350.0, 118.0)]
+PASS the two buttons share the wordmark axis
+PASS the ink ring scales as a circle
+PASS the full ring fits between the top edge and actions
+PASS the static wordmark is in front of the rotating ink
+PASS captured menu-spin-4
+PASS captured menu-spin-128
+PASS captured menu-spin-248
+PASS captured menu-spin-480
+Rotation looped=true largest_step=0.01309061050415
+PASS the 8-second rotation loops continuously
+PASS the upper right button opens the mobile options
+PASS captured mobile-options
+PASS returning to the homepage restores the ring
+PASS captured menu-with-save
+PASS Continue opens chapter selection

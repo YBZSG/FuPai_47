@@ -1,0 +1,363 @@
+diff --git a/scenes/gameplay/GameStage.gd b/scenes/gameplay/GameStage.gd
+index 251f8f0..e0afaf0 100644
+--- a/scenes/gameplay/GameStage.gd
++++ b/scenes/gameplay/GameStage.gd
+@@ -42,8 +42,6 @@ static var _sfx_duel := BeatGenerator.create_sfx_duel()
+ var _strike_axis := Vector2.ZERO
+ var _strike_ms := -1000.0
+ var _shake_intensity: float = 0.0
+-var _is_defeat_mask_active: bool = false
+-var _defeat_mask_alpha: float = 0.0
+ var terrain: RouteTerrain
+ var creek: CreekCrossing
+ var _stage_cleared: bool = false
+@@ -483,11 +481,6 @@ func _process(delta: float) -> void:
+ 	if _shake_intensity > 0.0:
+ 		_shake_intensity = maxf(0.0, _shake_intensity - delta * 42.0)
+ 
+-	if _is_defeat_mask_active:
+-		_defeat_mask_alpha = minf(1.0, _defeat_mask_alpha + delta * 3.5)
+-		queue_redraw()
+-		return
+-
+ 	if not Conductor.is_playing or Conductor.is_paused:
+ 		return
+ 
+@@ -648,7 +641,7 @@ func _draw() -> void:
+ 	var vp: Vector2 = get_viewport_rect().size
+ 
+ 	var area := Rect2(cam_pos - vp * 0.5, vp)
+-	if not _is_defeat_mask_active and not _chapter_paper and (not creek or creek.coverage < 1.):
++	if not _chapter_paper and (not creek or not creek.visible or creek.coverage < 1.):
+ 		var drift := Vector2(sin(path_follow.progress * 0.00007) * 18, 0)
+ 		var tone := Color.WHITE
+ 		var paper_rect := Rect2(area.position-Vector2(28,12)+drift,vp+Vector2(56,24))
+@@ -659,11 +652,6 @@ func _draw() -> void:
+ 				_draw_landscape(_previous_backdrop,paper_rect,Color(1,1,1,previous_alpha))
+ 		if _valley:
+ 			draw_rect(area,Color("#f7e8ce32"))
+-	if _is_defeat_mask_active:
+-		# 战败演出：全屏水墨遮罩，隐藏场景与其他角色，仅留主角（z_index 更高）播放失败动画
+-		draw_rect(Rect2(cam_pos - vp, vp * 2.0), Color(0.08, 0.08, 0.10, _defeat_mask_alpha))
+-		return
+-
+ 	# 1. 水墨远山剪影（视差背景）
+ 	if _splash:
+ 		for radius in [36.0, 55.0, 80.0]:
+@@ -915,19 +903,16 @@ func _on_stroke_visual(start_pos: Vector2, end_pos: Vector2, _dir: String) -> vo
+ func _on_player_defeated() -> void:
+ 	Conductor.stop_song()
+ 	touch_input.input_enabled = false
+-	_is_defeat_mask_active = true
+-	_defeat_mask_alpha = 0.0
+ 	notes_layer.visible = false
+ 	if _rhythm_lane: _rhythm_lane.hide()
+ 	if _performance: _performance.hide()
+-	terrain.hide()
+-	if _chapter_paper: _chapter_paper.hide()
+ 	if _passage: _passage.stop()
+ 	if _combat_ink: _combat_ink.hide()
+ 	if _valley:
+ 		_sage.hide()
+-		_underbrush.hide()
+ 		creek.hide()
++		terrain.show()
++		terrain.modulate.a = 1.0
+ 		player.modulate.a = 1.0
+ 	hud.hide_performance()
+ 	_bursts.emitting = false
+diff --git a/scenes/gameplay/HUD.gd b/scenes/gameplay/HUD.gd
+index 3d58399..5c30265 100644
+--- a/scenes/gameplay/HUD.gd
++++ b/scenes/gameplay/HUD.gd
+@@ -49,6 +49,8 @@ var _fever_orb: Control = null
+ var _pause_panel: Control
+ var _modal_panel: Control
+ var _result_column: VBoxContainer
++var _result_spacing: Control
++var _result_actions: BoxContainer
+ var _modal_title: Label = null
+ var _modal_body: Label = null
+ var _modal_practice_btn: Button = null
+@@ -429,10 +431,10 @@ func _build_result_menu(root: Control) -> void:
+ 	_result_column.add_child(_modal_body)
+ 	_modal_body.hide()
+ 
+-	var space := Control.new()
+-	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+-	_result_column.add_child(space)
++	_result_spacing = Control.new()
++	_result_spacing.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	_result_spacing.size_flags_vertical = Control.SIZE_EXPAND_FILL
++	_result_column.add_child(_result_spacing)
+ 	_open_casket_btn = _stage_action("开匣", 352.0)
+ 	_open_casket_btn.pressed.connect(_open_chest)
+ 	_result_column.add_child(_open_casket_btn)
+@@ -442,15 +444,15 @@ func _build_result_menu(root: Control) -> void:
+ 	_result_column.add_child(_next)
+ 	_next.hide()
+ 
+-	var other_actions := HBoxContainer.new()
+-	other_actions.add_theme_constant_override("separation", 10)
+-	_result_column.add_child(other_actions)
++	_result_actions = BoxContainer.new()
++	_result_actions.add_theme_constant_override("separation", 10)
++	_result_column.add_child(_result_actions)
+ 	_retry_btn = _stage_action("重试这段" if GameManager.editor_preview else "从关首重试", 235.0, true)
+ 	_retry_btn.pressed.connect(func() -> void: retry_requested.emit())
+-	other_actions.add_child(_retry_btn)
++	_result_actions.add_child(_retry_btn)
+ 	_result_home = _stage_action("返回编排器" if GameManager.editor_preview else "返回行卷", 220.0, true)
+ 	_result_home.pressed.connect(GameManager.return_home)
+-	other_actions.add_child(_result_home)
++	_result_actions.add_child(_result_home)
+ 	_modal_practice_btn = _stage_action("乐句练习", 250.0, true)
+ 	_modal_practice_btn.pressed.connect(func() -> void: practice_requested.emit())
+ 	_result_column.add_child(_modal_practice_btn)
+@@ -486,7 +488,7 @@ func _stage_panel(root: Control, panel_name: String, width: float, top: float) -
+ 	column.anchor_top = top
+ 	column.anchor_bottom = .862
+ 	column.offset_right = width
+-	if OS.has_feature("mobile"):
++	if GameManager.uses_touch_ui():
+ 		var apply_insets := func() -> void:
+ 			var safe := DisplayServer.get_display_safe_area()
+ 			var scale_to_ui := panel.get_viewport_rect().size / Vector2(get_window().size)
+@@ -703,9 +705,43 @@ func refresh_settings() -> void:
+ 
+ 
+ func show_defeat_modal() -> void:
++	var landscape := TextureRect.new()
++	landscape.name = "DefeatLandscape"
++	landscape.texture = load(Campaign.landscape_path(GameManager.chapter))
++	landscape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
++	landscape.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
++	landscape.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	landscape.self_modulate = Color(1.02, .99, .95)
++	landscape.modulate.a = 0.0
++	var root := _modal_panel.get_parent() as Control
++	root.add_child(landscape)
++	root.move_child(landscape, _curtain.get_index())
++	landscape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++	landscape.create_tween().tween_property(landscape, "modulate:a", 1.0, .36).set_trans(Tween.TRANS_SINE)
++
+ 	_modal_title.text = "力竭败退"
+-	_modal_body.text = ""
+-	_modal_body.hide()
++	_modal_body.text = Campaign.TITLES[GameManager.chapter]
++	_modal_body.show()
++	if not GameManager.endless:
++		_modal_title.add_theme_font_size_override("font_size", 83)
++		_add_cinnabar_mark(_modal_title)
++		_modal_body.add_theme_font_override("font", Ink.BRUSH)
++		_modal_body.add_theme_font_size_override("font_size", 36)
++		_result_column.anchor_left = .067
++		_result_column.anchor_right = .067
++		_result_spacing.size_flags_vertical = Control.SIZE_FILL
++		_result_spacing.custom_minimum_size.y = 57
++		_result_actions.vertical = true
++		_modal_practice_btn.reparent(_result_actions, false)
++		_result_actions.move_child(_modal_practice_btn, 1)
++		_retry_btn.custom_minimum_size = Vector2(334, 86)
++		_retry_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
++		_retry_btn.add_theme_stylebox_override("normal", Ink.brush_fill(.91))
++		_retry_btn.add_theme_color_override("font_color", MenuLayout.PAPER)
++		for button: Button in [_modal_practice_btn, _result_home]:
++			button.custom_minimum_size = Vector2(330, 76)
++			button.add_theme_stylebox_override("focus", MenuLayout.focus_line())
++			button.add_theme_color_override("font_focus_color", MenuLayout.TEXT)
+ 	_modal_practice_btn.visible = _practice_allowed
+ 	_curtain.show()
+ 	_modal_panel.visible = true
+diff --git a/scenes/gameplay/Player.gd b/scenes/gameplay/Player.gd
+index c9c2cfe..eecd1fb 100644
+--- a/scenes/gameplay/Player.gd
++++ b/scenes/gameplay/Player.gd
+@@ -438,7 +438,6 @@ func _draw() -> void:
+ 	draw_set_transform(Vector2.ZERO)
+ 	if state == ActionState.DEFEAT:
+ 		tint = Color("#e8e0cd")
+-		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
+ 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
+ 	var finish := 1.-(1.-salute_step)*SALUTE_STEP_MS/SALUTE_PAINT_MS
+ 	if saluting and state==ActionState.RUN:
+diff --git a/scenes/loading/Boot.tscn b/scenes/loading/Boot.tscn
+index f8f624c..ebe49d8 100644
+--- a/scenes/loading/Boot.tscn
++++ b/scenes/loading/Boot.tscn
+@@ -3,16 +3,7 @@
+ [ext_resource type="Script" path="res://scenes/loading/Boot.gd" id="1"]
+ [ext_resource type="VideoStream" path="res://assets/art/startup_ink.ogv" id="2"]
+ [ext_resource type="Font" path="res://assets/fonts/brush.tres" id="3"]
+-[ext_resource type="Texture2D" path="res://assets/art/menu_cover.jpg" id="4"]
+-[ext_resource type="Shader" path="res://scenes/loading/TitleInk.gdshader" id="5"]
+-
+-[sub_resource type="AtlasTexture" id="CoverTitle"]
+-atlas = ExtResource("4")
+-region = Rect2(548, 151, 511, 244)
+-filter_clip = true
+-
+-[sub_resource type="ShaderMaterial" id="TitleInk"]
+-shader = ExtResource("5")
++[ext_resource type="PackedScene" path="res://scenes/loading/CoverWordmark.tscn" id="4"]
+ 
+ [sub_resource type="StyleBoxEmpty" id="EnterStyle"]
+ 
+@@ -58,17 +49,12 @@ anchor_right = 1.0
+ anchor_bottom = 1.0
+ mouse_filter = 2
+ 
+-[node name="Title" type="TextureRect" parent="."]
+-material = SubResource("TitleInk")
++[node name="Title" parent="." instance=ExtResource("4")]
+ layout_mode = 1
+ anchor_left = 0.24
+ anchor_top = 0.258
+ anchor_right = 0.78
+ anchor_bottom = 0.548
+-accessibility_name = "符拍"
+-mouse_filter = 2
+-texture = SubResource("CoverTitle")
+-expand_mode = 1
+ stretch_mode = 5
+ 
+ [node name="Prompt" type="Label" parent="."]
+diff --git a/scenes/loading/CoverWordmark.tscn b/scenes/loading/CoverWordmark.tscn
+new file mode 100644
+index 0000000..833aee3
+--- /dev/null
++++ b/scenes/loading/CoverWordmark.tscn
+@@ -0,0 +1,19 @@
++[gd_scene format=3]
++
++[ext_resource type="Texture2D" path="res://assets/art/menu_cover.jpg" id="1"]
++[ext_resource type="Shader" path="res://scenes/loading/TitleInk.gdshader" id="2"]
++
++[sub_resource type="AtlasTexture" id="CoverTitle"]
++atlas = ExtResource("1")
++region = Rect2(548, 151, 511, 244)
++filter_clip = true
++
++[sub_resource type="ShaderMaterial" id="TitleInk"]
++shader = ExtResource("2")
++
++[node name="CoverWordmark" type="TextureRect"]
++material = SubResource("TitleInk")
++accessibility_name = "符拍"
++mouse_filter = 2
++texture = SubResource("CoverTitle")
++expand_mode = 1
+diff --git a/scenes/loading/TitleInk.gdshader b/scenes/loading/TitleInk.gdshader
+index d36382c..cb446b6 100644
+--- a/scenes/loading/TitleInk.gdshader
++++ b/scenes/loading/TitleInk.gdshader
+@@ -2,7 +2,7 @@ shader_type canvas_item;
+ render_mode unshaded;
+ 
+ void fragment() {
+-	vec4 ink = texture(TEXTURE, UV);
++	vec4 ink = COLOR;
+ 	float lightness = dot(ink.rgb, vec3(0.2126, 0.7152, 0.0722));
+ 	float opacity = 1.0 - smoothstep(0.52, 0.75, lightness);
+ 	COLOR = vec4(ink.rgb, ink.a * opacity);
+diff --git a/scenes/menu/MainMenu.gd b/scenes/menu/MainMenu.gd
+index 3d3ce77..ae1f38f 100644
+--- a/scenes/menu/MainMenu.gd
++++ b/scenes/menu/MainMenu.gd
+@@ -2,6 +2,10 @@ extends Control
+ 
+ const HOME_COVER := preload("res://assets/art/menu_cover.jpg")
+ const COVER_TITLE_CENTER_X := .48
++const MOBILE_WORDMARK_CENTER := Vector2(785.5, 273.0)
++const MOBILE_RING_DIAMETER := 550.0
++const INK_RING := preload("res://assets/art/ink_circle.png")
++const COVER_WORDMARK := preload("res://scenes/loading/CoverWordmark.tscn")
+ const MOBILE_MENU := "菜单"
+ const MOBILE_HOME_INK := preload("res://assets/art/menu_ink_oval.tres")
+ const Layout := preload("res://scenes/menu/MenuLayout.gd")
+@@ -22,6 +26,8 @@ var sheet := BoxContainer.new()
+ var mobile := GameManager.uses_touch_ui()
+ var mobile_menu_button := Ink.button(MOBILE_MENU)
+ var bg := TextureRect.new()
++var _mobile_title_ring: Node2D
++var _mobile_wordmark: TextureRect
+ var beat_hint: Label
+ var taps: Array[float] = []
+ var landscape_ink := ShaderMaterial.new()
+@@ -38,6 +44,22 @@ func _ready() -> void:
+ 	add_child(bg)
+ 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	if mobile:
++		_mobile_title_ring = Node2D.new()
++		_mobile_title_ring.name = "TitleRing"
++		add_child(_mobile_title_ring)
++		_mobile_title_ring.hide()
++		var stroke := Sprite2D.new()
++		stroke.texture = INK_RING
++		stroke.modulate.a = .24
++		_mobile_title_ring.add_child(stroke)
++		var start := deg_to_rad(-24.0)
++		stroke.rotation = start
++		stroke.create_tween().set_loops().tween_property(stroke, "rotation", start + TAU, 8.0).from(start)
++		_mobile_wordmark = COVER_WORDMARK.instantiate() as TextureRect
++		_mobile_wordmark.self_modulate = Layout.COVER_TINT
++		add_child(_mobile_wordmark)
++		_mobile_wordmark.hide()
+ 	add_child(mount)
+ 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+ 	mount.add_child(panel)
+@@ -106,6 +128,23 @@ func _position_mobile_controls() -> void:
+ 	page_root.offset_top = top_inset
+ 	page_root.offset_right = -right_inset
+ 	page_root.offset_bottom = -maxf(screen.y - safe.end.y, 0.0) * ui_scale.y
++	if bg.texture == HOME_COVER:
++		_fit_mobile_cover()
++
++func _fit_mobile_cover() -> void:
++	# The wordmark is painted into the cover a little left of the image midpoint.
++	var cover_scale := maxf(size.x / (2.0 * MOBILE_WORDMARK_CENTER.x), size.y / HOME_COVER.get_height())
++	var cover_size := HOME_COVER.get_size() * cover_scale
++	var center_y := size.y * (.392 if _page_title.is_empty() else .275)
++	var top := clampf(center_y - MOBILE_WORDMARK_CENTER.y * cover_scale, size.y - cover_size.y, 0.0)
++	bg.size = cover_size
++	bg.position = Vector2(size.x * .5 - MOBILE_WORDMARK_CENTER.x * cover_scale, top)
++	_mobile_title_ring.position = bg.position + MOBILE_WORDMARK_CENTER * cover_scale
++	var diameter := minf(MOBILE_RING_DIAMETER * cover_scale, _mobile_title_ring.position.y * 1.94)
++	_mobile_title_ring.scale = Vector2.ONE * (diameter / INK_RING.get_width())
++	var wordmark_rect := (_mobile_wordmark.texture as AtlasTexture).region
++	_mobile_wordmark.position = bg.position + wordmark_rect.position * cover_scale
++	_mobile_wordmark.size = wordmark_rect.size * cover_scale
+ 
+ func _page(heading: String, back: Callable = Callable()) -> void:
+ 	var selected := get_viewport().gui_get_focus_owner()
+@@ -120,6 +159,16 @@ func _page(heading: String, back: Callable = Callable()) -> void:
+ 	bg.flip_h = not on_cover
+ 	bg.material = null if on_cover else landscape_ink
+ 	bg.self_modulate = Layout.COVER_TINT if on_cover else Color.WHITE
++	if mobile:
++		_mobile_title_ring.visible = mobile_home
++		_mobile_wordmark.visible = mobile_home
++		if on_cover:
++			bg.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
++			bg.stretch_mode = TextureRect.STRETCH_SCALE
++			_fit_mobile_cover()
++		else:
++			bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++			bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+ 	page_root.visible = not on_cover
+ 	mount.visible = on_cover
+ 	mobile_menu_button.visible = mobile_home
+@@ -140,8 +189,9 @@ func _page(heading: String, back: Callable = Callable()) -> void:
+ 	sheet.alignment = BoxContainer.ALIGNMENT_CENTER if on_cover else BoxContainer.ALIGNMENT_BEGIN
+ 	if on_cover:
+ 		var half_width := .26 if mobile_home else .135
+-		mount.anchor_left = COVER_TITLE_CENTER_X - half_width
+-		mount.anchor_right = COVER_TITLE_CENTER_X + half_width
++		var center := .5 if mobile else COVER_TITLE_CENTER_X
++		mount.anchor_left = center - half_width
++		mount.anchor_right = center + half_width
+ 		mount.anchor_top = .795 if mobile_home else .405
+ 		mount.anchor_bottom = .95 if mobile_home else (.90 if mobile else .85)
+ 		sheet.add_theme_constant_override("separation", 84 if mobile_home else 4)
