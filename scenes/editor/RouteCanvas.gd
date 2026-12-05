@@ -21,7 +21,7 @@ var selected := -1
 var from_ms := 0.0
 var to_ms := 16000.0
 var cursor_ms := 0.0
-var snap_ms := 125.0
+var grid := ChartBeatGrid.new(120.)
 var scale_factor := 0.2
 var origin := Vector2.ZERO
 var drag_field := ""
@@ -184,7 +184,7 @@ func _gui_input(event: InputEvent) -> void:
 					if error < distance:
 						distance = error
 						nearest_ms = ms
-				point_inserted.emit(clampf(snappedf(nearest_ms,snap_ms),from_ms,to_ms),world(event.position))
+				point_inserted.emit(clampf(grid.snap(nearest_ms,divisor),from_ms,to_ms),world(event.position))
 	elif event is InputEventMouseMotion:
 		if panning:
 			origin += event.relative

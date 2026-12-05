@@ -54,7 +54,8 @@ func accompany(note: Dictionary, result: String, detail: String, kind: String, n
 					voice = "skin" if sub == note["sub_hits"][-1] else "rim"
 					gain = -4.0
 					break
-	var beat := clampi(roundi(target/float(grid["step_ms"])),0,grid["strength"].size()-1)
+	var slot := target/float(grid["step_ms"]) if Conductor.beat_grid.bars.is_empty() else Conductor.beat_grid.beat_at(target)*2.0
+	var beat := clampi(roundi(slot),0,grid["strength"].size()-1)
 	var accent := float(grid["strength"][beat])*.01
 	gain += lerpf(-5.8,2.0,accent)
 	if voice == "stone" and int(grid["midi"][beat]) >= 0:

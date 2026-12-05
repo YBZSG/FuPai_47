@@ -31,7 +31,7 @@ var _phrase_label: Label = null
 var _beat_dots := Control.new()
 var _beat_index := 0
 var _rhythm_bars := PackedByteArray()
-var _eighth_ms := 0.0
+var _score_grid: ChartBeatGrid
 var _judge_label: InkVerdict = null
 var _hint_time := 0.0
 var _judge_detail_label: Label = null
@@ -529,8 +529,8 @@ func on_beat(beat_in_measure: int) -> void:
 	_beat_index = posmod(beat_in_measure,4)
 
 func set_rhythm_score(chart: Dictionary) -> void:
-	_eighth_ms = 30000.0 / float(chart["bpm"])
-	_rhythm_bars.resize(ceili(float(chart["phrases"][-1]["end_ms"]) / (8.0 * _eighth_ms)))
+	_score_grid = ChartBeatGrid.new(chart["bpm"], PackedFloat64Array(chart.get("bar_starts_ms", [])))
+	_rhythm_bars.resize(ceili(_score_grid.beat_at(chart["phrases"][-1]["end_ms"]) / 4.0))
 	_rhythm_bars.fill(0)
 	for note: Dictionary in chart["notes"]:
 		var offsets := PackedFloat64Array([0.0])
@@ -541,15 +541,15 @@ func set_rhythm_score(chart: Dictionary) -> void:
 			for stroke: Dictionary in note["sub_hits"]:
 				offsets.append(float(stroke["offset_ms"]))
 		for offset in offsets:
-			var eighth := roundi((float(note["time_ms"]) + offset) / _eighth_ms)
-			if eighth >> 3 < _rhythm_bars.size(): _rhythm_bars[eighth >> 3] |= 1 << (eighth % 8)
+			var eighth := roundi(_score_grid.beat_at(float(note["time_ms"]) + offset) * 2.0)
+			if eighth >= 0 and eighth >> 3 < _rhythm_bars.size(): _rhythm_bars[eighth >> 3] |= 1 << (eighth % 8)
 	# The recording demonstrates bars three and four before the player echoes them.
 	for bar in mini(2, _rhythm_bars.size()-2): _rhythm_bars[bar] = _rhythm_bars[bar+2]
 	_beat_dots.custom_minimum_size.x = 146.0
 
 func _draw_beat_dots() -> void:
 	if not _rhythm_bars.is_empty():
-		var phase := clampf(Conductor.song_time_ms / _eighth_ms, 0.0, _rhythm_bars.size() * 8.0 - .001)
+		var phase := clampf(_score_grid.beat_at(Conductor.song_time_ms) * 2.0, 0.0, _rhythm_bars.size() * 8.0 - .001)
 		var eighth := floori(phase)
 		var mask := _rhythm_bars[eighth >> 3]
 		var y := _beat_dots.size.y * .5 - 2.

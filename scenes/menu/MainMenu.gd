@@ -18,9 +18,12 @@ var landscape_ink := ShaderMaterial.new()
 var wind_time := 0.0
 var calibration := false
 var last_tap_beat: int = -1
+var idle_seconds := 0.0
+var standby := false
 
 func _ready() -> void:
 	Conductor.stop_song()
+	SceneLoader.play_standby()
 	bg.texture = Ink.landscape(0)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -76,6 +79,7 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	var selected := get_viewport().gui_get_focus_owner()
 	if selected != null and selected.get_parent() == sheet:
 		_last_selection[_page_title] = selected.get_index()
+	idle_seconds = 0.0
 	_page_title = heading
 	_back_page = back
 	bg.texture = Ink.landscape(0)
@@ -106,6 +110,7 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	if calibration:
 		Conductor.stop_song()
 		calibration = false
+		SceneLoader.play_standby()
 	for item: Node in sheet.get_children():
 		sheet.remove_child(item)
 		item.queue_free()
@@ -299,9 +304,16 @@ func _calibrate(back: Callable) -> void:
 	taps.clear()
 	last_tap_beat = -1
 	calibration = true
+	SceneLoader.standby_music.stream_paused = true
 	Conductor.play_stream(BeatGenerator.calibration_clicks(),120,0,0,1,true)
 
 func _process(delta: float) -> void:
+	if _page_title.is_empty() and not standby:
+		idle_seconds += delta
+		if idle_seconds >= 45.0:
+			standby = true
+			mount.hide()
+			book_title.text = "轻触或按任意键继续"
 	wind_time += delta
 	landscape_ink.set_shader_parameter("breath",wind_time)
 	if calibration:
@@ -311,6 +323,16 @@ func _process(delta: float) -> void:
 		tap_pulse.modulate = Ink.SOFT.lerp(Ink.RED,pulse)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion or event.is_pressed():
+		idle_seconds = 0.0
+	if standby:
+		if event.is_pressed():
+			standby = false
+			book_title.text = ""
+			mount.show()
+			(sheet.get_child(2 if SaveManager.has_story else 1) as Button).grab_focus()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.is_action_pressed(&"ui_cancel") and _back_page.is_valid():
 		get_viewport().set_input_as_handled()
 		_go_back()

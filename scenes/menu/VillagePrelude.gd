@@ -82,9 +82,10 @@ func _ready() -> void:
 	drummer.volume_db = -8
 	add_child(drummer)
 	drum = await BeatGenerator.create_demo_track_during_load(get_tree(), 120, 3) if loading else BeatGenerator.create_demo_track(120, 3)
-	_enter(Phase.P1_INTRO)
 	if loading:
 		SceneLoader.finish_scene_setup()
+		await SceneLoader.scene_revealed
+	_enter(Phase.P1_INTRO)
 
 func _place(item: Control, x0: float, y0: float, x1: float, y1: float) -> void:
 	item.anchor_left = x0

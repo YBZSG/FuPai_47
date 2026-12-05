@@ -11,7 +11,7 @@ chart = root / "data/charts/valley.json"
 score = json.loads(chart.read_text("utf8"))
 rate = 24000
 raw = subprocess.check_output([
-    "ffmpeg", "-v", "error", "-i", str(root / "assets/audio/valley.ogg"),
+    "ffmpeg", "-v", "error", "-i", str(root / score["audio_path"].removeprefix("res://")),
     "-ac", "1", "-ar", str(rate), "-f", "f32le", "-",
 ])
 samples = np.frombuffer(raw, dtype="<f4")
@@ -20,7 +20,9 @@ levels = np.log1p(180 * abs(spectrum[(freqs > 90) & (freqs < 8500)]))
 flux = np.maximum(0, np.diff(levels, axis=1, prepend=levels[:, :1])).mean(axis=0)
 step = 30 / score["bpm"]
 attacks, tones = [], []
-for start in np.arange(0, len(samples) / rate - step / 2, step):
+bars = np.asarray(score["bar_starts_ms"]) / 1000
+for start in np.interp(np.arange((len(bars)-1)*8) / 8, np.arange(len(bars)), bars):
+    if start + .23 > len(samples)/rate: break
     onset = flux[(times >= start - .045) & (times < start + .085)]
     wave = samples[int((start+.025)*rate):int((start+.23)*rate)]
     attacks.append(onset.max() + .48 * np.sqrt(np.mean(wave**2)))

@@ -6,6 +6,8 @@
 [ext_resource type="Texture2D" path="res://assets/art/training_props.png" id="4_props"]
 [ext_resource type="FontVariation" path="res://assets/fonts/brush.tres" id="5_brush"]
 
+[ext_resource type="AudioStreamMP3" path="res://assets/audio/standby.mp3" id="6_music"]
+
 [sub_resource type="AtlasTexture" id="StrawDummy"]
 atlas = ExtResource("4_props")
 region = Rect2(1448, 0, 724, 724)
@@ -30,6 +32,10 @@ process_mode = 3
 layer = 100
 visible = false
 script = ExtResource("1_loader")
+
+[node name="StandbyMusic" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("6_music")
+volume_db = -6.0
 
 [node name="Paper" type="ColorRect" parent="."]
 anchors_preset = 15

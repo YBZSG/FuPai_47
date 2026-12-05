@@ -5,6 +5,7 @@ signal scene_revealed
 const MAIN_MENU := "res://scenes/menu/MainMenu.tscn"
 const RESOURCE_PORTION := .76
 
+@onready var standby_music: AudioStreamPlayer = $StandbyMusic
 @onready var _practice: Node2D = $Paper/Center/Practice
 @onready var _landscape: TextureRect = $Paper/Landscape
 @onready var _status: Label = %Status
@@ -24,6 +25,13 @@ func _ready() -> void:
 	_retry.pressed.connect(func() -> void: open(_path, _landscape_path))
 
 
+func play_standby() -> void:
+	if standby_music.stream_paused:
+		standby_music.stream_paused = false
+	elif not standby_music.playing:
+		standby_music.play()
+
+
 func open(path: String, landscape_path: String = "") -> void:
 	if _loading:
 		return
@@ -31,6 +39,7 @@ func open(path: String, landscape_path: String = "") -> void:
 	_path = path
 	_landscape_path = landscape_path
 	Conductor.stop_song()
+	play_standby()
 	get_tree().current_scene.process_mode = Node.PROCESS_MODE_DISABLED
 	_landscape.texture = _cover if landscape_path.is_empty() else null
 	_landscape.flip_h = landscape_path.is_empty()
@@ -102,6 +111,7 @@ func _load_scene() -> void:
 	_loading = false
 	_practice.hide()
 	hide()
+	if _path != MAIN_MENU: standby_music.stop()
 	scene_revealed.emit()
 
 

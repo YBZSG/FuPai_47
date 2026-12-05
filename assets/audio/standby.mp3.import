@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/standby.mp3-a060a8040742d80fb9d232a4c54f5cc1.
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0

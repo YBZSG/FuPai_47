@@ -251,7 +251,7 @@ func _ready() -> void:
 		endless_setup_finished.emit()
 
 func _start_song(start: float, rate: float) -> void:
-	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate)
+	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate, false, PackedFloat64Array(_chart_data.get("bar_starts_ms", [])))
 
 func _play_story(id: String, finished: Callable) -> void:
 	_story_zoom = camera.zoom
@@ -472,7 +472,7 @@ func _spawn_notes() -> void:
 			node.visibility_layer=CampaignPassage.ACTORS
 			var departure := terrain.landing_near(t_ms)-world_pos if terrain.flight_at(t_ms)>.1 else Vector2.ZERO
 			var story_finale := not GameManager.endless and nid == int(_chart_data["notes"].back()["id"])
-			node.fighter = ChapterFighter.new(chapter_index,note,departure,story_finale)
+			node.fighter = ChapterFighter.new(chapter_index,note,departure,story_finale, terrain.song_at_cue(CampaignRider.ENCOUNTER_MS))
 			if node.fighter.horse:
 				_passage.mounted.marks.append(node)
 				_passage.mounted.starts.append(t_ms)
@@ -524,11 +524,12 @@ func _process(delta: float) -> void:
 		return
 	var motion_ms := now_ms
 	if _valley:
-		player.salute_step = Player.salute_phase_at(now_ms)
-		if not terrain.motion_path: motion_ms = Player.salute_motion_time(now_ms)
+		var cue_ms := terrain.cue_at_song(now_ms)
+		player.salute_step = Player.salute_phase_at(cue_ms)
+		if not terrain.motion_path: motion_ms = terrain.song_at_cue(Player.salute_motion_time(cue_ms))
 	var dist: float = _time_ms_to_distance(motion_ms)
 	path_follow.progress = dist
-	player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain)
+	player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain,Conductor.beat_grid.beat_at(motion_ms))
 	player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
 	if endless_range != Vector2.ZERO: _update_chase_motion(now_ms, delta)
 
@@ -733,9 +734,10 @@ func _update_active_phrase(now_ms: float) -> void:
 		if now_ms < float(p["start_ms"]) or now_ms >= float(p["end_ms"]):
 			continue
 		var opening := i == 0 and not _rhythm_lesson.is_empty()
-		var demonstration_ms := 8. * Conductor.get_ms_per_beat()
+		var demonstration_ms := Conductor.beat_grid.time_at(8.)
+		var answer_end := Conductor.beat_grid.time_at(16.)
 		var caption := str(p["name"])
-		if opening and now_ms < 2. * demonstration_ms:
+		if opening and now_ms < answer_end:
 			var cue := "先听" if now_ms < demonstration_ms else "跟拍"
 			caption = "%s　·　%s" % [cue, _rhythm_lesson["name"]]
 		hud.update_phrase(caption)
@@ -755,7 +757,7 @@ func _update_active_phrase(now_ms: float) -> void:
 				var hint := str(_rhythm_lesson["count"])
 				if _valley:
 					hint += "　·　方向键出刀，空格格挡" if OS.has_feature("pc") else "　·　顺箭滑动，黄月牙按住"
-				hud.set_lesson_hint(hint, now_ms / 1000., 2. * demonstration_ms / 1000.)
+				hud.set_lesson_hint(hint, now_ms / 1000., answer_end / 1000.)
 			elif _valley:
 				var hint := str(p["hint"])
 				if OS.has_feature("pc"):

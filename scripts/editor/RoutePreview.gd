@@ -8,8 +8,8 @@ static func legacy_points(terrain: RouteTerrain) -> Array:
 	for i in terrain.samples.size():
 		var ms := terrain.sample_times[i]
 		var at := terrain.samples[i]
-		if terrain.ink_valley and ms >= Player.SALUTE_STOP_MS-Player.SALUTE_STEP_MS:
-			at = terrain.position_at_time(Player.salute_motion_time(ms))
+		if terrain.ink_valley and terrain.cue_at_song(ms) >= Player.SALUTE_STOP_MS-Player.SALUTE_STEP_MS:
+			at = terrain.position_at_time(terrain.song_at_cue(Player.salute_motion_time(terrain.cue_at_song(ms))))
 		points.append({"time_ms":terrain.sample_times[i],"position":[at.x,at.y]})
 	var kept: Array[int] = [0]
 	_simplify(points,0,points.size()-1,kept)

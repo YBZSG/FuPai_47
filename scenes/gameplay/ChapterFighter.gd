@@ -33,7 +33,7 @@ var coords := PackedVector2Array()
 var pebbles := PackedVector2Array()
 var attacks := PackedFloat64Array()
 
-func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
+func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool, encounter_ms := CampaignRider.ENCOUNTER_MS) -> void:
 	launch_from=launch
 	var kind: String=data["enemy_type"]
 	match chapter:
@@ -41,7 +41,7 @@ func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool) -> void:
 		2: form="thrower" if kind=="archer_volley" else "captain"
 		3: form="knife"
 		4,5:
-			horse=float(data["time_ms"])>=CampaignRider.ENCOUNTER_MS and data["type"]!="parry"
+			horse=float(data["time_ms"])>=encounter_ms and data["type"]!="parry"
 			if horse: form="general"
 			elif kind in ["pole","elite"]: form="pole"
 	finale=last and horse
