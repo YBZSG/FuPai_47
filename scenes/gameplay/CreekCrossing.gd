@@ -359,7 +359,10 @@ func _waterline_radii(stone: MeshInstance3D, water_level: float) -> PackedFloat3
 	return radii
 
 func _slot(x: float) -> float:
-	return clampf((x-landings[0].x)/(landings[1].x-landings[0].x),0,stones.size()-1)
+	for i in range(1, landings.size()):
+		if x <= landings[i].x:
+			return i-1 + clampf(inverse_lerp(landings[i-1].x, landings[i].x, x), 0., 1.)
+	return landings.size()-1
 
 func to_world(p: Vector2) -> Vector3:
 	var slot := _slot(p.x)
@@ -422,7 +425,7 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage: ValleyDue
 	for wash: ShaderMaterial in sun_washes: wash.set_shader_parameter("light_blend",turn*direct_light_mix)
 	for mist_ink: ShaderMaterial in mist_inks: mist_ink.set_shader_parameter("clock",ms*.001)
 	foot = to_world(p)
-	var bar := (ms-first_ms)/2000.0
+	var bar := (terrain.cue_at_song(ms)-terrain.cue_at_song(first_ms))/2000.0
 	var angle := deg_to_rad(49.+6.*smoothstep(.8,4.1,bar)-5.*smoothstep(4.4,6.8,bar))
 	var radius := 9.65
 	var focus := Vector3(foot.x*.28,1.51,foot.z-4.10)
@@ -625,7 +628,7 @@ func sink(amount: float) -> void:
 func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_age: float, form: int) -> void:
 	var motion_ms := duel.visual_time(ms)
 	attack_age-=ms-motion_ms
-	var hop := (ms-first_ms)*(stones.size()-1)/(last_ms-first_ms)
+	var hop := (terrain.cue_at_song(ms)-terrain.cue_at_song(first_ms))*(stones.size()-1)/(terrain.cue_at_song(last_ms)-terrain.cue_at_song(first_ms))
 	var i := clampi(floori(hop),0,stones.size()-2)
 	var u := clampf(hop-i,0,1)
 	var hop_weight := smoothstep(first_ms-270,first_ms-25,ms)

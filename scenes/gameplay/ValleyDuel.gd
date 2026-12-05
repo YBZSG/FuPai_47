@@ -16,7 +16,7 @@ func configure(route: RouteTerrain, chart_notes: Array) -> void:
 	terrain = route
 	for note: Dictionary in chart_notes:
 		var at := float(note["time_ms"])
-		if at<64000.: continue
+		if at < terrain.song_at_cue(64000.): continue
 		if note["type"]=="slash":
 			for sub: Dictionary in note["sub_hits"]:
 				contacts.append(at+float(sub["offset_ms"]))
@@ -35,19 +35,21 @@ func take_hit(ms: float, strength: float) -> void:
 	impacts.append(Vector2(ms,strength))
 
 func set_time(ms: float) -> void:
-	visible = ms>=62600. and not contacts.is_empty()
+	var cue_ms := terrain.cue_at_song(ms)
+	visible = cue_ms>=62600. and not contacts.is_empty()
 	if not visible: return
-	opacity = smoothstep(62600.,63100.,ms)
+	opacity = smoothstep(62600.,63100.,cue_ms)
 	var next := contacts.bsearch(ms)
 	# Open the distance during a musical rest. Both sides of a short phrase
 	# influence the same stride, so crossing its midpoint cannot brake a jump.
 	var leaving := smoothstep(0.,2250.,ms-contacts[next-1]) if next>0 else 1.
 	var arriving := smoothstep(0.,2250.,contacts[next]-ms) if next<contacts.size() else 1.
-	var at := minf(ms+lerpf(245.,765.,leaving*arriving),119100.)
+	var at := terrain.song_at_cue(minf(cue_ms+lerpf(245.,765.,leaving*arriving),119100.))
 	if ms>=contacts[-1]:
 		# One closing step decelerates into the salute; the planted sole stays on the summit.
-		var settle := clampf((ms-contacts[-1])/730.,0.,1.)
-		at = lerpf(contacts[-1]+245.,contacts[-1]+1065.,smoothstep(0.,1.,settle))+730.*settle*pow(1.-settle,2.)
+		var last_cue := terrain.cue_at_song(contacts[-1])
+		var settle := clampf((cue_ms-last_cue)/730.,0.,1.)
+		at = terrain.song_at_cue(last_cue+lerpf(245.,1065.,smoothstep(0.,1.,settle))+730.*settle*pow(1.-settle,2.))
 	position = terrain.curve.sample_baked(terrain.sample_distance(at))
 	var phase := terrain.jump_phase_at(at)
 	var prep := 0.
@@ -72,7 +74,7 @@ func set_time(ms: float) -> void:
 		if age<0. or age>340.:
 			impacts.remove_at(i)
 		else: recoil+=impacts[i].y*smoothstep(0.,65.,age)*(1.-smoothstep(80.,310.,age))
-	bow_progress = smoothstep(118160.,118720.,ms)
+	bow_progress = smoothstep(118160.,118720.,cue_ms)
 	var step := position.x/(INK_SCALE*ValleyPuppet.SAGE_STRIDE)
 	var planted := Vector4.ZERO
 	if phase>=0.:

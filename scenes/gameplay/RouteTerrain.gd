@@ -48,12 +48,29 @@ var scenery: Wayside
 
 var motion_path: ChartMotionPath
 var sample_times := PackedFloat64Array()
+var cue_marks := PackedFloat64Array()
+var song_marks := PackedFloat64Array()
+
+# 摄影、走位原画有自己的时间轴。判定和编辑器始终使用录音毫秒。
+static func map_time(ms: float, src: PackedFloat64Array, dst: PackedFloat64Array) -> float:
+	if src.is_empty(): return ms
+	var i := clampi(src.bsearch(ms, false)-1, 0, src.size()-2)
+	return lerpf(dst[i], dst[i+1], (ms-src[i])/(src[i+1]-src[i]))
+
+func song_at_cue(ms: float) -> float:
+	return map_time(ms, cue_marks, song_marks)
+
+func cue_at_song(ms: float) -> float:
+	return map_time(ms, song_marks, cue_marks)
 
 static func chart_layout(chart: Dictionary, chapter: int) -> Array:
 	var routes: Array = (preload("res://data/story/routes.json") as JSON).data
 	return chart.get("route", routes[mini(chapter, 4)])
 
 func build_chart(chart: Dictionary, chapter: int, endless_section := false, scenery_enabled := true) -> void:
+	for mark: Array in chart.get("stage_cues_ms", []):
+		cue_marks.append(mark[0])
+		song_marks.append(mark[1])
 	var layout := chart_layout(chart, chapter)
 	ink_valley = chart.get("stage_profile", chart["song_id"]) == "valley"
 	chapter_style = chapter if not endless_section and Campaign.IDS.find(chart["song_id"]) > 0 else -1
@@ -93,7 +110,8 @@ func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], 
 				stride = 1000.0
 			elif kind in ["pine","roof","scaffold"]:
 				stride = [2000.0,2500.0,1500.0,3000.0][n%4]
-			var stop := minf(end,next+stride)
+			var stop := minf(end, song_at_cue(cue_at_song(next)+stride))
+			if end-stop < 1.: stop = end
 			var u := (stop-start)/(end-start)
 			var relief := 0. if chapter_style==3 or kind=="dock" else sin(PI*u)*sin(n*1.37+index)*44
 			var dest := y + rise*u + relief
@@ -122,6 +140,12 @@ func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], 
 		sample_times = PackedFloat64Array(motion_path.bake_times(duration_ms, STEP))
 	else:
 		for i in range(ceili(duration_ms/STEP)+1): sample_times.append(minf(i*STEP, duration_ms))
+		# Keep exact takeoffs and landings when the recording places them between samples.
+		for span: Dictionary in spans:
+			var t := float(span["a"])
+			var j := sample_times.bsearch(t)
+			if absf(sample_times[j]-t) > .001 and (j == 0 or t-sample_times[j-1] > .001):
+				sample_times.insert(j, t)
 	for time: float in sample_times:
 		while which + 1 < spans.size() and time >= float(spans[which]["b"]):
 			which += 1

@@ -1,0 +1,62 @@
+[
+ {
+  "action": "boy_point",
+  "start": 0.0,
+  "voice_match": 0.948,
+  "mix_offset": 0.004
+ },
+ {
+  "action": "grandfather_wait",
+  "start": 4.417,
+  "voice_match": 0.968,
+  "mix_offset": 0.003
+ },
+ {
+  "action": "hermit_fan",
+  "start": 15.733,
+  "voice_match": 0.994,
+  "mix_offset": 0.004
+ },
+ {
+  "action": "traveler_leaf",
+  "start": 27.25,
+  "voice_match": 0.992,
+  "mix_offset": 0.001
+ },
+ {
+  "action": "traveler_grain",
+  "start": 33.367,
+  "voice_match": 0.967,
+  "mix_offset": 0.001
+ },
+ {
+  "action": "porter_thanks",
+  "start": 41.683,
+  "voice_match": 0.967,
+  "mix_offset": 0.005
+ },
+ {
+  "action": "traveler_ask",
+  "start": 50.1,
+  "voice_match": 0.969,
+  "mix_offset": 0.004
+ },
+ {
+  "action": "porter_point",
+  "start": 53.1,
+  "voice_match": 0.993,
+  "mix_offset": 0.001
+ },
+ {
+  "action": "traveler_depart",
+  "start": 59.017,
+  "voice_match": 0.989,
+  "mix_offset": 0.005
+ },
+ {
+  "action": "boatman_guide",
+  "start": 70.733,
+  "voice_match": 0.963,
+  "mix_offset": 0.011
+ }
+]

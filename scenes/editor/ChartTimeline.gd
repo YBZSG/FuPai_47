@@ -10,6 +10,7 @@ const ARROWS := {"up":"上", "down":"下", "left":"左", "right":"右"}
 const LABELS := ["方向斩", "长按", "格挡", "连斩", "连点", "进入 3D", "退出 3D"]
 const COLORS := [Color("ac493b"), Color("ab7f31"), Color("4d8580"), Color("687d9f"), Color("a96d91"), Color("526b48"), Color("526b48")]
 var data: Dictionary = {}
+var grid: ChartBeatGrid
 var pixels_per_second := 95.0
 var divisor := 4
 var cursor_ms := 0.0
@@ -20,6 +21,7 @@ var press_x := 0.
 
 func refresh(source: Dictionary) -> void:
 	data = source
+	grid = ChartBeatGrid.new(data["bpm"], PackedFloat64Array(data.get("bar_starts_ms", [])))
 	var duration := float(data["phrases"][-1]["end_ms"])
 	custom_minimum_size = Vector2(maxf(1100, duration*pixels_per_second/1000.0+160), 440)
 	queue_redraw()
@@ -28,8 +30,9 @@ func snap_time(x: float) -> float:
 	return snap_ms((x-110)*1000./pixels_per_second)
 
 func snap_ms(ms: float) -> float:
-	var step := 60000.0 / float(data["bpm"]) / divisor
-	return clampf(snappedf(ms, step), 0., (ceilf(float(data["phrases"][-1]["end_ms"])/step)-1.)*step)
+	var limit := float(data["phrases"][-1]["end_ms"])
+	var last := (ceilf(grid.beat_at(limit)*divisor)-1.) / divisor
+	return clampf(grid.snap(ms, divisor), 0., grid.snap(grid.time_at(last), divisor))
 
 static func sub_times(note: Dictionary) -> PackedFloat64Array:
 	var times := PackedFloat64Array(note.get("roll_offsets_ms", []))
@@ -44,20 +47,20 @@ static func sub_times(note: Dictionary) -> PackedFloat64Array:
 func _draw() -> void:
 	if data.is_empty(): return
 	draw_rect(Rect2(Vector2.ZERO,size), Color("f6f1e6"))
-	var beat_ms := 60000.0/float(data["bpm"])
+	var scale_x := pixels_per_second/1000.0
 	if data.has("rhythm_lesson"):
-		var bar_width := 4.*beat_ms*pixels_per_second/1000.
 		for i in 2:
-			var start := 110.+2.*i*bar_width
-			draw_rect(Rect2(start,0,2.*bar_width,35),Color("e3e9d9") if i == 0 else Color("ede0cd"))
+			var start := 110.+grid.time_at(i*8.)*scale_x
+			var width := (grid.time_at((i+1)*8.)-grid.time_at(i*8.))*scale_x
+			draw_rect(Rect2(start,0,width,35),Color("e3e9d9") if i == 0 else Color("ede0cd"))
 			draw_string(get_theme_default_font(),Vector2(start+22,25),"先听" if i == 0 else "跟拍", HORIZONTAL_ALIGNMENT_LEFT,-1,17,Ink.SOFT)
-	var beats := ceili((size.x-110)*1000.0/pixels_per_second/beat_ms)
+	var beats := ceili(grid.beat_at((size.x-110)/scale_x))
 	for beat in range(beats+1):
-		var x := 110+beat*beat_ms*pixels_per_second/1000.0
+		var x := 110+grid.time_at(beat)*scale_x
 		draw_line(Vector2(x,36),Vector2(x,430),Color("cec7b8"),2 if beat%4 == 0 else 1)
 		if beat%4 == 0: draw_string(get_theme_default_font(),Vector2(x+3,25),str(beat/4+1),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("48534a"))
 		for division in range(1,divisor):
-			var sx := x+division*beat_ms/divisor*pixels_per_second/1000.0
+			var sx := 110+grid.time_at(beat+float(division)/divisor)*scale_x
 			draw_line(Vector2(sx,36),Vector2(sx,430),Color("e5dfd3"))
 	for row in ROWS.size():
 		var y := 75+row*52

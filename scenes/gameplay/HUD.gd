@@ -12,6 +12,7 @@ signal next_requested()
 signal reward_revealed()
 signal difficulty_cycled()
 signal auto_fever_toggled()
+signal harbor_exit_requested()
 
 const HP_SEGMENTS: int = 10
 const MenuLayout := preload("res://scenes/menu/MenuLayout.gd")
@@ -33,7 +34,7 @@ var _phrase_label: Label = null
 var _beat_dots := Control.new()
 var _beat_index := 0
 var _rhythm_bars := PackedByteArray()
-var _eighth_ms := 0.0
+var _score_grid: ChartBeatGrid
 var _judge_label: InkVerdict = null
 var _hint_time := 0.0
 var _judge_detail_label: Label = null
@@ -49,6 +50,8 @@ var _fever_orb: Control = null
 var _pause_panel: Control
 var _modal_panel: Control
 var _result_column: VBoxContainer
+var _result_spacing: Control
+var _result_actions: BoxContainer
 var _modal_title: Label = null
 var _modal_body: Label = null
 var _modal_practice_btn: Button = null
@@ -75,6 +78,8 @@ var _endless_boats: int = 0
 var _lamp_birth := 0.0
 var _blood_edges: ColorRect
 var _endless_mult: float = 1.0
+var _chase_prompt: Label
+var _harbor_exit: Button
 var _boat_tier: int = 3
 var _boat_max_tier: int = 4
 var _boat_ropes: int = 1
@@ -183,6 +188,7 @@ func _build_ui() -> void:
 	center_box.add_child(_hp_bar_container)
 
 	_boat_gauge.custom_minimum_size = Vector2(360.0, 28.0)
+	_boat_gauge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_boat_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boat_gauge.visible = GameManager.endless
 	_boat_gauge.draw.connect(_draw_boat_gauge)
@@ -342,6 +348,27 @@ func _build_ui() -> void:
 	root.add_child(_curtain)
 	_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_curtain.hide()
+	if GameManager.endless:
+		_chase_prompt = Ink.label("", 27, Color("#ffdfaa"))
+		_chase_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_chase_prompt.add_theme_color_override("font_outline_color", Color("#142234"))
+		_chase_prompt.add_theme_constant_override("outline_size", 7)
+		_chase_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_chase_prompt.offset_left = -380.
+		_chase_prompt.offset_right = 380.
+		_chase_prompt.offset_top = -112.
+		_chase_prompt.offset_bottom = -70.
+		_chase_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(_chase_prompt)
+		_harbor_exit = Ink.button("靠岸收卷", true)
+		_harbor_exit.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_harbor_exit.offset_left = -120.
+		_harbor_exit.offset_right = 120.
+		_harbor_exit.offset_top = -174.
+		_harbor_exit.offset_bottom = -108.
+		_harbor_exit.pressed.connect(harbor_exit_requested.emit)
+		root.add_child(_harbor_exit)
+		_harbor_exit.hide()
 	_curtain.visibility_changed.connect(func() -> void:
 		performance.modulate.a = .30 if _curtain.visible else 1.0)
 	_build_pause_menu(root)
@@ -429,10 +456,10 @@ func _build_result_menu(root: Control) -> void:
 	_result_column.add_child(_modal_body)
 	_modal_body.hide()
 
-	var space := Control.new()
-	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_result_column.add_child(space)
+	_result_spacing = Control.new()
+	_result_spacing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_result_spacing.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_result_column.add_child(_result_spacing)
 	_open_casket_btn = _stage_action("开匣", 352.0)
 	_open_casket_btn.pressed.connect(_open_chest)
 	_result_column.add_child(_open_casket_btn)
@@ -442,15 +469,15 @@ func _build_result_menu(root: Control) -> void:
 	_result_column.add_child(_next)
 	_next.hide()
 
-	var other_actions := HBoxContainer.new()
-	other_actions.add_theme_constant_override("separation", 10)
-	_result_column.add_child(other_actions)
+	_result_actions = BoxContainer.new()
+	_result_actions.add_theme_constant_override("separation", 10)
+	_result_column.add_child(_result_actions)
 	_retry_btn = _stage_action("重试这段" if GameManager.editor_preview else "从关首重试", 235.0, true)
 	_retry_btn.pressed.connect(func() -> void: retry_requested.emit())
-	other_actions.add_child(_retry_btn)
+	_result_actions.add_child(_retry_btn)
 	_result_home = _stage_action("返回编排器" if GameManager.editor_preview else "返回行卷", 220.0, true)
 	_result_home.pressed.connect(GameManager.return_home)
-	other_actions.add_child(_result_home)
+	_result_actions.add_child(_result_home)
 	_modal_practice_btn = _stage_action("乐句练习", 250.0, true)
 	_modal_practice_btn.pressed.connect(func() -> void: practice_requested.emit())
 	_result_column.add_child(_modal_practice_btn)
@@ -486,7 +513,7 @@ func _stage_panel(root: Control, panel_name: String, width: float, top: float) -
 	column.anchor_top = top
 	column.anchor_bottom = .862
 	column.offset_right = width
-	if OS.has_feature("mobile"):
+	if GameManager.uses_touch_ui():
 		var apply_insets := func() -> void:
 			var safe := DisplayServer.get_display_safe_area()
 			var scale_to_ui := panel.get_viewport_rect().size / Vector2(get_window().size)
@@ -605,8 +632,8 @@ func on_beat(beat_in_measure: int) -> void:
 	_beat_index = posmod(beat_in_measure,4)
 
 func set_rhythm_score(chart: Dictionary) -> void:
-	_eighth_ms = 30000.0 / float(chart["bpm"])
-	_rhythm_bars.resize(ceili(float(chart["phrases"][-1]["end_ms"]) / (8.0 * _eighth_ms)))
+	_score_grid = ChartBeatGrid.new(chart["bpm"], PackedFloat64Array(chart.get("bar_starts_ms", [])))
+	_rhythm_bars.resize(ceili(_score_grid.beat_at(chart["phrases"][-1]["end_ms"]) / 4.0))
 	_rhythm_bars.fill(0)
 	for note: Dictionary in chart["notes"]:
 		var offsets := PackedFloat64Array([0.0])
@@ -617,15 +644,15 @@ func set_rhythm_score(chart: Dictionary) -> void:
 			for stroke: Dictionary in note["sub_hits"]:
 				offsets.append(float(stroke["offset_ms"]))
 		for offset in offsets:
-			var eighth := roundi((float(note["time_ms"]) + offset) / _eighth_ms)
-			if eighth >> 3 < _rhythm_bars.size(): _rhythm_bars[eighth >> 3] |= 1 << (eighth % 8)
+			var eighth := roundi(_score_grid.beat_at(float(note["time_ms"]) + offset) * 2.0)
+			if eighth >= 0 and eighth >> 3 < _rhythm_bars.size(): _rhythm_bars[eighth >> 3] |= 1 << (eighth % 8)
 	# The recording demonstrates bars three and four before the player echoes them.
 	for bar in mini(2, _rhythm_bars.size()-2): _rhythm_bars[bar] = _rhythm_bars[bar+2]
 	_beat_dots.custom_minimum_size.x = 146.0
 
 func _draw_beat_dots() -> void:
 	if not _rhythm_bars.is_empty():
-		var phase := clampf(Conductor.song_time_ms / _eighth_ms, 0.0, _rhythm_bars.size() * 8.0 - .001)
+		var phase := clampf(_score_grid.beat_at(Conductor.song_time_ms) * 2.0, 0.0, _rhythm_bars.size() * 8.0 - .001)
 		var eighth := floori(phase)
 		var mask := _rhythm_bars[eighth >> 3]
 		var y := _beat_dots.size.y * .5 - 2.
@@ -703,9 +730,43 @@ func refresh_settings() -> void:
 
 
 func show_defeat_modal() -> void:
+	var landscape := TextureRect.new()
+	landscape.name = "DefeatLandscape"
+	landscape.texture = load(Campaign.landscape_path(GameManager.chapter))
+	landscape.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	landscape.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	landscape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	landscape.self_modulate = Color(1.02, .99, .95)
+	landscape.modulate.a = 0.0
+	var root := _modal_panel.get_parent() as Control
+	root.add_child(landscape)
+	root.move_child(landscape, _curtain.get_index())
+	landscape.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	landscape.create_tween().tween_property(landscape, "modulate:a", 1.0, .36).set_trans(Tween.TRANS_SINE)
+
 	_modal_title.text = "力竭败退"
-	_modal_body.text = ""
-	_modal_body.hide()
+	_modal_body.text = Campaign.TITLES[GameManager.chapter]
+	_modal_body.show()
+	if not GameManager.endless:
+		_modal_title.add_theme_font_size_override("font_size", 83)
+		_add_cinnabar_mark(_modal_title)
+		_modal_body.add_theme_font_override("font", Ink.BRUSH)
+		_modal_body.add_theme_font_size_override("font_size", 36)
+		_result_column.anchor_left = .067
+		_result_column.anchor_right = .067
+		_result_spacing.size_flags_vertical = Control.SIZE_FILL
+		_result_spacing.custom_minimum_size.y = 57
+		_result_actions.vertical = true
+		_modal_practice_btn.reparent(_result_actions, false)
+		_result_actions.move_child(_modal_practice_btn, 1)
+		_retry_btn.custom_minimum_size = Vector2(334, 86)
+		_retry_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_retry_btn.add_theme_stylebox_override("normal", Ink.brush_fill(.91))
+		_retry_btn.add_theme_color_override("font_color", MenuLayout.PAPER)
+		for button: Button in [_modal_practice_btn, _result_home]:
+			button.custom_minimum_size = Vector2(330, 76)
+			button.add_theme_stylebox_override("focus", MenuLayout.focus_line())
+			button.add_theme_color_override("font_focus_color", MenuLayout.TEXT)
 	_modal_practice_btn.visible = _practice_allowed
 	_curtain.show()
 	_modal_panel.visible = true
@@ -747,6 +808,10 @@ func _update_fever_orb_mouse_filter() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.is_action_pressed(&"ui_accept") and GameManager.endless and _harbor_exit.visible and not Conductor.is_paused:
+		get_viewport().set_input_as_handled()
+		harbor_exit_requested.emit()
 		return
 	if event.keycode == KEY_F:
 		if not Conductor.is_playing or Conductor.is_paused or _fever_orb.mouse_filter != Control.MOUSE_FILTER_STOP:
@@ -864,6 +929,15 @@ func set_endless_boats(boats: int, total_mult: float) -> void:
 	_lamp_rack.queue_redraw()
 
 
+func set_chase_prompt(words: String) -> void:
+	if _chase_prompt.text != words: _chase_prompt.text = words
+
+
+func set_harbor_available(available: bool) -> void:
+	_harbor_exit.visible = available
+
+
+
 func set_chasing_boat_state(tier: int, max_tier: int, rope_charges: int, rope_qte_left_ms: float) -> void:
 	_boat_tier = tier
 	_boat_max_tier = maxi(max_tier, 1)
@@ -894,7 +968,7 @@ func _draw_boat_gauge() -> void:
 		_boat_gauge.draw_circle(Vector2(px, cy), 6.2 if i == _boat_tier else 3.8, dot_col)
 	var status_col := Color(0.96, 0.36, 0.24, 1.0) if (_boat_tier <= 1 or _rope_qte_left_ms > 0.0) else Color(0.95, 0.86, 0.68, 0.95)
 	var rope_tag := "  绳×%d" % _boat_ropes if _boat_ropes > 0 else "  无绳"
-	_boat_gauge.draw_string(font, Vector2(right_x + 12.0, cy + 6.0), label + rope_tag, HORIZONTAL_ALIGNMENT_LEFT, 114.0, 17, status_col)
+	_boat_gauge.draw_string(font, Vector2(right_x + 12.0, cy + 8.0), label + rope_tag, HORIZONTAL_ALIGNMENT_LEFT, 122.0, 21, status_col)
 
 
 func _draw_lamp_rack() -> void:
@@ -925,7 +999,7 @@ func _draw_lamp_rack() -> void:
 		_lamp_rack.draw_string(Ink.BRUSH, Vector2(x - 10.0, cy + 7.0), "拾", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 16, Color(0.28, 0.12, 0.06, 0.95))
 		x -= 22.0
 	if _endless_boats == 0:
-		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), "渡口候灯", HORIZONTAL_ALIGNMENT_RIGHT, w, 18, Color(0.91, 0.87, 0.78, 0.72))
+		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), "船上候灯", HORIZONTAL_ALIGNMENT_RIGHT, w, 18, Color(0.91, 0.87, 0.78, 0.72))
 	elif _endless_mult > 1.01:
 		var mult_text := "×%.2f" % _endless_mult
 		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), mult_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(64.0, x), 18, Color(0.93, 0.73, 0.54, 0.88))

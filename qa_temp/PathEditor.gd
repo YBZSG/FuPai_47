@@ -77,8 +77,8 @@ func run() -> void:
 		var max_error := 0.
 		for j in t.samples.size():
 			var expected := t.samples[j]
-			if t.ink_valley and t.sample_times[j] >= Player.SALUTE_STOP_MS-Player.SALUTE_STEP_MS:
-				expected = t.position_at_time(Player.salute_motion_time(t.sample_times[j]))
+			if t.ink_valley and t.cue_at_song(t.sample_times[j]) >= Player.SALUTE_STOP_MS-Player.SALUTE_STEP_MS:
+				expected = t.position_at_time(t.song_at_cue(Player.salute_motion_time(t.cue_at_song(t.sample_times[j]))))
 			max_error = maxf(max_error, model.position_at(t.sample_times[j]).distance_to(expected))
 		check(max_error <= 1.03, id+" terrain sample error %s"%max_error)
 		var cn: Font = editor.route_editor.canvas.get_theme_default_font()
@@ -152,7 +152,7 @@ func run() -> void:
 		var stage := get_tree().current_scene as GameStage
 		check(stage.chapter_index == i and stage._chart_data["rhythm_lesson"] == raw["rhythm_lesson"], id+" real chapter")
 		check(stage.story == null and stage._outro_id.is_empty() and stage.judge_engine.notes.size()>0,id+" preview bypasses cutscenes")
-		check(GameManager.editor_session["start_ms"] == cursor - 4.*60000./float(raw["bpm"]),id+" bar preroll")
+		check(is_equal_approx(GameManager.editor_session["start_ms"], Conductor.beat_grid.time_at(Conductor.beat_grid.beat_at(cursor)-4.)),id+" bar preroll")
 		stage.set_process(false)
 		stage.judge_engine.set_process(false)
 		Conductor.set_process(false)

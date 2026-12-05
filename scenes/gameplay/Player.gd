@@ -113,33 +113,47 @@ static func salute_motion_time(ms: float) -> float:
 	var remaining := 1. - phase
 	return SALUTE_STOP_MS - SALUTE_STEP_MS * remaining * remaining * (1. + phase)
 
-func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerrain) -> void:
+func _drive_at(ms: float, tempo: float, rate: float, route: RouteTerrain) -> float:
+	var start := maxf(0.,ms-100.)
+	var stop := maxf(0.,ms)+100.
+	var route_speed := (route.sample_distance(stop)-route.sample_distance(start))*1000./(stop-start)
+	return .75*smoothstep(140.,455.,route_speed*rate)+.25*smoothstep(55.,155.,tempo)
+
+func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerrain, beat_position := NAN) -> void:
 	# Slow phrases step on eighth notes. The run uses three contacts in two beats.
 	# Both subdivisions are sampled from song time so pause and seek keep the feet.
 	var tempo := 60000.*rate/beat_ms
-	var cycle_ms := beat_ms if tempo<75. else beat_ms*4./3.
-	stride_phase = ms*4./cycle_ms
+	var cycle_beats := 1. if tempo<75. else 4./3.
+	var cycle_ms := beat_ms * cycle_beats
+	stride_phase = ms*4./cycle_ms if is_nan(beat_position) else beat_position*4./cycle_beats
 	var dist := route.sample_distance(ms)
 	footwork_phase=fposmod(dist/InkRun.ADVANCE_CYCLE,1.)
-	var start := maxf(0.,ms-100.)
-	var route_speed := (route.sample_distance(ms+100.)-route.sample_distance(start))*1000./(ms+100.-start)
-	run_drive = .75*smoothstep(140.,455.,route_speed*rate)+.25*smoothstep(55.,155.,tempo)
+	run_drive = _drive_at(ms, tempo, rate, route)
 	if salute_step>0.:
 		var approach := smoothstep(0.,.55,salute_step)
 		var last_cycle := beat_ms*4./3.
 		stride_phase+=4.*wrapf(ms/last_cycle-stride_phase*.25,-.5,.5)*approach
 		cycle_ms=lerpf(cycle_ms,last_cycle,approach)
-		run_drive=lerpf(run_drive,.75*smoothstep(140.,455.,route_speed)+.25*smoothstep(55.,155.,60000./beat_ms),approach)
+		run_drive=lerpf(run_drive,_drive_at(ms, 60000./beat_ms, 1., route),approach)
 	for i in 2:
 		var phase := fposmod(stride_phase*.25+.5*i,1.)
 		var outline := InkRun.sole(phase,run_drive)
 		# In stance the time of the planted sole stays constant as the body passes.
 		var mark_ms := ms+outline.x*cycle_ms/InkRun.CYCLE
+		if is_zero_approx(outline.y) and salute_step == 0.:
+			var landing := ms-phase*cycle_ms
+			var landing_cycle := cycle_ms
+			if not is_nan(beat_position):
+				var landing_beat := beat_position-phase*cycle_beats
+				landing = Conductor.beat_grid.time_at(landing_beat)
+				landing_cycle = Conductor.beat_grid.time_at(landing_beat+cycle_beats)-landing
+			var drive := _drive_at(landing,60000.*rate*cycle_beats/landing_cycle,rate,route)
+			mark_ms = landing+InkRun.sole(0.,drive).x*landing_cycle/InkRun.CYCLE
 		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y).lerp(
 			InkRun.advance_sole(fposmod(footwork_phase+.5*i,1.)),footwork_weight)
 	if salute_step>0.:
 		# The trailing foot lands first. Its ground mark stays fixed as the hip advances.
-		var to_stop := route.sample_distance(SALUTE_STOP_MS)-dist
+		var to_stop := route.sample_distance(route.song_at_cue(SALUTE_STOP_MS))-dist
 		run_feet[0]=run_feet[0].lerp(Vector2(-32.+to_stop,0.),smoothstep(.10,.54,salute_step))
 		run_feet[1]=run_feet[1].lerp(Vector2(58.+minf(to_stop,14.),0.),smoothstep(.25,.91,salute_step))
 
@@ -390,7 +404,7 @@ func current_pose() -> int:
 			return CUT_POSES[_slash_dir] if _state_timer > 0.09 else Pose.SHEATHE
 		ActionState.HOLD_PUSH:
 			if _state_timer > 0: return Pose.PUSH_START
-			return Pose.PUSH_LEFT if floori(Conductor.song_time_ms / 250.0) % 2 == 0 else Pose.PUSH_RIGHT
+			return Pose.PUSH_LEFT if floori(Conductor.beat_grid.beat_at(Conductor.song_time_ms)*2.0 + .000001) % 2 == 0 else Pose.PUSH_RIGHT
 		ActionState.PARRY:
 			return Pose.DEFLECT if _state_timer > 0.13 else Pose.GUARD
 		ActionState.HURT:
@@ -438,7 +452,6 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if state == ActionState.DEFEAT:
 		tint = Color("#e8e0cd")
-		draw_circle(Vector2(0,-46), 88, Color("#b1b6a7"))
 	var leaping := jump_phase >= 0 and state != ActionState.DEFEAT
 	var finish := 1.-(1.-salute_step)*SALUTE_STEP_MS/SALUTE_PAINT_MS
 	if saluting and state==ActionState.RUN:

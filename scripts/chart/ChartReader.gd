@@ -33,6 +33,17 @@ static func validate(data: Dictionary) -> Array[String]:
 		errors.append("audio_path 必填")
 	elif not str(data["audio_path"]).begins_with("procedural:") and (not ResourceLoader.exists(data["audio_path"]) or not load(data["audio_path"]) is AudioStream):
 		errors.append("音频资源不存在")
+	if data.has("bar_starts_ms"):
+		var bars: Variant = data["bar_starts_ms"]
+		if not bars is Array or bars.size() < 2:
+			errors.append("小节拍点至少需要两个时间")
+		else:
+			var previous_bar := -1.0
+			for mark: Variant in bars:
+				if not number(mark) or float(mark) < 0.0 or float(mark) <= previous_bar:
+					errors.append("小节拍点必须按非负时间递增")
+					break
+				previous_bar = float(mark)
 	if not number(data.get("audio_offset_ms", 0)): errors.append("audio_offset_ms 必须是数值")
 	for field: String in ["notes", "phrases", "speed_segments"]:
 		if not data.get(field) is Array:
@@ -53,6 +64,19 @@ static func validate(data: Dictionary) -> Array[String]:
 		var pid := str(phrase.get("id", ""))
 		if not pid.is_empty() and phrase_ids.has(pid): errors.append("乐句 ID 重复 %s" % pid)
 		phrase_ids[pid] = true
+	if data.has("stage_cues_ms"):
+		var marks: Variant = data["stage_cues_ms"]
+		if not marks is Array or marks.size() < 2:
+			errors.append("演出时间轴至少需要两个锚点")
+		else:
+			var cue := -1.0
+			var song := -1.0
+			for m: Variant in marks:
+				if not m is Array or m.size()!=2 or not number(m[0]) or not number(m[1]) or float(m[0])<=cue or float(m[1])<=song:
+					errors.append("演出锚点的原时间和录音时间必须分别递增")
+					break
+				cue = float(m[0])
+				song = float(m[1])
 	if data.has("motion_path"):
 		errors.append_array(ChartMotionPath.validate(data["motion_path"], end))
 	var previous := -1.0
@@ -197,6 +221,11 @@ static func _validate_creek(data: Dictionary, duration: float) -> Array[String]:
 	var first := -1.
 	var last := -1.
 	var steps := 0
+	var cues := PackedFloat64Array()
+	var songs := PackedFloat64Array()
+	for mark: Array in data.get("stage_cues_ms", []):
+		cues.append(mark[0])
+		songs.append(mark[1])
 	for i in route.size():
 		var at := float(route[i][0])
 		if at >= duration: break
@@ -204,7 +233,7 @@ static func _validate_creek(data: Dictionary, duration: float) -> Array[String]:
 		if first < 0.: first = at
 		elif not is_equal_approx(last, at): return ["竹溪布景需要连续的踏石路段"]
 		last = minf(duration, route[i+1][0]) if i+1 < route.size() else duration
-		steps += ceili((last-at) / 1000.)
+		steps += ceili((RouteTerrain.map_time(last,songs,cues) - RouteTerrain.map_time(at,songs,cues) - .001) / 1000.)
 	# CreekSet supplies Stone00 through Stone16; each move needs its landing.
 	if steps < 1 or steps > 16: return ["竹溪布景支持连续的一至十六步踏石，请调整地形段或切换为普通舞台"]
 	var document := ChartDocument.gameplay_data(data)

@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/menu_cover.jpg" id="1"]
+[ext_resource type="Shader" path="res://scenes/loading/TitleInk.gdshader" id="2"]
+
+[sub_resource type="AtlasTexture" id="CoverTitle"]
+atlas = ExtResource("1")
+region = Rect2(548, 151, 511, 244)
+filter_clip = true
+
+[sub_resource type="ShaderMaterial" id="TitleInk"]
+shader = ExtResource("2")
+
+[node name="CoverWordmark" type="TextureRect"]
+material = SubResource("TitleInk")
+accessibility_name = "符拍"
+mouse_filter = 2
+texture = SubResource("CoverTitle")
+expand_mode = 1

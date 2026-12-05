@@ -6,6 +6,7 @@ const SAVE_PATH: String = "user://fupai_save.json"
 
 var best_scores: Dictionary = {}
 var endless_records: Dictionary = {}
+var chase_records: Dictionary = {}
 var legacy_endless_score := 0
 
 
@@ -28,6 +29,7 @@ func start_story() -> void:
 		best_scores.erase(id)
 	best_scores.erase("endless")
 	endless_records.clear()
+	chase_records.clear()
 	legacy_endless_score = 0
 	save_data()
 
@@ -86,7 +88,11 @@ func load_data() -> void:
 	if data.has("best_scores") and typeof(data["best_scores"]) == TYPE_DICTIONARY:
 		best_scores = data["best_scores"] as Dictionary
 	endless_records = data.get("endless_records", {}) if data.get("endless_records", {}) is Dictionary else {}
+	chase_records = data.get("chase_records", {}) if data.get("chase_records", {}) is Dictionary else {}
 	legacy_endless_score = int(data.get("legacy_endless_score", best_scores.get("endless", 0) if endless_records.is_empty() else 0))
+	for record: Variant in endless_records.values():
+		if record is Dictionary:
+			legacy_endless_score = maxi(legacy_endless_score, int(record.get("best_score", 0)))
 
 
 func save_data() -> void:
@@ -102,6 +108,7 @@ func save_data() -> void:
 		"audio_offset_ms": GameManager.audio_offset_ms,
 		"best_scores": best_scores,
 		"endless_records": endless_records,
+		"chase_records": chase_records,
 		"legacy_endless_score": legacy_endless_score,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -119,7 +126,7 @@ func record_score(song_id: String, score: int) -> void:
 
 
 func get_endless_record(diff_key: String) -> Dictionary:
-	var rec: Variant = endless_records.get(diff_key, {})
+	var rec: Variant = chase_records.get(diff_key, {})
 	if rec is Dictionary:
 		return rec as Dictionary
 	return {}
@@ -131,17 +138,16 @@ func record_endless_run(diff_key: String, score: int, rescued: int, piers: int, 
 	var prev_piers: int = int(rec.get("best_piers", 0))
 	var prev_score: int = int(rec.get("best_score", 0))
 	var is_new: bool = (rescued > prev_rescued) or (rescued == prev_rescued and piers > prev_piers) or (rescued == prev_rescued and piers == prev_piers and score > prev_score)
-	rec["best_boats"] = maxi(rescued, prev_rescued)
-	rec["best_piers"] = maxi(piers, prev_piers)
-	rec["best_score"] = maxi(score, prev_score)
+	if is_new or rec.is_empty():
+		rec["best_boats"] = rescued
+		rec["best_piers"] = piers
+		rec["best_score"] = score
 	rec["best_combo"] = maxi(max_combo, int(rec.get("best_combo", 0)))
 	rec["best_mod_mult"] = maxf(mod_mult, float(rec.get("best_mod_mult", 1.0)))
 	var rank_order := ["问津", "初守", "秉灯", "定渡", "镇海", "长明"]
 	var old_rank := str(rec.get("best_rank", "问津"))
 	if rank_order.find(rank) >= rank_order.find(old_rank):
 		rec["best_rank"] = rank
-	endless_records[diff_key] = rec
-	if score > int(best_scores.get("endless", 0)):
-		best_scores["endless"] = score
+	chase_records[diff_key] = rec
 	save_data()
 	return is_new

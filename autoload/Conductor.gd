@@ -10,6 +10,7 @@ signal loop_wrapped()
 signal section_changed(index: int, chapter: int)
 
 var bpm: float = 120.0
+var beat_grid := ChartBeatGrid.new(120.)
 var beats_per_measure: int = 4
 var audio_offset_ms: float = 0.0
 var song_time_ms: float = 0.0
@@ -39,9 +40,10 @@ func _ready() -> void:
 	_audio_player.finished.connect(_on_audio_finished)
 
 
-func play_stream(stream: AudioStream, new_bpm: float, offset_ms: float = 0.0, start_ms: float = 0.0, rate: float = 1.0, loop: bool = false) -> void:
+func play_stream(stream: AudioStream, new_bpm: float, offset_ms: float = 0.0, start_ms: float = 0.0, rate: float = 1.0, loop: bool = false, downbeats := PackedFloat64Array()) -> void:
 	_endless=null
 	bpm = maxf(new_bpm, 1.0)
+	beat_grid = ChartBeatGrid.new(bpm, downbeats)
 	audio_offset_ms = offset_ms
 	song_time_ms = 0.0
 	_paused_time_ms = 0.0
@@ -61,11 +63,11 @@ func play_stream(stream: AudioStream, new_bpm: float, offset_ms: float = 0.0, st
 	is_playing = true
 
 func play_endless(score: EndlessScore,offset_ms: float) -> void:
-	play_stream(score.stream,120.,offset_ms)
+	play_stream(score.stream,EndlessScore.BPM,offset_ms)
 	_endless=score
 	_elapsed_ms=0.
 	_section_index=-1
-	song_time_ms=-float(EndlessScore.INTRO_MS)
+	song_time_ms=0.
 	score.attach(_audio_player.get_stream_playback() as AudioStreamGeneratorPlayback)
 
 
@@ -104,14 +106,12 @@ func set_paused(paused: bool) -> void:
 
 
 func get_ms_per_beat() -> float:
-	return 60000.0 / maxf(bpm, 1.0)
+	var beat := floorf(beat_grid.beat_at(song_time_ms))
+	return beat_grid.time_at(beat+1.) - beat_grid.time_at(beat)
 
 
 func get_beat_progress() -> float:
-	var ms_per_beat: float = get_ms_per_beat()
-	if ms_per_beat <= 0.0:
-		return 0.0
-	return fposmod(song_time_ms, ms_per_beat) / ms_per_beat
+	return fposmod(beat_grid.beat_at(song_time_ms), 1.0)
 
 
 func playback_time_ms() -> float:
@@ -135,9 +135,8 @@ func _process(delta: float) -> void:
 	if _endless:
 		var interpolation := minf(AudioServer.get_time_since_last_mix(),(Time.get_ticks_usec()-_transport_start_usec)*.000001)
 		_elapsed_ms=maxf(_elapsed_ms,_endless.heard_ms()+(interpolation-AudioServer.get_output_latency())*1000.+audio_offset_ms)
-		var boat_ms := _elapsed_ms - EndlessScore.INTRO_MS
-		var index := floori(boat_ms / EndlessScore.LENGTH_MS)
-		song_time_ms = boat_ms if index < 0 else fmod(boat_ms, EndlessScore.LENGTH_MS)
+		var index := floori(_elapsed_ms / EndlessScore.LENGTH_MS)
+		song_time_ms = fmod(_elapsed_ms, EndlessScore.LENGTH_MS)
 		if index!=_section_index:
 			_section_index=index
 			current_beat=-1
@@ -157,8 +156,7 @@ func _process(delta: float) -> void:
 	_beat_pulse = exp(-beat_progress * 5.4)
 	RenderingServer.global_shader_parameter_set(&"beat_pulse", _beat_pulse)
 
-	var ms_per_beat: float = get_ms_per_beat()
-	var beat_idx: int = int(floor(song_time_ms / ms_per_beat))
+	var beat_idx := floori(beat_grid.beat_at(song_time_ms))
 	if beat_idx != current_beat and beat_idx >= 0:
 		current_beat = beat_idx
 		var beat_in_measure: int = beat_idx % beats_per_measure

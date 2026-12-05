@@ -62,7 +62,7 @@ func _ready() -> void:
 	button(bar,"重做",func() -> void: redo_requested.emit())
 	transport.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	transport.tooltip_text = "拖动定位到当前乐句的拍点"
-	transport.value_changed.connect(func(ms: float) -> void: playhead_changed.emit(ms))
+	transport.value_changed.connect(func(ms: float) -> void: playhead_changed.emit(clampf(canvas.grid.snap(ms, canvas.divisor), canvas.from_ms, canvas.to_ms)))
 	bar.add_child(transport)
 	play_time.custom_minimum_size.x = 270
 	bar.add_child(play_time)
@@ -91,7 +91,7 @@ func _ready() -> void:
 		properties.add_child(input)
 	button(properties,"应用控制点",_apply)
 	button(properties,"在光标处加点",func() -> void:
-		var ms := clampf(snappedf(canvas.cursor_ms, canvas.snap_ms), canvas.from_ms, canvas.to_ms)
+		var ms := clampf(canvas.grid.snap(canvas.cursor_ms, canvas.divisor), canvas.from_ms, canvas.to_ms)
 		_insert(ms, canvas.model.position_at(ms)))
 	button(properties,"删除点",_delete)
 	button(properties,"曲线手柄",_handles)
@@ -125,7 +125,7 @@ func button(parent: Node, caption: String, action: Callable) -> Button:
 func refresh(source: Dictionary, reset_view := false, dirty := false) -> void:
 	data = source.duplicate(true)
 	var chapter := maxi(0, Campaign.IDS.find(data["song_id"]))
-	var inputs := [data["song_id"], data.get("stage_profile"), data.get("route"), data["speed_segments"], data["phrases"][-1]["end_ms"]]
+	var inputs := [data["song_id"], data.get("stage_profile"), data.get("route"), data.get("stage_cues_ms"), data["speed_segments"], data["phrases"][-1]["end_ms"]]
 	if inputs != terrain_inputs:
 		terrain_inputs = inputs
 		if base_terrain: base_terrain.free()
@@ -154,7 +154,7 @@ func refresh(source: Dictionary, reset_view := false, dirty := false) -> void:
 	hit_x.value = canvas.hit_offset.x
 	hit_y.value = canvas.hit_offset.y
 	canvas.selected = selected
-	canvas.snap_ms = 60000.0/float(data["bpm"])/canvas.divisor
+	canvas.grid = ChartBeatGrid.new(data["bpm"], PackedFloat64Array(data.get("bar_starts_ms", [])))
 	canvas.refresh(data.get("motion_path",generated),data.has("motion_path"))
 	selected = canvas.selected
 	_range(reset_view)
@@ -185,7 +185,7 @@ func _range(reset_view: bool = true) -> void:
 	transport.set_block_signals(true)
 	transport.min_value = canvas.from_ms
 	transport.max_value = canvas.to_ms
-	transport.step = canvas.snap_ms
+	transport.step = 1.
 	transport.set_value_no_signal(canvas.cursor_ms)
 	transport.set_block_signals(false)
 	if reset_view: canvas.fit()
@@ -201,7 +201,7 @@ func set_cursor(ms: float) -> void:
 				_range()
 				break
 	transport.set_value_no_signal(ms)
-	var beat := ms * float(data["bpm"]) / 60000.
+	var beat := maxf(0., canvas.grid.beat_at(ms))
 	play_time.text = "%.2f 秒　·　第 %d 小节 %.2f 拍" % [ms / 1000., floori(beat/4.)+1, fposmod(beat,4.)+1.]
 	canvas.queue_redraw()
 

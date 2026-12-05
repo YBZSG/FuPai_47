@@ -1,0 +1,1 @@
+{"browser":{"launchOptions":{"headless":true,"args":["--enable-webgl","--ignore-gpu-blocklist"]},"contextOptions":{"viewport":{"width":1280,"height":576},"deviceScaleFactor":1,"isMobile":true,"hasTouch":true,"userAgent":"Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"}}}

@@ -1,0 +1,20 @@
+[
+ {
+  "action": "boy_point",
+  "start": 0.0,
+  "voice_match": 0.974,
+  "mix_offset": 0.011
+ },
+ {
+  "action": "grandfather_wait",
+  "start": 4.417,
+  "voice_match": 0.981,
+  "mix_offset": 0.01
+ },
+ {
+  "action": "boy_reply",
+  "start": 15.733,
+  "voice_match": 0.967,
+  "mix_offset": 0.011
+ }
+]

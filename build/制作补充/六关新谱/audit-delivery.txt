@@ -1,0 +1,6 @@
+valley hits 124 grid maximum ms 0.5 near recorded attack within 55ms 100.0 quarter-beat control 61.3 median nearest onset 3.0 silent notes 0
+bridge hits 204 grid maximum ms 0.5 near recorded attack within 55ms 99.0 quarter-beat control 65.2 median nearest onset 3.5 silent notes 0
+stockade hits 205 grid maximum ms 0.5 near recorded attack within 55ms 96.6 quarter-beat control 62.9 median nearest onset 3.0 silent notes 0
+lantern hits 252 grid maximum ms 0.5 near recorded attack within 55ms 99.6 quarter-beat control 65.5 median nearest onset 0.5 silent notes 0
+watergate hits 231 grid maximum ms 0.5 near recorded attack within 55ms 97.8 quarter-beat control 60.2 median nearest onset 4.0 silent notes 0
+beacons hits 260 grid maximum ms 0.5 near recorded attack within 55ms 91.5 quarter-beat control 57.3 median nearest onset 6.0 silent notes 0

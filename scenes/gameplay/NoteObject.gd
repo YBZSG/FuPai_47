@@ -36,6 +36,7 @@ var projected_cue := Vector2.INF
 var projected_trail := PackedVector2Array()
 var cue_scale := 1.0
 var cue_opacity := 1.0
+var rescue_cue_enabled := true
 var trail_scales := PackedFloat32Array()
 var trail_opacities := PackedFloat32Array()
 var launches := PackedFloat64Array()
@@ -122,7 +123,8 @@ func _process(delta: float) -> void:
 	var remaining := float(note_data["time_ms"]) - Conductor.song_time_ms
 	var window := 900.0 * GameManager.get_approach_multiplier()
 	var resolved := str(note_data["state"]) in ["completed","missed"]
-	visible = (remaining<=window or (archer!=null and Conductor.song_time_ms>=_archer_visible_from())) and (not resolved or _hit>0)
+	var pursuit := not str(note_data.get("chase_source", "")).is_empty() and remaining <= float(note_data["chase_lead_ms"])
+	visible = rescue_cue_enabled and (remaining<=window or pursuit or (archer!=null and Conductor.song_time_ms>=_archer_visible_from())) and (not resolved or _hit>0)
 	if valley and note_data["enemy_type"]=="straw":
 		if note_data["state"]=="active" and not is_finite(straw_push_ms): straw_push_ms=Conductor.song_time_ms
 		if resolved and not is_finite(straw_release_ms): straw_release_ms=feedback_ms
@@ -146,7 +148,7 @@ func _process(delta: float) -> void:
 			_cue_ring.scale = Vector2.ONE * (110.0 / _cue_ring.texture.get_width()) * cue_scale
 			_cue_ring.modulate.a = _ink * cue_opacity * (_direction_opacity(remaining) if kind in ["note","hold"] else 1.)
 			var rescue_role := str(note_data.get("rescue_role", ""))
-			var ring_col := Color("#e09e2d") if rescue_role != "" else (OCHRE if kind == "frenzy" else CINNABAR)
+			var ring_col := Color("#e09e2d") if rescue_role != "" or note_data["enemy_type"] == "chase_mark" else (OCHRE if kind == "frenzy" else CINNABAR)
 			_ring_ink.set_shader_parameter("pigment", ring_col)
 			_ring_ink.set_shader_parameter("progress", 0.26 + 0.74*(1.0 - _approach))
 	queue_redraw()
@@ -158,7 +160,7 @@ func _draw() -> void:
 	var kind := str(note_data["type"])
 	var state := str(note_data["state"])
 	var enemy := str(note_data["enemy_type"])
-	if portrait == null and (state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone")):
+	if enemy != "chase_mark" and portrait == null and (state not in ["missed","completed"] or (_hit > 0.0 and enemy != "stone")):
 		_enemy(enemy)
 	if fighter and kind=="parry":
 		for at: Vector2 in fighter.pebbles:
@@ -171,7 +173,12 @@ func _draw() -> void:
 			draw_set_transform(center*(1.-cue_scale),0.,Vector2.ONE*cue_scale)
 			_ink *= cue_opacity
 		match kind:
-			"note": _round_note(center,str(note_data["dir"]),_approach,cue_scale,cue_opacity*_direction_opacity(float(note_data["time_ms"])-Conductor.song_time_ms))
+			"note":
+				if note_data.get("chase_action", "") == "choice":
+					_round_note(center-Vector2(85.,0.),"left",_approach,cue_scale,cue_opacity)
+					_round_note(center+Vector2(85.,0.),"right",_approach,cue_scale,cue_opacity)
+				else:
+					_round_note(center,str(note_data["dir"]),_approach,cue_scale,cue_opacity*_direction_opacity(float(note_data["time_ms"])-Conductor.song_time_ms))
 			"hold": _hold(center)
 			"parry":
 				_paper(center,RADIUS)
@@ -259,6 +266,7 @@ func _arrow(c: Vector2, dir: String, color: Color) -> void:
 	Brush.line(self,tip,tip-d*15-d.orthogonal()*13,7,color,-0.5)
 
 func _direction_opacity(remaining: float) -> float:
+	if note_data["enemy_type"] == "chase_mark": return 1.
 	return smoothstep(180.,310.,remaining) if GameManager.has_endless_mod("fade_arrows") else 1.
 
 
@@ -321,6 +329,10 @@ func _slash(c: Vector2) -> void:
 func _enemy(kind: String) -> void:
 	var resolved := str(note_data["state"]) in ["completed", "missed"]
 	var opacity := _ink * (_hit if resolved else 1.0)
+	if not str(note_data.get("chase_source", "")).is_empty():
+		var remaining := float(note_data["time_ms"]) - Conductor.song_time_ms
+		var body := 1. - smoothstep(float(note_data["chase_lead_ms"])-380., float(note_data["chase_lead_ms"]), remaining)
+		opacity = body * (_hit if resolved else 1.)
 	if fighter:
 		if not fighter.horse: fighter.paint(self,self,opacity)
 		return

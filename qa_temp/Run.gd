@@ -91,8 +91,6 @@ func run() -> void:
 	click_control(menu.calibration_exit)
 	await frames(4)
 	check(not menu.calibration and not Conductor.is_playing,"return cancels calibration without saving")
-	menu._endless()
-	check(menu.sheet.get_child(1).text.contains("通关"), "endless lock message")
 	menu._settings()
 	menu._calibrate(menu._settings)
 	for stamp: float in [535,1035,1535,1544,2035,2700,3035]:
@@ -148,7 +146,7 @@ func run() -> void:
 	check(SaveManager.village_learned and g.story != null, "finishing the lesson opens the first chapter")
 	g.story.skip.pressed.emit()
 	await get_tree().create_timer(.33).timeout
-	check(g != null and absf(g._stream.get_length()-120.0)<0.02, "story entry plays 120 s music")
+	check(g != null and g._stream is AudioStreamMP3 and absf(g._stream.get_length()*1000.-g._phrases[-1]["end_ms"])<60., "story entry plays the full chapter MP3")
 	var planted_error := 0.
 	var cycle_samples := PackedVector2Array()
 	for tick in 60:
@@ -176,10 +174,13 @@ func run() -> void:
 	var front_arm := InkRun.arm_angles(.375,1.)
 	var arm_travel := 28.*(sin(front_arm.x)-sin(rear_arm.x))+24.*(sin(front_arm.y)-sin(rear_arm.y))
 	check(arm_travel>70.,"the hands swing past opposing sides of the torso, %.1f px apart"%arm_travel)
-	g.player.set_running_motion(15960.,498.75,1.,g.terrain)
-	var mark_x := g.terrain.sample_distance(15960.)+g.player.run_feet[0].x
-	g.player.set_running_motion(16080.,498.75,1.,g.terrain)
-	check(absf(g.terrain.sample_distance(16080.)+g.player.run_feet[0].x-mark_x)<.02,"musical step locks a planted shoe across a chart speed change")
+	var change := float(g._speed_segments[1].start_ms)
+	var planted_at := change-40.
+	var test_beat := planted_at/32.
+	g.player.set_running_motion(planted_at,test_beat,1.,g.terrain)
+	var mark_x := g.terrain.sample_distance(planted_at)+g.player.run_feet[0].x
+	g.player.set_running_motion(change+80.,test_beat,1.,g.terrain)
+	check(absf(g.terrain.sample_distance(change+80.)+g.player.run_feet[0].x-mark_x)<.02,"musical step locks a planted shoe across a chart speed change")
 	g.player.set_running_motion(2000.,500.,1.,g.terrain)
 	var full_drive := g.player.run_drive
 	var full_phase := g.player.stride_phase
@@ -217,30 +218,43 @@ func run() -> void:
 		stage.queue_free()
 	Conductor.set_process(false)
 	g.judge_engine.set_process(false)
-	var bowman: NoteObject = g._note_nodes[5]
-	var volley: NoteObject = g._note_nodes[4]
+	var volley: NoteObject
+	var bowman: NoteObject
+	var first_hold: Dictionary
+	var canopy_cue: NoteObject
+	var leaf_guards: Array[NoteObject] = []
+	for n: Dictionary in g._chart_data.notes:
+		var obj: NoteObject = g._note_nodes[int(n.id)]
+		if n.enemy_type == "archer_volley" and not volley: volley = obj
+		if n.enemy_type == "archer_body" and volley and not bowman: bowman = obj
+		if n.type == "hold" and first_hold.is_empty(): first_hold = n
+		if n.enemy_type == "bamboo" and g.terrain.bamboo[int(n.id)].mature and not canopy_cue: canopy_cue = obj
+		if n.enemy_type == "leaf_fan": leaf_guards.append(obj)
+	var first_hit := float(g._chart_data.notes[0].time_ms)
+	var creek_at: PackedFloat64Array = g.creek.duel.contacts
+	var terrain := g.terrain
 	check(volley.archer==null and bowman.launches.size()==4 and volley.arrow_origins==bowman.arrow_origins,
 		"one perched archer owns the four releases and the melee counter")
 	var bow_frames := {}
 	for i in 60:
-		Conductor.song_time_ms = 6320.+i*1000./60.
+		Conductor.song_time_ms = float(volley.note_data.time_ms)-680.+i*1000./60.
 		bowman._process(0.)
 		bow_frames[hash(bowman.archer.bones)] = true
 	check(bow_frames.size()>=58,"archer moves its joints across %d of 60 volley samples"%bow_frames.size())
 	var fastest := 0.
 	var previous_hand := Vector2.ZERO
 	for i in 240:
-		var t := 79500.+i*1000./120.
+		var t := terrain.song_at_cue(79500.)+i*1000./120.
 		g._sage.set_time(t)
 		var hand := g._sage.fan_position()-g._sage.position
 		if i>0: fastest=maxf(fastest,hand.distance_to(previous_hand))
 		previous_hand=hand
 	check(fastest<12.,"fan hand stays continuous through the linked attacks, fastest 120 Hz step %.2f px"%fastest)
-	g._sage.set_time(65000.)
+	g._sage.set_time(terrain.song_at_cue(65000.))
 	var last_sage_x := g._sage.position.x
 	var retreat_speed := Vector2(INF,0.)
 	for tick in range(1,601):
-		var ms := 65000.+tick*1000./120.
+		var ms := terrain.song_at_cue(65000.)+tick*1000./120.
 		g._sage.set_time(ms)
 		var route_step := g._time_ms_to_horizontal(ms)-g._time_ms_to_horizontal(ms-1000./120.)
 		var ratio := (g._sage.position.x-last_sage_x)/route_step
@@ -248,20 +262,20 @@ func run() -> void:
 		last_sage_x=g._sage.position.x
 	check(retreat_speed.x>.8 and retreat_speed.y<1.2,
 		"the sage carries momentum across the bank and first canopy (%.2f to %.2f times route speed)"%[retreat_speed.x,retreat_speed.y])
-	g._sage.set_time(66720.)
+	g._sage.set_time(terrain.song_at_cue(66720.))
 	var before_hit := g._sage.fan_position()-g._sage.position
-	g._sage.take_hit(66720.,1.)
-	g._sage.set_time(66720.)
+	g._sage.take_hit(terrain.song_at_cue(66720.),1.)
+	g._sage.set_time(terrain.song_at_cue(66720.))
 	check(before_hit.distance_to(g._sage.fan_position()-g._sage.position)<.01,"airborne recoil starts from the actual pre-hit hand position")
-	g._sage.set_time(66785.)
+	g._sage.set_time(terrain.song_at_cue(66785.))
 	var flinch := g._sage.fan_position()
 	g._sage.impacts.clear()
-	g._sage.set_time(66785.)
+	g._sage.set_time(terrain.song_at_cue(66785.))
 	check(flinch.distance_to(g._sage.fan_position())>8.,"a confirmed airborne hit carries through the fan arm")
 	var start_y := g.terrain.ground_at(0)
-	var climb_y := g.terrain.ground_at(7000)
-	check(start_y-climb_y > 200 and g.terrain.flight_at(8000)>0.9 and g.terrain.flight_at(9000)<0.01, "mountain climb, treetop apex and landing")
-	check(g.terrain.archer_perch(9000).x-g.terrain.landing_near(9000).x>60,"first archer stands on a separate perch within sword reach")
+	var climb_y := g.terrain.ground_at(terrain.song_at_cue(7000.))
+	check(start_y-climb_y > 200 and g.terrain.flight_at(terrain.song_at_cue(8000.))>0.9 and g.terrain.flight_at(terrain.song_at_cue(9000.))<0.01, "mountain climb, treetop apex and landing")
+	check(g.terrain.archer_perch(terrain.song_at_cue(9000.)).x-g.terrain.landing_near(terrain.song_at_cue(9000.)).x>60,"first archer stands on a separate perch within sword reach")
 	var grounded := true
 	var species := {}
 	var shortest_tree := INF
@@ -277,16 +291,15 @@ func run() -> void:
 	check(grounded and species.size()==4, "all tree roots share a soil vertex; four silhouettes and exact crown contacts")
 	var standing_height := 340.0*182.0/(Ink.TRAVELER.get_height()/2.0)*g.player.scale.y
 	check(shortest_tree/standing_height > 4.7,"smallest load-bearing crown to root is %.2f standing heroes" % (shortest_tree/standing_height))
-	Conductor.song_time_ms = 9780.
+	Conductor.song_time_ms = float(canopy_cue.note_data.time_ms)-220.
 	g._process(1.)
 	g.camera.force_update_scroll()
 	g._process(0.)
-	var canopy_cue: NoteObject = g._note_nodes[6]
 	var badge_y := (canopy_cue.get_global_transform_with_canvas()*canopy_cue.cue_center()).y
-	check(badge_y>=g.get_viewport_rect().size.y*.12 and g.terrain.bamboo[6]["mature"],"treetop bamboo has mature branches and its arrow clears the top edge")
+	check(badge_y>=g.get_viewport_rect().size.y*.12 and g.terrain.bamboo[int(canopy_cue.note_data.id)]["mature"],"treetop bamboo has mature branches and its arrow clears the top edge")
 	var airborne: Array[int] = []
 	for stamp in [7040, 7500, 8000, 8550, 8920]:
-		g.player.jump_phase = g.terrain.jump_phase_at(stamp)
+		g.player.jump_phase = g.terrain.jump_phase_at(terrain.song_at_cue(stamp))
 		airborne.append(g.player.current_pose())
 	check(airborne == [Player.Pose.BRANCH_COIL, Player.Pose.AIR_RISE, Player.Pose.AIR_TUCK, Player.Pose.AIR_REACH, Player.Pose.LAND], "takeoff, rise, tuck, reach, landing follow route time")
 	g.player.jump_phase = 0.5
@@ -308,9 +321,9 @@ func run() -> void:
 	check(cuts.size() == 4 and g.player.current_pose() == Player.Pose.SHEATHE, "four strike silhouettes return to recovery")
 	g.player.set_hold_push(true, "right")
 	g.player._process(0.12)
-	Conductor.song_time_ms = 32000
+	Conductor.song_time_ms = Conductor.beat_grid.time_at(60.)
 	var first_push := g.player.current_pose()
-	Conductor.song_time_ms = 32250
+	Conductor.song_time_ms = Conductor.beat_grid.time_at(60.5)+.01
 	check(first_push == Player.Pose.PUSH_LEFT and g.player.current_pose() == Player.Pose.PUSH_RIGHT, "push changes supporting foot on the half beat")
 	g.player.play_hurt()
 	check(g.player.current_pose() == Player.Pose.RECOIL, "miss uses recoil pose")
@@ -318,7 +331,7 @@ func run() -> void:
 	var ground_error := 0.0
 	var boot_error := 0.0
 	for stone in range(g.creek.landings.size()-1):
-		var stamp := 48000.0+1000.0*stone
+		var stamp := terrain.song_at_cue(48000.0+1000.0*stone)
 		Conductor.song_time_ms = stamp
 		g._process(1.0)
 		var stance := g.creek.joints["AnkleL" if stone%2==0 else "AnkleR"]
@@ -334,7 +347,7 @@ func run() -> void:
 	check(boot_error<.025,"articulated boot sole meets stone height, max %.3f m" % boot_error)
 	check(ground_error<2.0,"stone tops meet hero pivot across all sixteen contacts, max %.2f px" % ground_error)
 	for stone in [2,3]:
-		var stamp: float = 48000.+1000.*stone
+		var stamp := terrain.song_at_cue(48000.+1000.*stone)
 		var side := "L" if stone%2==0 else "R"
 		var support_ankle := g.creek.joints["Ankle"+side]
 		var toe_marker := g.creek.joints["Toe"+side]
@@ -350,27 +363,27 @@ func run() -> void:
 		var swing_ankle := g.creek.joints["AnkleR" if side=="L" else "AnkleL"]
 		check(support_ankle.global_basis.z.y>.62 and swing_ankle.global_basis.z.y>.15 and swing_ankle.global_basis.z.y<.5,
 				"the trailing %s boot points in flight while the leading boot unfolds"%side)
-		Conductor.song_time_ms = stamp+995.
+		Conductor.song_time_ms = terrain.song_at_cue(48000.+(stone+1)*1000.)-5.
 		g._process(1./60.)
 		check(absf(swing_ankle.global_basis.z.y)<.04,"the receiving boot levels on the next stone")
-	Conductor.song_time_ms=58285.
+	Conductor.song_time_ms=creek_at[1]+1285.
 	g._process(1.)
 	var first_plant := g.creek.duel.joints["AnkleL"].global_position
-	Conductor.song_time_ms=58318.
+	Conductor.song_time_ms=creek_at[1]+1318.
 	g._process(1.)
 	check(first_plant.distance_to(g.creek.duel.joints["AnkleL"].global_position)<.035,"fan master settles onto the intermediate stone without skating")
-	check(g.terrain.jump_phase_at(64500.)<0. and g.terrain.jump_phase_at(65500.)<0.,"leaving the creek includes two seconds of grounded bank travel")
-	var bank_point := g.terrain.landing_near(64000.)
-	var tree_point := g.terrain.landing_near(68000.)
+	check(g.terrain.jump_phase_at(terrain.song_at_cue(64500.))<0. and g.terrain.jump_phase_at(terrain.song_at_cue(65500.))<0.,"leaving the creek includes two seconds of grounded bank travel")
+	var bank_point := g.terrain.landing_near(terrain.song_at_cue(64000.))
+	var tree_point := g.terrain.landing_near(terrain.song_at_cue(68000.))
 	var bank_is_grounded := true
 	var tree_has_root := false
 	for tree: Dictionary in g.terrain.grove:
 		bank_is_grounded = bank_is_grounded and (tree["landing"] as Vector2).distance_to(bank_point)>1.
 		tree_has_root = tree_has_root or (tree["landing"] as Vector2).distance_to(tree_point)<1.
-	check(bank_is_grounded and tree_has_root and g.terrain.jump_phase_at(67000.)>=0.,"the bank remains ground and a visible ascent reaches the first rooted canopy")
+	check(bank_is_grounded and tree_has_root and g.terrain.jump_phase_at(terrain.song_at_cue(67000.))>=0.,"the bank remains ground and a visible ascent reaches the first rooted canopy")
 	var stages := []
 	for time: float in [47000.,47400.,47900.,48600.,49400.,62800.,63600.,64300.]:
-		Conductor.song_time_ms = time
+		Conductor.song_time_ms = terrain.song_at_cue(time)
 		g._process(1.)
 		var lens := g.creek.camera
 		var on_film := lens.unproject_position(g.creek.foot)/Vector2(g.creek.view.size)
@@ -378,19 +391,20 @@ func run() -> void:
 		check(on_film.distance_to(on_paper)<.001,"camera and drawn traveler share the crossing foot at %.0f ms"%time)
 		stages.append(g.creek.turn)
 	check(stages[0]<stages[1] and stages[1]<stages[2] and stages[2]<stages[3] and stages[4]>.96 and stages[5]>stages[6] and stages[6]>stages[7],"lens turns while both banks are visible and unwinds on exit")
-	Conductor.song_time_ms = 63700.
+	Conductor.song_time_ms = terrain.song_at_cue(63700.)
 	g._process(1.)
 	for cue: NoteObject in g._note_nodes.values():
-		if cue.note_data["time_ms"] == 64000:
+		if cue.note_data["time_ms"] == terrain.song_at_cue(64000.):
 			check(cue.to_global(cue.cue_center()).x-g.player.global_position.x>=145.9,"far-bank parry preview clears the traveler's hat")
-	var leaf_guard: NoteObject = g._note_nodes[56]
-	for stamp: float in [67650.,67750.,68085.]:
+	var leaf_guard := leaf_guards[1]
+	for lead: float in [-350.,-250.,85.]:
+		var stamp := float(leaf_guard.note_data.time_ms) + lead
 		Conductor.song_time_ms = stamp
 		g._process(1./60.)
 		var seal := leaf_guard.to_global(leaf_guard.cue_center())
 		check(seal.x-g._sage.position.x>125. and leaf_guard.guard_position.distance_to(g.player.global_position)<100.,
 			"leaf cue clears the landing silhouette and the volley still reaches the guard at %.0f ms"%stamp)
-	Conductor.song_time_ms = 54000
+	Conductor.song_time_ms = terrain.song_at_cue(54000.)
 	g._process(1.0)
 	check(g.creek.turn>.99 and g.creek.depth_scale(g.creek.landings[9].x)<.59,"oblique chase foreshortens three landings ahead")
 	var chase := (g.creek.camera.position-g.creek.foot)
@@ -404,32 +418,32 @@ func run() -> void:
 	var actual := g.creek.camera.unproject_position(g.creek.figure.global_position)/Vector2(g.creek.view.size)
 	check((g.creek.area.position+actual*g.creek.area.size).distance_to(g.player.global_position)<.1,"3D figure and rhythm cue share the live Camera3D")
 	var grid: Array = g._accompaniment.grid["strength"]
-	check(grid.size()==480 and grid.slice(192,256).max()-grid.slice(192,256).min()>25,"recorded eighth-note dynamics vary across the creek")
-	Conductor.song_time_ms = 64800
+	check(grid.size()>=floori(Conductor.beat_grid.beat_at(g._stream.get_length()*1000.)*2.)-1 and grid.slice(192,256).max()-grid.slice(192,256).min()>25,"recorded eighth-note dynamics vary across the creek")
+	Conductor.song_time_ms = terrain.song_at_cue(64800.)
 	g._process(1.0)
 	check(g.creek.turn==0 and g.player.position.length()<.01,"side view and route pivot restored on far bank")
 	check(g.creek.bank_wash==1. and g.creek.paper.visible and g.creek.paper.z_index<0
 		and not g.creek.figure.visible and g.creek.traveler_2d_alpha==1.,"painted actors return in front of the same 3D river and pavilion")
-	Conductor.song_time_ms = 69000.
+	Conductor.song_time_ms = terrain.song_at_cue(69000.)
 	g._process(1.)
 	check(g.creek.bank_foreground==1. and g.creek.bank_wash==1. and g.creek.turn==0. and g.creek.painted_bank.visible and not g.creek.paper.visible and g.creek.view.render_target_update_mode==SubViewport.UPDATE_DISABLED and g.creek.reflected.render_target_update_mode==SubViewport.UPDATE_DISABLED,"the painted river takes over both live render targets on the far bank")
 	var pin := g.creek.painted_bank.position+Vector2(g.creek.painted_bank.texture.get_size())*g.creek.painted_bank.scale*CreekCrossing.PAINTED_PIN
 	var projected := g.creek.area.position+g.creek.camera.unproject_position(CreekCrossing.ROOF_PIN)/Vector2(g.creek.view.size)*g.creek.area.size
 	check(pin.distance_to(projected)<32., "painted pavilion and 3D roof share the frame (%.1f px)"%pin.distance_to(projected))
 	for t: float in [64000.,64500.,65400.,67500.,76000.]:
-		Conductor.song_time_ms = t
+		Conductor.song_time_ms = terrain.song_at_cue(t)
 		g._process(1.)
 		check(g.creek.camera.position.y>1.3 and absf(g.creek.camera.basis.x.y)<.002,"bank lens clears the shore and keeps the horizon level at %.0f ms"%t)
-	Conductor.song_time_ms = 82500.
+	Conductor.song_time_ms = terrain.song_at_cue(82500.)
 	g._process(1.)
 	check(not g.creek.paper.visible and g.creek.view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"the river stops rendering beyond the bank")
-	g._reset_notes(53000)
+	g._reset_notes(creek_at[0])
 	var duel := g.creek.duel
 	var dao := g.creek.joints["Dao"]
 	var wrist := g.creek.joints["WristR"]
 	var grip_mount := wrist.global_transform.affine_inverse()*dao.global_transform
-	check(duel.contacts==PackedFloat64Array([53000.,57000.,61000.]) and duel.fan.get_blend_shape_count()==1,"three authored stone encounters use a folding 3D fan")
-	Conductor.song_time_ms = 51000.
+	check(duel.contacts.size()==3 and duel.slots==PackedInt32Array([5,9,13]) and duel.fan.get_blend_shape_count()==1,"three authored stone encounters use a folding 3D fan")
+	Conductor.song_time_ms = terrain.song_at_cue(51000.)
 	g._process(1.)
 	var rest_torso := duel.joints["Torso"]
 	var back_hand := rest_torso.to_local(duel.joints["WristL"].global_position)
@@ -441,7 +455,7 @@ func run() -> void:
 	var repose_step_time := 0.
 	var back_wrist_bend := 0.
 	for frame in range(1,241):
-		Conductor.song_time_ms = 51000.+frame*1000./120.
+		Conductor.song_time_ms = terrain.song_at_cue(51000.)+frame*1000./120.
 		g._process(1./120.)
 		var hand := rest_torso.to_local(duel.joints["WristL"].global_position)
 		var free_hand := duel.joints["WristL"]
@@ -474,14 +488,14 @@ func run() -> void:
 		g._process(1./60.)
 		check(planted_foot.distance_to(duel.joints["AnkleL"].global_position)<.025,"fan master transfers weight without sliding his planted foot")
 	check(minimum_flex>.12 and side_bend<.052,"sword elbow bends forward in its hinge plane through all three exchanges")
-	Conductor.song_time_ms = 52840
+	Conductor.song_time_ms = (creek_at[0]-160.)
 	g._process(1.0)
 	g.camera.force_update_scroll()
 	await frames(4)
 	await shot("斜向踏溪")
-	swipe(g,8,53000+GameManager.get_perfect_window_ms()+18,"right")
+	swipe(g,8,creek_at[0]+GameManager.get_perfect_window_ms()+18,"right")
 	g._process(1.0)
-	check(duel.hit_beat==53000. and duel.hit_ms==Conductor.song_time_ms,"the actual Good input starts the fan master's recoil")
+	check(duel.hit_beat==creek_at[0] and duel.hit_ms==Conductor.song_time_ms,"the actual Good input starts the fan master's recoil")
 	var blade_gap := cutting_distance(g.creek)
 	check(blade_gap<.035,"late Good meets the fan on the actual curved cutting edge, separation %.4f m"%blade_gap)
 	check((wrist.global_transform*grip_mount).is_equal_approx(dao.global_transform),"blade contact preserves the modeled hilt position and angle in the palm")
@@ -499,17 +513,17 @@ func run() -> void:
 	g.hud._judge_label.modulate.a = 0.0
 	g.hud._judge_detail_label.modulate.a = 0.0
 	# Review the final exchange both without input and through the touch path.
-	g._reset_notes(60800)
-	for t: float in [60700.,61000.,61160.]:
+	g._reset_notes((creek_at[2]-200.))
+	for t: float in [(creek_at[2]-300.),creek_at[2],(creek_at[2]+160.)]:
 		Conductor.song_time_ms = t
 		g._process(1./60.)
 	check(g.creek.camera.fov>36.5 and duel.hit_beat<0,"third exchange holds the two-shot until the player connects")
-	g._reset_notes(60800)
-	Conductor.song_time_ms = 60980.
+	g._reset_notes((creek_at[2]-200.))
+	Conductor.song_time_ms = (creek_at[2]-20.)
 	g._process(1./60.)
-	swipe(g,10,61000.,"right")
+	swipe(g,10,creek_at[2],"right")
 	for elapsed: float in [0.,66.,133.,200.,350.,550.,800.]:
-		Conductor.song_time_ms = 61000.+elapsed
+		Conductor.song_time_ms = creek_at[2]+elapsed
 		g._process(1./60.)
 		var lens := g.creek.camera
 		var size_px := Vector2(g.creek.view.size)
@@ -540,9 +554,9 @@ func run() -> void:
 			widest = maxf(widest,cutting_distance(g.creek))
 			wrist_bend = maxf(wrist_bend,rad_to_deg(Vector3.DOWN.angle_to(-wrist.basis.y)))
 		check(duel.hit_beat==beat and widest<.035 and wrist_bend<30.,"%.0f ms edge stays on fan through impact, max %.4f m, wrist %.1f deg"%[beat,widest,wrist_bend])
-		if beat==57000.:
+		if beat==creek_at[1]:
 			var gust: Vector4 = g.creek.water.get_shader_parameter(&"fan_sweep")
-			check(is_equal_approx(gust.z,57.),"a confirmed second exchange sends a fan ripple to the water")
+			check(is_equal_approx(gust.z,creek_at[1]*.001),"a confirmed second exchange sends a fan ripple to the water")
 			g.creek.splash(g.path_follow.position,1.)
 			g._reset_notes(47000.)
 			gust = g.creek.water.get_shader_parameter(&"fan_sweep")
@@ -553,14 +567,14 @@ func run() -> void:
 		g._reset_notes(start)
 		var previous: Array[Quaternion] = []
 		for frame in 18:
-			Conductor.song_time_ms=start+frame*(1000./120.)
+			Conductor.song_time_ms=terrain.song_at_cue(start)+frame*(1000./120.)
 			g._process(1./120.)
 			var current: Array[Quaternion] = [g.creek.figure.quaternion,duel.fan.global_basis.orthonormalized().get_rotation_quaternion(),g.creek.camera.quaternion]
 			if frame>0:
 				for k in 3: largest_turn[k]=maxf(largest_turn[k],rad_to_deg(previous[k].angle_to(current[k])))
 			previous=current
 	check(largest_turn.x<7. and largest_turn.y<12. and largest_turn.z<2.,"recovery and retreat keep traveler, fan and camera continuous at 120 Hz: %s deg"%largest_turn)
-	g._reset_notes(8350)
+	g._reset_notes(terrain.song_at_cue(8350.))
 	check(duel.hit_ms<0,"seeking clears the fan contact")
 	var clock_untouched := Conductor.song_time_ms
 	for contact_beat in duel.contacts:
@@ -577,13 +591,13 @@ func run() -> void:
 	check(Conductor.song_time_ms==clock_untouched,"three visual hit holds leave the music clock untouched")
 	duel.hit_ms=-10000.
 	duel.hit_beat=-10000.
-	Conductor.song_time_ms = 8350
+	Conductor.song_time_ms = terrain.song_at_cue(8350.)
 	g._process(1.0)
 	g.camera.force_update_scroll()
 	await frames(4)
 	await shot("松梢跃进")
 	g._reset_notes(0)
-	Conductor.song_time_ms = 3730
+	Conductor.song_time_ms = (first_hit-270.)
 	g.judge_engine.set_process(true)
 	g._process(0.2)
 	g.camera.force_update_scroll()
@@ -609,12 +623,12 @@ func run() -> void:
 	check(g.touch_input.has_valid_parry_hold(2501.)==-1 and g.touch_input.is_any_parry_expired(),"early keyboard guard expires")
 	key(KEY_SPACE,false)
 	check(not g.player._guard_held,"key release lowers guard")
-	Conductor.song_time_ms=4000.
+	Conductor.song_time_ms=first_hit
 	key(KEY_DOWN,true)
 	key(KEY_DOWN,false)
 	check(g.judge_engine.miss_count==1 and not is_finite(g.terrain.bamboo[1]["severed"]),"wrong direction leaves bamboo standing")
 	g._reset_notes(0)
-	Conductor.song_time_ms=13000.
+	Conductor.song_time_ms=float(first_hold.time_ms)
 	key(KEY_S,true)
 	tap_key(KEY_BACKSPACE)
 	check(g.hud._resume_btn.has_focus() and Conductor.is_paused, "Backspace pauses on Resume")
@@ -622,9 +636,9 @@ func run() -> void:
 	tap_key(KEY_ENTER)
 	check(not Conductor.is_paused and g.judge_engine.miss_count==1 and not g.touch_input.is_pointer_down(-KEY_S),"Enter resumes and settles the held letter released during pause once")
 	g._reset_notes(0)
-	Conductor.song_time_ms=4000.
+	Conductor.song_time_ms=first_hit
 	# Tap and drag through the viewport's normal touch route.
-	Conductor.song_time_ms = 4000
+	Conductor.song_time_ms = first_hit
 	var bamboo_cue: NoteObject = g._note_nodes[1]
 	bamboo_cue._process(0.)
 	check(bamboo_cue._cue_ring.is_visible_in_tree(),"the live bamboo cue shows its direction ring")
@@ -640,7 +654,7 @@ func run() -> void:
 	get_viewport().push_input(drag,true)
 	finger.pressed = false
 	get_viewport().push_input(finger,true)
-	check(g.judge_engine.score >= 1000 and g.terrain.bamboo[1]["severed"]==4000., "viewport touch cuts first planted bamboo")
+	check(g.judge_engine.score >= 1000 and g.terrain.bamboo[1]["severed"]==first_hit, "viewport touch cuts first planted bamboo")
 	bamboo_cue._process(0.)
 	check(bamboo_cue.visible and not bamboo_cue._cue_ring.visible,"the ring clears on contact while the bamboo reacts")
 	await frames(8)
@@ -660,21 +674,23 @@ func run() -> void:
 	await SceneLoader.scene_revealed
 	await frames()
 	g = get_tree().current_scene
-	check(Conductor.speed == 0.5 and g.judge_engine.notes.back()["time_ms"] < 16000, "slow practice filters phrase")
-	Conductor.song_time_ms = 16005
+	terrain = g.terrain
+	check(Conductor.speed == 0.5 and g.judge_engine.notes.back()["time_ms"] < g._phrases[0].end_ms, "slow practice filters phrase")
+	Conductor.song_time_ms = terrain.song_at_cue(16005.)
 	g._process(0.0)
 	check(Conductor.song_time_ms < 100 and SaveManager.cleared == 0, "practice loops without reward")
 	g._on_retry_requested()
 	await SceneLoader.scene_revealed
 	await frames()
 	g = get_tree().current_scene
+	terrain = g.terrain
 	g._rewind(3,false)
-	Conductor.song_time_ms = 48000
+	Conductor.song_time_ms = terrain.song_at_cue(48000.)
 	g._process(0.1)
-	Conductor.song_time_ms = 48220
+	Conductor.song_time_ms = terrain.song_at_cue(48220.)
 	g.judge_engine._process(0.0)
 	await get_tree().create_timer(0.85).timeout
-	check(Conductor.song_time_ms < 48000 and g.judge_engine.hp < 100 and g.judge_engine.score == 0,"water penalty rewinds phrase")
+	check(Conductor.song_time_ms < terrain.song_at_cue(48000.) and g.judge_engine.hp < 100 and g.judge_engine.score == 0,"water penalty rewinds phrase")
 	g._on_retry_requested()
 	await SceneLoader.scene_revealed
 	await frames()
@@ -689,7 +705,7 @@ func run() -> void:
 		var chart := g._chart_data
 		var bars := g.hud._rhythm_bars
 		var lesson := bars.slice(2, 4)
-		check(bars.slice(0, 2) == lesson and float(chart["notes"][0]["time_ms"]) >= 4000.,
+		check(bars.slice(0, 2) == lesson and float(chart["notes"][0]["time_ms"]) >= Conductor.beat_grid.time_at(8.)-.5,
 			"chapter %d demonstrates the opening rhythm before accepting the first strike" % (chapter + 1))
 		if lesson[0] == lesson[1]:
 			lesson.resize(1)
@@ -727,7 +743,7 @@ func run() -> void:
 				check((feet+g.player.position).distance_to(passage.project_point(passage.hero.position))<.25,"chapter %d keeps a common projected foot in the wipe"%(chapter+1))
 				passage.set_time(shot_range.y,area,feet)
 				check(not g.player.visible and not g.terrain.visible and not g._chapter_paper.visible and passage.hero.visible and passage.turning,"chapter %d fully orbits into the charted encounter at %.0f ms"%[chapter+1,start])
-				if shot_range.w<120000.:
+				if shot_range.w<chart.phrases[-1].end_ms:
 					passage.set_time(shot_range.w,area,feet)
 					check(g.player.visible and g.terrain.visible and g._chapter_paper.visible and not passage.printing.visible and passage.project_actor(feet).distance_to(expected)<.25,"chapter %d returns to its actual painted landing"%(chapter+1))
 			var covered := true
@@ -743,35 +759,35 @@ func run() -> void:
 					jumps+=1
 			check(covered,"chapter %d every bridge is in depth; only the first stockade leap stays on paper"%(chapter+1))
 			if chapter>=4:
-				passage.set_time(119750.,area,feet)
+				passage.set_time(g.terrain.song_at_cue(119750.),area,feet)
 				if chapter==4:
 					var rim := passage.upper_step.global_position
 					var pier := passage.lower_step.global_position
 					var deck := passage.ferry_deck.global_position
-					passage.set_time(CampaignPassage.FERRY_TAKEOFF_MS,area,feet)
+					passage.set_time(g.terrain.song_at_cue(CampaignPassage.FERRY_TAKEOFF_MS),area,feet)
 					check(passage.hero.lowest_sole("R").distance_to(rim)<.24 and absf(passage.hero.lowest_sole("R").y-rim.y)<.005,"traveler pushes off the upper board beyond the bridge parapet")
 					var outside := Vector2(pier.x-rim.x,pier.z-rim.z).normalized()
 					var inward := 0.
 					for tick in 47:
 						var stamp := lerpf(CampaignPassage.FERRY_TAKEOFF_MS,CampaignPassage.FERRY_PIER_CONTACT_MS,tick/46.)
-						passage.set_time(stamp,area,feet)
+						passage.set_time(g.terrain.song_at_cue(stamp),area,feet)
 						var relative := passage.hero.position-rim
 						if relative.y<-.08: inward=maxf(inward,-Vector2(relative.x,relative.z).dot(outside))
 					check(inward<.01,"descent stays outside the stone bridge face")
-					passage.set_time(CampaignPassage.FERRY_PIER_CONTACT_MS,area,feet)
+					passage.set_time(g.terrain.song_at_cue(CampaignPassage.FERRY_PIER_CONTACT_MS),area,feet)
 					var lead := passage.hero.lowest_sole("L")
 					check(lead.distance_to(pier)<.35 and absf(lead.y-pier.y)<.005,"the leading boot lands on the modeled pier")
 					var anchor := passage.hero.rig["AnkleL"].global_position
-					passage.set_time(CampaignPassage.FERRY_DECK_CONTACT_MS,area,feet)
+					passage.set_time(g.terrain.song_at_cue(CampaignPassage.FERRY_DECK_CONTACT_MS),area,feet)
 					var step := passage.hero.lowest_sole("R")
 					var support := passage.hero.rig["AnkleL"].global_position
 					check(absf(step.y-deck.y)<.005 and Vector2(anchor.x,anchor.z).distance_to(Vector2(support.x,support.z))<.006,"the lead foot stays planted while the other steps down to the ferry")
-					passage.set_time(119960.,area,feet)
+					passage.set_time(g.terrain.song_at_cue(119960.),area,feet)
 					check(passage.hero.position.distance_to(deck)<.015 and absf(passage.hero.lowest_sole("L").y-deck.y)<.005,"daytime traveler finishes with both boots aboard the waiting ferry")
 					var hand_gap := 0.
 					var head_spacing := 1.
 					for tick in 8:
-						var stamp := 119820.+tick*20.
+						var stamp := g.terrain.song_at_cue(119820.+tick*20.)
 						var at := g.terrain.curve.sample_baked(g.terrain.sample_distance(stamp))
 						passage.set_time(stamp,Rect2(at-Vector2(area.size.x*g._get_camera_anchor_x(stamp),area.size.y*.65),area.size),at)
 						var host := passage.porters[1]
@@ -788,13 +804,14 @@ func run() -> void:
 					check(hand_gap<.035,"traveler's right middle finger meets the boatman's left hand: %.3f m"%hand_gap)
 					check(head_spacing>.34,"boarding holds two readable profiles: %.3f of the traveler's projected height"%head_spacing)
 				else:
-					check(passage.hero.visible and passage.printing.visible and not g.player.visible and passage.hero.position.distance_to(passage.point(g.terrain.curve.sample_baked(g.terrain.sample_distance(118430.))))<.02,"the final camera stays with the stopped traveler while the child catches up")
+					check(passage.hero.visible and passage.printing.visible and not g.player.visible and passage.hero.position.distance_to(passage.point(g.terrain.curve.sample_baked(g.terrain.sample_distance(g.terrain.song_at_cue(118430.)))))<.02,"the final camera stays with the stopped traveler while the child catches up")
 					var separation := passage.porters[1].position.distance_to(passage.hero.position)
 					check(separation>.70 and separation<1.30,"child comes to rest within reach with a distinct silhouette: %.3f m"%separation)
 					var hand_gap := 0.
 					for tick in 8:
-						passage.set_time(119850.+tick*18.,area,feet)
-						passage.hero.finish_hero_pose(119850.+tick*18.,g.player)
+						var stamp := g.terrain.song_at_cue(119850.+tick*18.)
+						passage.set_time(stamp,area,feet)
+						passage.hero.finish_hero_pose(stamp,g.player)
 						var skeleton := passage.hero.traveler.skeleton
 						var offered := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("Middle3.L")).origin)
 						var accepted := passage.porters[1].offered_palm("R")
@@ -808,8 +825,8 @@ func run() -> void:
 			g._update_active_phrase(t)
 			j._process(0)
 			var kind := str(n["type"])
-			if chapter == 0 and str(raw["type"]) == "slash" and t >= 80000 and t < 112000:
-				check(kind == ("slash" if t < 96000 else "frenzy"), "first chapter replay teaches the correct form at %d" % int(t))
+			if chapter == 0 and str(raw["type"]) == "slash" and t >= g.terrain.song_at_cue(80000.) and t < g.terrain.song_at_cue(112000.):
+				check(kind == ("slash" if t < g.terrain.song_at_cue(96000.) else "frenzy"), "first chapter replay teaches the correct form at %d" % int(t))
 			kinds[kind] = true
 			var tid := 1
 			match kind:
@@ -841,12 +858,12 @@ func run() -> void:
 					else: touch(g,tid,false)
 				"slash":
 					for h: Dictionary in n["sub_hits"]:
-						if chapter==0 and t==80000:
+						if chapter==0 and t==g.terrain.song_at_cue(80000.):
 							Conductor.song_time_ms = h["time_ms"]
 							g._process(1.0)
 						if chapter==0: key_strike(h["time_ms"],h["dir"])
 						else: swipe(g,tid,h["time_ms"],h["dir"])
-					if chapter==0 and t==80000:
+					if chapter==0 and t==g.terrain.song_at_cue(80000.):
 						check(g._combat_ink.strokes[-1]["final"],"silver last sub-hit triggers the finishing stroke")
 						Conductor.song_time_ms += 72
 						await frames(3)
@@ -856,13 +873,13 @@ func run() -> void:
 					for k in range(int(n["fever_max_taps"])):
 						var offsets: Array = n["roll_offsets_ms"]
 						Conductor.song_time_ms = t+(k*65 if offsets.is_empty() else float(offsets[k]))
-						if chapter==0 and t==96000: g._process(1.0)
+						if chapter==0 and t==g.terrain.song_at_cue(96000.): g._process(1.0)
 						j._process(0)
 						if chapter==0: key_strike(Conductor.song_time_ms,"right")
 						else:
 							touch(g,tid,true)
 							touch(g,tid,false)
-					if chapter==0 and t==96000:
+					if chapter==0 and t==g.terrain.song_at_cue(96000.):
 						check(g._combat_ink.strokes[-1]["final"],"gold cap tap triggers one finishing burst")
 						check(n["roll_played"].size()==n["roll_offsets_ms"].size(),"each performed roll accent lands in its authored musical slot")
 						Conductor.song_time_ms += 72
@@ -872,20 +889,20 @@ func run() -> void:
 				break
 		check(not j.is_defeated and j.miss_count == 0 and j.score>10000, "chapter %d performance score %d misses %d" % [chapter+1,j.score,j.miss_count])
 		if chapter == 0:
-			Conductor.song_time_ms = 80000
+			Conductor.song_time_ms = g.terrain.song_at_cue(80000.)
 			g._process(1.0)
 			check(g._sage.position.distance_to(g.path_follow.position)<145.,"duelist reaches blade distance on the written strike")
-			Conductor.song_time_ms = 118240.
+			Conductor.song_time_ms = g.terrain.song_at_cue(118240.)
 			g._process(1.)
 			var summit_plant := g._sage.position
-			Conductor.song_time_ms = 118800.
+			Conductor.song_time_ms = g.terrain.song_at_cue(118800.)
 			g._process(1.)
 			check(g._sage.position.distance_to(summit_plant)<.01, "summit bow holds the final landing")
 			check(g._sage.bow_progress > .99 and g.player.saluting, "sage closes the fan and hero sheathes at the summit")
 			await get_tree().create_timer(0.75).timeout
 			await shot("隐士收招")
 			Conductor.set_process(true)
-			Conductor.seek_to(119650.0)
+			Conductor.seek_to(g._phrases[-1].end_ms-350.)
 			await get_tree().create_timer(0.95).timeout
 			check(g._stage_cleared and not Conductor.is_playing,"natural end of valley audio opens the result")
 			Conductor.set_process(false)
@@ -918,30 +935,30 @@ func run() -> void:
 			await frames()
 			g = get_tree().current_scene
 			GameManager.set_auto_fever(false)
-			g._reset_notes(80000)
+			g._reset_notes(g.terrain.song_at_cue(80000.))
 			var silver: Dictionary = g.judge_engine.notes[0]
-			Conductor.song_time_ms = 80220
+			Conductor.song_time_ms = float(silver.time_ms)+220.
 			g.judge_engine._process(0)
 			var second: Dictionary = silver["sub_hits"][1]
 			swipe(g,1,second["time_ms"],second["dir"])
 			check(silver["sub_hits"][0]["state"]=="missed" and second["state"]=="hit","missing the first slash preserves the second sub-hit")
-			g._reset_notes(96000)
-			Conductor.song_time_ms = 96000
-			g._update_active_phrase(96000)
+			g._reset_notes(g.terrain.song_at_cue(96000.))
+			Conductor.song_time_ms = g.terrain.song_at_cue(96000.)
+			g._update_active_phrase(g.terrain.song_at_cue(96000.))
 			g.judge_engine._process(0)
 			check(g.judge_engine.notes[0]["type"]=="slash" and g.hud._fever_orb.mouse_filter==Control.MOUSE_FILTER_STOP,"manual replay waits for the full ink orb")
 			click_control(g.hud._fever_orb)
 			g.judge_engine._process(0)
 			check(g.judge_engine.notes[0]["type"]=="frenzy","manual ink orb converts the replay to gold")
 			var roll: Dictionary = g.judge_engine.notes[0]
-			for stamp: float in [96000.0, 96048.0, 96000.0 + float(roll["roll_offsets_ms"][1])]:
+			for stamp: float in [g.terrain.song_at_cue(96000.), g.terrain.song_at_cue(96000.)+48., g.terrain.song_at_cue(96000.) + float(roll["roll_offsets_ms"][1])]:
 				Conductor.song_time_ms = stamp
 				touch(g,1,true)
 				touch(g,1,false)
 			check(roll["frenzy_taps"]==3 and roll["roll_played"].size()==2,"free taps retain score while a written accent sounds only once")
 			GameManager.set_auto_fever(true)
 			Conductor.set_process(true)
-			Conductor.seek_to(119700)
+			Conductor.seek_to(g._phrases[-1].end_ms-300.)
 			g.judge_engine.set_process(false)
 			await get_tree().create_timer(0.9).timeout
 			check(not g.hud._casket.visible and SaveManager.cleared==1 and int(SaveManager.best_scores["valley"])==first_score,"repeat clear keeps the record and awards no second seal")
@@ -964,49 +981,32 @@ func run() -> void:
 	SaveManager.load_data()
 	check(SaveManager.cleared == 6 and SaveManager.best_scores.size() >= 6, "six chapters persisted")
 	menu = get_tree().current_scene
-	var has_endless_entry := false
-	for entry: Node in menu.sheet.get_children():
-		has_endless_entry = has_endless_entry or (entry is Button and entry.text == "无尽模式")
-	check(not has_endless_entry, "the menu hides endless mode after a full clear")
+	check(not menu.sheet.get_children().any(func(entry: Node) -> bool: return entry is Button and entry.text.contains("无尽")),
+		"completed profiles do not expose endless mode on the main menu")
 	GameManager.play_chapter(5, true)
 	await SceneLoader.scene_revealed
 	await frames()
 	var endless_stage := get_tree().current_scene as EndlessStage
 	var music := endless_stage.score
-	var aligned: bool = music.clips.size() == 5 and music.clips["intro"].size() == music.intro_frames + music.tail_frames
-	for part in ["wave_a", "wave_b", "wave_c", "wave_d"]:
-		aligned = aligned and music.clips[part].size() == music.frames_per_section + music.tail_frames
-	check(aligned, "intro and four YuE2 pieces include their outgoing tails")
+	check(music.frames.size() == music.rate * 120, "YuE2 chase loop is exactly 120 seconds")
 	g = endless_stage.stage
-	check(endless_stage.current_boat == -1 and g.judge_engine.notes.is_empty(), "intro starts without judgements")
+	Conductor.set_process(true)
+	if endless_stage.current_boat < 0: await Conductor.section_changed
+	check(endless_stage.current_boat == 0 and g.judge_engine.notes[0]["time_ms"] == 2000., "first vault is playable two seconds into the score")
 	Conductor.set_process(false)
-	Conductor.song_time_ms = 0
-	endless_stage._enter_boat(0,5)
-	g.judge_engine.hp = 73
 	g.judge_engine.score = 4500
 	g.judge_engine.combo = 12
-	g.judge_engine.good_count += 1
 	var story_before := SaveManager.reached.duplicate()
 	for mark: Dictionary in g.judge_engine.notes: mark["state"] = "completed"
-	Conductor.song_time_ms = EndlessScore.DEPART_MS
-	endless_stage._process(0.)
-	endless_stage._process(0.)
-	check(endless_stage.boats_sent == 1 and g.judge_engine.hp == 83, "last beat counts a boat only once")
+	for pier: float in EndlessStage.PIER_ENDS:
+		endless_stage._settle_piers(pier)
+		endless_stage._settle_piers(pier)
+	check(endless_stage.boats_sent == 3 and g.hud._harbor_exit.visible, "each pier counts once before the harbor")
 	Conductor.song_time_ms = 0.
-	endless_stage._enter_boat(1,5)
-	check(g.judge_engine.hp == 83 and g.judge_engine.score == 4500 and g.judge_engine.combo == 12, "clean departure heals and preserves score and combo")
-	var chart_keys := ["wave_a","wave_a","wave_b","wave_b","wave_c","wave_c","wave_d","wave_d_alt","wave_c","wave_d_alt"]
-	for i in range(2,chart_keys.size()):
-		for mark: Dictionary in g.judge_engine.notes: mark["state"] = "completed"
-		Conductor.song_time_ms = EndlessScore.DEPART_MS
-		endless_stage._process(0.)
-		Conductor.song_time_ms = 0.
-		endless_stage._enter_boat(i,5)
-		var key_name: String = chart_keys[i]
-		var wave_notes: Array = endless_stage.chart_data["waves"][key_name]
-		aligned = aligned and g._note_nodes.size() == wave_notes.size() and g._note_nodes.has(int(wave_notes[-1]["id"]))
-		aligned = aligned and music.wave_at(i) == key_name.trim_suffix("_alt")
-	check(aligned and g._laps == 9 and endless_stage.boats_sent == 9, "one watergate stage advances through all four pieces and both late charts")
+	endless_stage._enter_river(1,5)
+	check(g.judge_engine.score == 4500 and g.judge_engine.combo == 12 and not g.hud._harbor_exit.visible,
+		"continuing from the harbor preserves score and combo")
+	check(int(g.judge_engine.notes[0]["id"]) > 2000, "contiguous loop loads a later chart on the same stage")
 	var end_score: int = g.judge_engine.score
 	var end_hp: float = g.judge_engine.hp
 	g.judge_engine._apply_miss(1,"试验","note","right",100,Conductor.song_time_ms)
@@ -1015,13 +1015,13 @@ func run() -> void:
 	for drop in g.judge_engine.boat_tier:
 		g.judge_engine._apply_miss(1,"试验","note","right",10,Conductor.song_time_ms+(drop+1)*1000.)
 	check(g.judge_engine.boat_tier == 0 and g.judge_engine.rope_qte_active,"running out of boat positions offers the stern rope")
-	Conductor.song_time_ms = g.judge_engine.rope_qte_end_ms
+	Conductor.song_time_ms = g.judge_engine.rope_qte_end_ms + 10.
 	g.judge_engine._process(0.)
 	await get_tree().create_timer(1.3).timeout
-	check(g.hud._modal_title.text.contains("今夜救起") and g.hud._modal_body.text.contains("渡口　9") and SaveManager.get_endless_record(GameManager.get_difficulty_key())["best_score"] == end_score,"endless defeat and high score")
+	check(g.hud._modal_title.text.contains("今夜救起") and g.hud._modal_body.text.contains("渡口　3") and SaveManager.get_endless_record(GameManager.get_difficulty_key())["best_score"] == end_score,"endless defeat and rescue record")
 	var rank_seal := g.hud.find_child("RankSeal", true, false) as Label
 	var record_seal := g.hud.find_child("RecordSeal", true, false) as Label
-	check(rank_seal != null and rank_seal.text == "定渡" and record_seal != null and record_seal.text == "新铭", "nine-boat result stamps its rank and new score")
+	check(rank_seal != null and rank_seal.text == "初守" and record_seal != null and record_seal.text == "新铭", "three-pier result stamps its rank and new score")
 	check(not g.player.visible, "completed defeat animation clears behind the result")
 	key(KEY_ESCAPE,true)
 	key(KEY_ESCAPE,false)

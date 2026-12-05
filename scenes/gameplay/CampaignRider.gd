@@ -75,8 +75,8 @@ func pursuit_distance(ms: float) -> float:
 	var at := _travel_time(ms)
 	var distance := route.sample_distance(at)
 	if passage.berth: return distance
-	var end := (route.distances.size()-1)*RouteTerrain.STEP
-	var speed := (route.distances[-1]-route.distances[-2])/RouteTerrain.STEP
+	var end := route.sample_times[-1]
+	var speed := (route.distances[-1]-route.distances[-2])/(end-route.sample_times[-2])
 	return distance+maxf(0.,at-end)*speed
 
 func track(ms: float) -> Transform3D:
@@ -181,8 +181,9 @@ func pose(ms: float) -> void:
 	# starting mid-fight. Individual notes only supply gesture and contact times.
 	var fall_age := defeat_age(ms)
 	var defeated := fall_age>=0.
-	var opacity := smoothstep(ENCOUNTER_MS-1750.,ENCOUNTER_MS-420.,ms)
-	if not defeated: opacity*=1.-smoothstep(118510.,119500.,ms)
+	var cue_ms := stage.terrain.cue_at_song(ms)
+	var opacity := smoothstep(ENCOUNTER_MS-1750.,ENCOUNTER_MS-420.,cue_ms)
+	if not defeated: opacity*=1.-smoothstep(118510.,119500.,cue_ms)
 	if passage.berth:
 		var slot := mini(closest,marks.size()-1)
 		if slot>0 and ms < starts[slot]-1750.: slot-=1

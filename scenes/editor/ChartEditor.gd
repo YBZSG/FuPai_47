@@ -462,7 +462,7 @@ func _preview() -> void:
 		"section": section.selected, "snap": snap.selected, "zoom": zoom.value, "scroll": scroller.scroll_horizontal,
 		"route": route_editor.visible, "point": route_editor.selected, "range": route_editor.ranges.selected,
 		"scale": route_editor.canvas.scale_factor, "origin": route_editor.canvas.origin, "cursor": cursor,
-		"start_ms": maxf(0., cursor - 4. * 60000. / float(document.data["bpm"]))
+		"start_ms": maxf(0., timeline.grid.time_at(timeline.grid.beat_at(cursor)-4.))
 	})
 
 func _home() -> void:
@@ -479,7 +479,7 @@ func _toggle_audio() -> void:
 		_feedback("无法加载音频")
 		return
 	if position_ms.value >= position_ms.max_value: _route_seek(0.)
-	Conductor.play_stream(stream, float(document.data["bpm"]), float(document.data.get("audio_offset_ms", 0)) + GameManager.audio_offset_ms, position_ms.value)
+	Conductor.play_stream(stream, float(document.data["bpm"]), float(document.data.get("audio_offset_ms", 0)) + GameManager.audio_offset_ms, position_ms.value, 1., false, timeline.grid.bars)
 	playing = true
 
 func _seek() -> void:

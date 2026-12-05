@@ -1,0 +1,20 @@
+[
+ {
+  "action": "porter_thanks",
+  "start": 0.0,
+  "voice_match": 0.982,
+  "mix_offset": 0.005
+ },
+ {
+  "action": "traveler_ask",
+  "start": 8.417,
+  "voice_match": 0.978,
+  "mix_offset": 0.004
+ },
+ {
+  "action": "porter_point",
+  "start": 11.417,
+  "voice_match": 0.97,
+  "mix_offset": 0.001
+ }
+]

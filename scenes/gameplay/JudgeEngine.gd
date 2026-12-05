@@ -16,12 +16,12 @@ signal hold_state_changed(is_holding: bool, dir: String)
 signal parry_deflected(note_id: int, shot_index: int)
 signal boat_position_changed(tier: int, max_tier: int, rope_charges: int, rope_qte_left_ms: float)
 signal villager_rescued(total_rescued: int, label: String, is_optional: bool)
+signal chase_moved(action: String, direction: String, time_ms: float)
 
 const MAX_HP: float = 100.0
 const MAX_FEVER: float = 100.0
 const MAX_BOAT_TIER: int = 4
 const TIER_DROP_INVULN_MS: float = 600.0
-const ROPE_QTE_DURATION_MS: float = 2000.0
 const FEVER_DURATION_MS: float = 10000.0
 const HOLD_EARLY_RELEASE_GRACE_MS: float = 150.0
 const HOLD_BREAK_INVULN_MS: float = 500.0
@@ -54,8 +54,11 @@ var boat_tier: int = 3
 var rope_charges: int = 1
 var rope_qte_active: bool = false
 var rope_qte_end_ms: float = 0.0
+var rope_beat_ms: float = 0.0
 var rescued_count: int = 0
 var last_missed_rescue_hint: String = ""
+var chase_returning := false
+var _regained_lead := false
 var _tier_invuln_until_ms: float = -1.0
 
 
@@ -90,6 +93,7 @@ func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> vo
 	rope_charges = 0 if GameManager.has_endless_mod("no_rope") else (2 if GameManager.difficulty == GameManager.Difficulty.STORY else 1)
 	rope_qte_active = false
 	rope_qte_end_ms = 0.0
+	endless_pier_changed()
 	rescued_count = 0
 	last_missed_rescue_hint = ""
 	_tier_invuln_until_ms = -1.0
@@ -144,10 +148,26 @@ func reset_wave_notes(chart_notes: Array[Dictionary], previous_end: float, start
 	_tier_invuln_until_ms = start + maxf(0.0, _tier_invuln_until_ms - previous_end)
 	if rope_qte_active:
 		rope_qte_end_ms = start + maxf(0.0, rope_qte_end_ms - previous_end)
+		rope_beat_ms += start - previous_end
 	notes.clear()
 	for raw: Dictionary in chart_notes:
 		notes.append(_build_runtime_note(raw))
 	fever_changed.emit(fever_energy, MAX_FEVER, is_fever_active, remaining)
+
+
+func endless_pier_changed() -> void:
+	chase_returning = false
+	_regained_lead = false
+
+
+func _shift_boat_position(step: int) -> void:
+	if step > 0:
+		if _regained_lead or boat_tier >= MAX_BOAT_TIER: return
+		_regained_lead = true
+	boat_tier = clampi(boat_tier + step, 1, MAX_BOAT_TIER)
+	hp = float(boat_tier) / MAX_BOAT_TIER * MAX_HP
+	hp_changed.emit(hp, MAX_HP)
+	boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, 0.)
 
 
 func on_harbor_reached(leg_misses: int) -> String:
@@ -214,6 +234,10 @@ func _build_runtime_note(raw: Dictionary) -> Dictionary:
 		"enemy_type": str(raw.get("enemy_type", "grunt")),
 		"rescue_role": str(raw.get("rescue_role", "")),
 		"rescue_label": str(raw.get("rescue_label", "")),
+		"chase_action": str(raw.get("chase_action", "")),
+		"chase_source": str(raw.get("chase_source", "")),
+		"chase_lead_ms": float({"rear": 2850., "bridge": 4400., "boat": 4400., "shore": 2500.}.get(raw.get("chase_source", ""), 1750.)),
+		"rescue_landed_ms": INF,
 		"grace_tutorial": bool(raw.get("grace_tutorial", false)),
 		"fever_max_taps": int(raw.get("fever_max_taps", 10)),
 		"state": "pending",
@@ -312,6 +336,10 @@ func _update_notes(now_ms: float) -> void:
 
 	for note: Dictionary in notes:
 		var state: String = str(note["state"])
+		if now_ms >= float(note["rescue_landed_ms"]):
+			note["rescue_landed_ms"] = INF
+			rescued_count += 1
+			villager_rescued.emit(rescued_count, note["rescue_label"], note["rescue_role"] == "optional")
 		if state == "completed" or state == "missed":
 			continue
 
@@ -330,23 +358,31 @@ func _update_notes(now_ms: float) -> void:
 				var t: float = float(note["time_ms"])
 				var rescue_role: String = str(note.get("rescue_role", ""))
 				var rescue_label: String = str(note.get("rescue_label", ""))
-				if rescue_role == "optional" and now_ms > t + good_win:
+				var action: String = note["chase_action"]
+				if action == "choice" and now_ms > t + good_win:
+					note["state"] = "completed"
+					chase_returning = false
+					chase_moved.emit("choice", "right", t)
+					note_updated.emit(note)
+				elif rescue_role == "optional" and not chase_returning and now_ms > t + good_win:
 					note["state"] = "missed"
 					last_missed_rescue_hint = "%s 留在岸台" % rescue_label
-					judgement_made.emit(int(note["id"]), "good", "稳守船位 · 未回头", "note", str(note["dir"]))
 					note_updated.emit(note)
-				elif is_fever_active and now_ms > t + good_win:
+				elif action == "counter" and now_ms > t + good_win and _touch_input.has_valid_parry_hold(now_ms) != -1:
 					note["state"] = "completed"
-					if rescue_role == "main":
-						rescued_count += 1
-						villager_rescued.emit(rescued_count, rescue_label, false)
+					good_count += 1
+					judgement_made.emit(int(note["id"]), "parry", "架住 · 保位", "parry", str(note["dir"]))
+					note_updated.emit(note)
+				elif is_fever_active and rescue_role.is_empty() and action.is_empty() and now_ms > t + good_win:
+					note["state"] = "completed"
 					_fever_assist(note, 500., "斩意代击")
 				elif now_ms > t + good_win:
 					note["state"] = "missed"
-					if rescue_role == "main":
+					if not rescue_role.is_empty():
 						last_missed_rescue_hint = "%s 未能接手" % rescue_label
 					var dmg := 0.0 if bool(note.get("grace_tutorial", false)) else 10.0
-					_apply_miss(int(note["id"]), "稳住脚步" if dmg <= 0.0 else "漏击", "note", str(note["dir"]), dmg, now_ms)
+					var reason := "稳住脚步" if dmg <= 0.0 else ("错过登船板" if action == "board" else "漏击")
+					_apply_miss(int(note["id"]), reason, "note", str(note["dir"]), dmg, now_ms)
 					note_updated.emit(note)
 
 			"hold":
@@ -548,6 +584,7 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 		return
 
 	if GameManager.endless and rope_qte_active:
+		if dir != "up" or absf(now_ms - rope_beat_ms) > GameManager.get_good_window_ms(): return
 		rope_qte_active = false
 		rope_charges = maxi(0, rope_charges - 1)
 		boat_tier = 1
@@ -555,10 +592,23 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 		_tier_invuln_until_ms = now_ms + 900.0
 		hp_changed.emit(hp, MAX_HP)
 		boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, 0.0)
+		chase_moved.emit("rope", dir, now_ms)
 		judgement_made.emit(-1, "perfect", "抓住船尾绳！", "note", dir)
 		return
 
 	var good_win: float = GameManager.get_good_window_ms()
+	if GameManager.endless and not is_continue_swipe and dir in ["left", "right"]:
+		for note: Dictionary in notes:
+			if note["chase_action"] != "choice" or note["state"] != "pending": continue
+			var at := float(note["time_ms"])
+			if now_ms < at - 1750. or now_ms > at + good_win: continue
+			if dir == "left" and boat_tier < 2: return
+			chase_returning = dir == "left"
+			_shift_boat_position(-1 if chase_returning else 1)
+			note["state"] = "completed"
+			chase_moved.emit("choice", dir, now_ms)
+			note_updated.emit(note)
+			return
 
 	# 1. 优先检查 Hold 尾判（支持续滑或抬手重滑）
 	for note: Dictionary in notes:
@@ -632,22 +682,21 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 		var target_dir: String = str(best_note["dir"])
 		var rescue_role: String = str(best_note.get("rescue_role", ""))
 		var rescue_label: String = str(best_note.get("rescue_label", ""))
+		var action: String = best_note["chase_action"]
+		if action == "choice" or (rescue_role == "optional" and not chase_returning): return
 		if dir == target_dir:
 			best_note["state"] = "completed"
 			var detail_text := ""
-			if rescue_role == "main":
-				rescued_count += 1
-				detail_text = "接手登船 · %d人" % rescued_count
-				villager_rescued.emit(rescued_count, rescue_label, false)
-			elif rescue_role == "optional":
-				var gain := 2 if GameManager.endless_double_optional_rescue else 1
-				rescued_count += gain
-				boat_tier = mini(MAX_BOAT_TIER, boat_tier + 1)
-				hp = float(boat_tier) / float(MAX_BOAT_TIER) * MAX_HP
-				hp_changed.emit(hp, MAX_HP)
-				boat_position_changed.emit(boat_tier, MAX_BOAT_TIER, rope_charges, 0.0)
-				detail_text = "险手救人 · 抢前+1档"
-				villager_rescued.emit(rescued_count, rescue_label, true)
+			if not rescue_role.is_empty():
+				best_note["rescue_landed_ms"] = float(best_note["time_ms"]) + Conductor.get_ms_per_beat()
+				chase_moved.emit("rescue", dir, now_ms)
+				detail_text = "接稳"
+			elif action in ["vault", "board"]:
+				chase_moved.emit(action, dir, now_ms)
+				detail_text = "跃栏" if action == "vault" else "上船"
+			elif action == "counter" and best_diff <= GameManager.get_perfect_window_ms():
+				_shift_boat_position(1)
+				chase_moved.emit(action, dir, now_ms)
 			_apply_hit(target_id, best_diff, 1000.0, "note", dir, detail_text, now_ms)
 		else:
 			best_note["state"] = "missed"
@@ -815,6 +864,7 @@ func _apply_miss(
 	now_ms: float,
 	bypass_invuln: bool = false
 ) -> void:
+	if GameManager.endless and rope_qte_active: return
 	retained_bonus = minf(0.5, floorf(combo / 10.0) * 0.1) * 0.5 if GameManager.has_art(4) else 0.0
 	combo = 0
 	miss_count += 1
@@ -832,8 +882,10 @@ func _apply_miss(
 				if boat_tier == 0:
 					if rope_charges > 0:
 						rope_qte_active = true
-						rope_qte_end_ms = now_ms + ROPE_QTE_DURATION_MS
-						reason = "落至船尾！四拍内划动抓绳"
+						var beat := Conductor.get_ms_per_beat()
+						rope_beat_ms = (floorf(now_ms / beat) + 4.) * beat
+						rope_qte_end_ms = rope_beat_ms + GameManager.get_good_window_ms()
+						reason = "第四拍向上攀绳"
 					else:
 						if last_missed_rescue_hint == "":
 							last_missed_rescue_hint = "船尾绳已用尽，灯船远去"

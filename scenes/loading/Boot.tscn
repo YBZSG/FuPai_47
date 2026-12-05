@@ -3,16 +3,7 @@
 [ext_resource type="Script" path="res://scenes/loading/Boot.gd" id="1"]
 [ext_resource type="VideoStream" path="res://assets/art/startup_ink.ogv" id="2"]
 [ext_resource type="Font" path="res://assets/fonts/brush.tres" id="3"]
-[ext_resource type="Texture2D" path="res://assets/art/menu_cover.jpg" id="4"]
-[ext_resource type="Shader" path="res://scenes/loading/TitleInk.gdshader" id="5"]
-
-[sub_resource type="AtlasTexture" id="CoverTitle"]
-atlas = ExtResource("4")
-region = Rect2(548, 151, 511, 244)
-filter_clip = true
-
-[sub_resource type="ShaderMaterial" id="TitleInk"]
-shader = ExtResource("5")
+[ext_resource type="PackedScene" path="res://scenes/loading/CoverWordmark.tscn" id="4"]
 
 [sub_resource type="StyleBoxEmpty" id="EnterStyle"]
 
@@ -58,17 +49,12 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="Title" type="TextureRect" parent="."]
-material = SubResource("TitleInk")
+[node name="Title" parent="." instance=ExtResource("4")]
 layout_mode = 1
 anchor_left = 0.24
 anchor_top = 0.258
 anchor_right = 0.78
 anchor_bottom = 0.548
-accessibility_name = "符拍"
-mouse_filter = 2
-texture = SubResource("CoverTitle")
-expand_mode = 1
 stretch_mode = 5
 
 [node name="Prompt" type="Label" parent="."]
