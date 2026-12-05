@@ -23,8 +23,21 @@ var _rhythm_lesson: Dictionary = {}
 var chapter_index := 0
 var endless_range := Vector2.ZERO
 var endless_result_provider: Callable = Callable()
+signal endless_setup_finished()
+var endless_ready := false
+var initial_endless_notes: Array[Dictionary] = []
 var _endless_anchor_bias: float = 0.0
 var _endless_anchor_target: float = 0.0
+var chase_offset := 0.
+var chase_lift := 0.
+var chase_deck := 0.
+var chase_turn := 0.
+var chase_bank := 0.
+var _chase_hop_ms := -INF
+var _chase_choice_ms := -INF
+var _chase_deck_ms := -INF
+var _chase_tier := 3
+var _chase_step := BeatGenerator.create_valley_percussion("rim")
 var _speed_segments: Array[Dictionary] = []
 var _phrases: Array[Dictionary] = []
 var _note_nodes: Dictionary = {} ## note_id (int) -> NoteObject
@@ -73,6 +86,7 @@ var _phrase_goods: int = 0
 var _splash: bool = false
 var _laps: int = 0
 var _ink_material := ShaderMaterial.new()
+var _paper_ink := ShaderMaterial.new()
 var _combo_energy_smooth: float = 0.0
 var _fever_blend_smooth: float = 0.0
 var _bursts: CPUParticles2D
@@ -87,12 +101,17 @@ func _ready() -> void:
 	_connect_signals()
 	if endless_range==Vector2.ZERO: chapter_index=GameManager.chapter
 	hud.seal_chapter = chapter_index
-	var figure_ink := ShaderMaterial.new()
-	figure_ink.shader = preload("res://scenes/gameplay/PaperFigure.gdshader")
-	figure_ink.set_shader_parameter("night", chapter_index in [3,5])
-	player.material = figure_ink
+	_paper_ink.shader = preload("res://scenes/gameplay/PaperFigure.gdshader")
+	_paper_ink.set_shader_parameter("night", chapter_index in [3,5])
+	player.material = _paper_ink
+	if chapter_index == 3:
+		var traveler_ink := _paper_ink.duplicate() as ShaderMaterial
+		traveler_ink.set_shader_parameter(&"moonlit_cloth", true)
+		player.material = traveler_ink
 	_chart_data = GameManager.editor_session["chart"] if GameManager.editor_preview else Campaign.chart("res://data/charts/endless_chasing_boat.json" if endless_range!=Vector2.ZERO else GameManager.current_chart_path)
 	_chart_data = ChartDocument.gameplay_data(_chart_data)
+	if endless_range != Vector2.ZERO:
+		_chart_data["notes"] = initial_endless_notes
 	var performance: Dictionary = _chart_data.get("performance", {})
 	if not performance.get("events", []).is_empty():
 		_performance = PerformancePlayer.new()
@@ -172,7 +191,7 @@ func _ready() -> void:
 		_combat_ink.z_index = 21
 		add_child(_combat_ink)
 		_sage = ValleyDuel.new()
-		_sage.material = figure_ink
+		_sage.material = _paper_ink
 		_sage.z_index = 17
 		add_child(_sage)
 		_sage.configure(terrain, _chart_data["notes"])
@@ -209,7 +228,7 @@ func _ready() -> void:
 	if loading:
 		SceneLoader.update_setup_progress(.98)
 		SceneLoader.finish_scene_setup()
-		await SceneLoader.visibility_changed
+		await SceneLoader.scene_revealed
 		notes_layer.process_mode = Node.PROCESS_MODE_INHERIT
 	if endless_range==Vector2.ZERO:
 		var campaign_stage: bool = not GameManager.editor_preview and _chart_data["song_id"] == Campaign.IDS[chapter_index]
@@ -227,6 +246,9 @@ func _ready() -> void:
 			_play_story(StoryScript.get_intro_id(chapter_index), _start_song.bind(start, rate))
 		else:
 			_start_song(start, rate)
+	else:
+		endless_ready = true
+		endless_setup_finished.emit()
 
 func _start_song(start: float, rate: float) -> void:
 	Conductor.play_stream(_stream, float(_chart_data["bpm"]), float(_chart_data.get("audio_offset_ms",0)) + GameManager.audio_offset_ms, start, rate)
@@ -353,10 +375,12 @@ func _connect_signals() -> void:
 	judge_engine.player_defeated.connect(_on_player_defeated)
 	judge_engine.hold_state_changed.connect(_on_hold_state_changed)
 	judge_engine.parry_deflected.connect(_on_parry_deflected)
+	if endless_range != Vector2.ZERO or GameManager.endless:
+		judge_engine.chase_moved.connect(_on_chase_move)
 
 	touch_input.guard_changed.connect(player.set_guard)
-	touch_input.swipe_detected.connect(func(_id: int,dir: String,_tail: bool,ms: float) -> void:
-		if GameManager.endless and absf(ms-EndlessScore.DEPART_MS)<=GameManager.get_good_window_ms(): return
+	touch_input.swipe_detected.connect(func(_id: int,dir: String,_tail: bool,_ms: float) -> void:
+		if GameManager.endless: return
 		if player.state in [Player.ActionState.RUN,Player.ActionState.SLASH,Player.ActionState.RECOVER]:
 			player.play_slash(dir,true)
 	)
@@ -445,7 +469,6 @@ func _spawn_notes() -> void:
 				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
 		notes_layer.add_child(node)
 		if _chapter_paper:
-			node.spatial_world=true
 			node.visibility_layer=CampaignPassage.ACTORS
 			var departure := terrain.landing_near(t_ms)-world_pos if terrain.flight_at(t_ms)>.1 else Vector2.ZERO
 			var story_finale := not GameManager.endless and nid == int(_chart_data["notes"].back()["id"])
@@ -474,7 +497,7 @@ func _spawn_notes() -> void:
 				volley = null
 			else: node.prepare_archer([],terrain)
 		if node.fighter or node.archer:
-			node.material=player.material
+			node.material=_paper_ink
 	if _passage: _passage.prepare_cast(_note_nodes)
 
 
@@ -504,12 +527,10 @@ func _process(delta: float) -> void:
 		player.salute_step = Player.salute_phase_at(now_ms)
 		if not terrain.motion_path: motion_ms = Player.salute_motion_time(now_ms)
 	var dist: float = _time_ms_to_distance(motion_ms)
-	if endless_range != Vector2.ZERO:
-		player.set_watch_stance(Conductor.song_time_ms)
-	else:
-		path_follow.progress = dist
-		player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain)
-		player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
+	path_follow.progress = dist
+	player.set_running_motion(motion_ms,Conductor.get_ms_per_beat(),Conductor.speed,terrain)
+	player.ground_angle = clampf((terrain.curve.sample_baked(dist+5.)-terrain.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55)
+	if endless_range != Vector2.ZERO: _update_chase_motion(now_ms, delta)
 
 	# 根据 speed_segments 的 camera_anchor_x 定位摄像机（主角位于屏幕偏左 25%~30%）
 	if GameManager.endless:
@@ -538,6 +559,7 @@ func _process(delta: float) -> void:
 		camera.force_update_scroll()
 		_position_chapter_paper(motion_ms, now_ms, vp_size)
 		_passage.set_time(Conductor.song_time_ms if endless_range!=Vector2.ZERO else now_ms,Rect2(camera.get_screen_center_position()-vp_size*.5,vp_size),path_follow.position)
+		if GameManager.endless: terrain.hide()
 
 	if _valley:
 		creek.set_view(now_ms,path_follow.position,Rect2(camera.position-vp_size*.5,vp_size),player,_sage)
@@ -592,6 +614,8 @@ func _process(delta: float) -> void:
 			var clear_x := maxf(player.global_position.x+146.,_sage.position.x+133.)
 			n_obj.cue_clearance = maxf(0.,clear_x-n_obj.position.x)
 		if _passage: _passage.update_note(n_obj,now_ms)
+		if GameManager.endless and n_obj.note_data["rescue_role"] == "optional":
+			n_obj.rescue_cue_enabled = judge_engine.chase_returning
 		var eta := float(n_obj.note_data["time_ms"])-now_ms
 		if n_obj.note_data["state"] not in ["completed","missed"]:
 			var lead := eta
@@ -602,7 +626,7 @@ func _process(delta: float) -> void:
 						lead = float(sub["time_ms"])-now_ms
 						direction = sub["dir"]
 						break
-			if n_obj.note_data["enemy_type"] != "farewell" and n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
+			if n_obj.note_data["enemy_type"] not in ["farewell", "chase_mark"] and n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
 				next_cut = lead
 				next_dir = direction
 		if not _rhythm_lane and n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
@@ -610,7 +634,9 @@ func _process(delta: float) -> void:
 			cue_at = n_obj.get_global_transform_with_canvas()*badge
 			cue_radius = n_obj.scale.x*n_obj.cue_scale*57
 			cue_time = eta
-	if _passage and _passage.cast_visible: _passage.hero.finish_hero_pose(now_ms,player)
+	if _passage and _passage.cast_visible:
+		_passage.hero.finish_hero_pose(now_ms,player)
+		if GameManager.endless: _passage.reach_chase_passenger(now_ms)
 	player.prepare_cut(next_dir,next_cut)
 	if _rhythm_lane:
 		cue_at = get_canvas_transform() * _rhythm_lane.target_position()
@@ -784,6 +810,10 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 	var light_impact := false
 	if _note_nodes.has(note_id):
 		var n_obj: NoteObject = _note_nodes[note_id] as NoteObject
+		if n_obj.note_data["enemy_type"] == "chase_mark":
+			n_obj.trigger_hit_feedback(result, dir)
+			if result == "miss": _play_sfx(_sfx_miss, -8.)
+			return
 		if n_obj.note_data["enemy_type"] == "farewell":
 			if result == "miss":
 				_play_sfx(_sfx_miss, -3.)
@@ -932,6 +962,9 @@ func _on_player_defeated() -> void:
 	hud.hide_performance()
 	_bursts.emitting = false
 	player.z_index = 100
+	if GameManager.endless:
+		player.modulate.a = 1.
+		player.show()
 	player.play_defeat()
 	queue_redraw()
 
@@ -950,6 +983,13 @@ func _on_player_defeat_anim_finished() -> void:
 			hud.show_endless_watergate_result(summary)
 		else:
 			hud.show_endless_result(judge_engine.score, _laps, int(SaveManager.best_scores.get("endless", 0)))
+
+
+func show_endless_harbor_result() -> void:
+	Conductor.stop_song()
+	touch_input.input_enabled = false
+	hud.hide_performance()
+	_on_player_defeat_anim_finished()
 
 
 func _on_song_finished() -> void:
@@ -1067,17 +1107,18 @@ func set_endless_active(active: bool) -> void:
 			_passage.reflection.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 
-func load_endless_wave(wave_notes: Array[Dictionary], boat_index: int, profile: Dictionary) -> void:
+func load_endless_wave(wave_notes: Array[Dictionary]) -> void:
 	_strike_ms = -1000
 	_shake_intensity = 0.0
 	camera.offset = Vector2.ZERO
 	_active_phrase = -1
-	if boat_index == 0:
-		touch_input.reset()
-		player.reset()
-		judge_engine.setup(touch_input, wave_notes)
-	else:
-		judge_engine.reset_wave_notes(wave_notes, float(EndlessScore.LENGTH_MS), 0.0)
+	_chase_hop_ms = -INF
+	_chase_deck_ms = -INF
+	_chase_choice_ms = -INF
+	chase_deck = 0.
+	chase_turn = 0.
+	chase_bank = 0.
+	judge_engine.reset_wave_notes(wave_notes, float(EndlessScore.LENGTH_MS), 0.0)
 	player.is_fever = judge_engine.is_fever_active
 	_spawn_notes()
 	var ms := 0.0
@@ -1086,17 +1127,60 @@ func load_endless_wave(wave_notes: Array[Dictionary], boat_index: int, profile: 
 	camera.position = Vector2(path_follow.position.x + size.x * (0.5 - _get_camera_anchor_x(ms)), terrain.ground_at(ms) - size.y * 0.15 + terrain.canopy_camera_offset(ms))
 	camera.reset_smoothing()
 	camera.force_update_scroll()
-	hud.set_stage_title("追舟　·　%s" % str(profile["stage_name"]))
-	hud.refresh_settings()
 
 
 func set_endless_boat_tier(tier: int) -> void:
-	match tier:
-		4: _endless_anchor_target = 0.08
-		3: _endless_anchor_target = 0.0
-		2: _endless_anchor_target = -0.05
-		1: _endless_anchor_target = -0.10
-		_: _endless_anchor_target = -0.14
+	_chase_tier = tier
+	_endless_anchor_target = float(3 - tier) * -.023
+
+
+func _on_chase_move(action: String, direction: String, ms: float) -> void:
+	match action:
+		"choice":
+			_chase_choice_ms = ms if direction == "left" else -INF
+			hud.set_lesson_hint("回身接人" if direction == "left" else "沿前栈道赶船", 1.2)
+		"vault", "board", "rope":
+			_chase_hop_ms = ms
+			if action != "vault": _chase_deck_ms = ms
+			_play_sfx(_chase_step, -8.)
+		"rescue":
+			_play_sfx(_chase_step, -10., 1.2)
+
+
+func _update_chase_motion(ms: float, delta: float) -> void:
+	var age := ms - _chase_choice_ms
+	chase_turn = smoothstep(0., 170., age) * (1. - smoothstep(700., 1160., age))
+	var ahead := 54. * float(_chase_tier - 3)
+	chase_offset = lerpf(chase_offset, ahead - 170. * chase_turn, 1. - exp(-delta * 5.))
+	chase_bank = move_toward(chase_bank, 1. if judge_engine.chase_returning else 0., delta * 1.45)
+	var jump := (ms - _chase_hop_ms) / 480.
+	chase_lift = 0.
+	if jump >= 0. and jump < 1.:
+		chase_lift = -88. * sin(PI * jump)
+		player.jump_phase = jump
+		var soles := InkRun.leap_key(jump, InkRun.LEAP_FEET)
+		player.jump_feet[0] = Vector2(soles.x, soles.y)
+		player.jump_feet[1] = Vector2(soles.z, soles.w)
+	var deck_age := ms - _chase_deck_ms
+	chase_deck = smoothstep(0., 480., deck_age) * (1. - smoothstep(4200., 5200., deck_age))
+
+	var prompt := ""
+	for note: Dictionary in judge_engine.notes:
+		var lead := float(note["time_ms"]) - ms
+		if lead > 2100.: break
+		if note["state"] != "pending" or lead < -GameManager.get_good_window_ms(): continue
+		match note["chase_action"]:
+			"choice":
+				prompt = "← 回身接人　　→ 抢到船头" if _chase_tier >= 2 else "→ 赶上下游跳板"
+			"vault": prompt = "→ 跨过缆绳"
+			"board": prompt = "↑ 跃上甲板"
+			_:
+				if note["rescue_role"] == "main" or (note["rescue_role"] == "optional" and judge_engine.chase_returning):
+					prompt = "接手　" + str(note["rescue_label"])
+		if not prompt.is_empty(): break
+	if judge_engine.rope_qte_active:
+		prompt = "↑ 第四拍抓绳　%d" % maxi(1, ceili((judge_engine.rope_beat_ms - ms) / Conductor.get_ms_per_beat()))
+	hud.set_chase_prompt(prompt)
 
 
 func _on_difficulty_cycled() -> void:

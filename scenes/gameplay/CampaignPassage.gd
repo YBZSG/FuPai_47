@@ -120,7 +120,8 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 	stage=owner_stage
 	chapter=stage.chapter_index
 	if stage.endless_range != Vector2.ZERO:
-		depth_shots.append(Vector4(-8000.,-7999.,1e16,1e17))
+		for shot: Array in stage._chart_data["chase_depth"]:
+			depth_shots.append(Vector4(shot[0], shot[1], shot[2], shot[3]))
 	else:
 		_frame_route()
 	var charts := [null,preload("res://assets/world/campaign/bridge_path.json"),preload("res://assets/world/campaign/stockade_path.json"),preload("res://assets/world/campaign/night_path.json")]
@@ -194,7 +195,8 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 	atmosphere.tonemap_mode=Environment.TONE_MAPPER_LINEAR
 	atmosphere.ambient_light_energy=.19 if night else .13
 	atmosphere.ambient_light_color=Color("#8fa9c7" if night else "#8bafa5")
-	atmosphere.glow_enabled=not OS.has_feature("mobile")
+	# HDR glow with 4x MSAA creates white halos at the night swordsmen's wrists.
+	atmosphere.glow_enabled=chapter!=3 and not OS.has_feature("mobile")
 	if OS.has_feature("mobile"):
 		atmosphere.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	atmosphere.glow_intensity=.10 if night else .12
@@ -537,6 +539,40 @@ func _end_ms(data: Dictionary) -> float:
 		"parry": return float(data["volley"][-1]["time_ms"])
 	return float(data["time_ms"]) + maxf(float(data["duration_ms"]), 0.)
 
+func _follow_chase_route(actor: CampaignActor, data: Dictionary, ms: float, contact: float, ending: float, lead: float) -> void:
+	var approach := clampf(inverse_lerp(contact - lead, contact, ms), 0., 1.)
+	var p := berth._foothold + Vector3(stage.chase_offset * EndlessBoatLayer.ROUTE_METRE, 0., 0.)
+	var hero_point := berth.to_local(hero.position)
+	var stop := Vector3(.88, hero_point.y - p.y, hero_point.z - p.z)
+	var source: String = data["chase_source"]
+	var launch := Vector3(5.2, 0., .26)
+	if source == "rear":
+		stop.x = -.91
+		launch = Vector3(-5.5, .13, .48)
+	elif source == "bridge":
+		launch = Vector3(7.15, 0., 1.35)
+	elif source == "boat":
+		var rival := berth.hulls[1]
+		launch = rival.position + rival.basis * Vector3(.8, .41, .55) - p
+		if not rival.visible: launch = Vector3(5.1, .14, -5.6)
+	if data["type"] == "parry":
+		stop.x = 3.4
+		stop.z = -1.15
+	var step := launch.lerp(stop, approach)
+	if source == "boat" and berth.hulls[1].visible:
+		var across := berth.hulls[0].position + berth.hulls[0].basis * Vector3(.68,.414,-.55) - p
+		step = launch.lerp(across, smoothstep(.18,.75,approach)).lerp(stop, smoothstep(.75,1.,approach))
+	var age := maxf(0., ms - ending)
+	if data["state"] in ["completed", "missed"]:
+		step.x += (1. if source != "rear" else -1.) * (age * .001) * 3.
+		step.z += .32 * smoothstep(0.,650.,age)
+	actor.position = berth.to_global(p + step)
+	var toward := stop - launch
+	var arrival := Vector3(-signf(stop.x),0.,0.)
+	var heading := toward.normalized().lerp(arrival, smoothstep(.78,1.,approach))
+	actor.rotation.y = berth.rotation.y + atan2(-heading.x, -heading.z)
+
+
 func prepare_cast(notes: Dictionary) -> void:
 	# Reserve only as many bodies of each kind as can share a shot. The archer
 	# shooting a volley and the archer struck afterwards occupy the same slot.
@@ -544,11 +580,11 @@ func prepare_cast(notes: Dictionary) -> void:
 	free_after.resize(cast.size())
 	free_after.fill(-INF)
 	for note: NoteObject in notes.values():
-		if note.fighter.horse or note.note_data["enemy_type"] == "farewell": continue
+		if note.fighter.horse or note.note_data["enemy_type"] in ["farewell", "chase_mark"]: continue
 		var anchor := _cast_anchor(note)
 		var id := int(anchor.note_data["id"])
 		if opponents.has(id): continue
-		var start := float(note.note_data["time_ms"]) - 1750.
+		var start := float(note.note_data["time_ms"]) - float(note.note_data["chase_lead_ms"])
 		var guard: bool = chapter==2 and note.fighter.form=="captain" and anchor.note_data["enemy_type"]!="elite"
 		var slot := 0
 		while slot < cast.size() and (cast[slot].form != note.fighter.form or cast[slot].stockade_guard != guard or free_after[slot] > start):
@@ -567,6 +603,7 @@ func prepare_cast(notes: Dictionary) -> void:
 		opponents[id] = cast[slot]
 
 func stop() -> void:
+	if berth: berth.hide_paper()
 	running=false
 	printing.hide()
 	if mounted: mounted.paper.hide()
@@ -593,7 +630,6 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 			coverage=maxf(coverage,CreekCrossing.smootherstep(shot.x,shot.y,ms)*(1.-CreekCrossing.smootherstep(shot.z,shot.w,ms)))
 	# The far bank appears first. At the runner the paper is already filled
 	# before the camera pivots away from the feet that mark the cut.
-	if berth: coverage = 1.
 	orbit_mix=smoothstep(.54,1.,coverage)
 	cast_mix=smoothstep(.70,.93,coverage)
 	cast_visible=cast_mix>0.
@@ -616,10 +652,19 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	printing.position=rect.position
 	printing.scale=rect.size/Vector2(world.size)
 	if berth:
-		berth.lane_x = stage._time_ms_to_horizontal(maxf(0.,ms))
-		berth.guard_x = EndlessBoatLayer.GUARD.x + stage.player.combat_body_pose().w
-		hero.position = berth.to_global(Vector3(berth.guard_x, EndlessBoatLayer.GUARD.y, EndlessBoatLayer.GUARD.z))
-		hero.rotation.y = berth.rotation.y-PI*.5
+		var nearest_shot := depth_shots[0]
+		for shot: Vector4 in depth_shots:
+			if ms >= shot.x - 1800.: nearest_shot = shot
+		berth.lane_x = stage._time_ms_to_horizontal(lerpf(nearest_shot.y, nearest_shot.z, .52))
+		berth.pose(ms, self)
+		var shore := berth._foothold + Vector3(stage.chase_offset * EndlessBoatLayer.ROUTE_METRE, 0., 0.)
+		shore.z += stage.chase_bank * .78
+		var ferry := berth.hulls[0]
+		var deck := ferry.position + ferry.basis * Vector3(clampf(shore.x - ferry.position.x, -1.65, 1.55), .414, .63)
+		var steps := shore.lerp(deck, stage.chase_deck)
+		steps.y -= stage.chase_lift * EndlessBoatLayer.ROUTE_METRE
+		hero.position = berth.to_global(steps)
+		hero.rotation.y = berth.rotation.y - PI * .5 + PI * stage.chase_turn
 	else:
 		hero.position=point(foot)
 		hero.rotation.y=route_angle(foot.x)-PI*.5
@@ -707,24 +752,18 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	if chapter in [1,2]: lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/(bridge_zoom*10.)))
 	if chapter==3: lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/(night_zoom*night_depth)))
 	if berth:
-		berth.pose(ms,self)
-		var sheathe := smoothstep(30980.,31545.,ms)
-		if sheathe>0.:
-			# Follow the returning hand to the scabbard at the left hip.
-			var hand := hero.rig["WristR"]
-			var palm := hand.to_global(hero.traveler.palm_offsets["R"])
-			var grip := hero.rig["SheathedGrip"] as MeshInstance3D
-			var aim := grip.to_global(grip.get_aabb().get_center())
-			FigureSkin.meet_contact(hero.rig["ShoulderR"],hero.rig["ElbowR"],palm,aim,hero.basis*Vector3(.52,-.4,.1),sheathe*(1.-smoothstep(31780.,32000.,ms)))
-		var idle := ms < 3400. or ms >= EndlessScore.DEPART_MS + 45.
-		hero.rig["Dao"].visible = not idle
-		hero.rig["SheathedGrip"].visible = idle
-		var breath := .5+.5*cos(TAU*ms/EndlessScore.LENGTH_MS)
-		var focus := berth.to_global(Vector3(.10,2.33,-.30))
-		var tremor := maxf(berth.fire-.72,0.)*exp(-Conductor.get_beat_progress()*7.)
-		lens.position = berth.to_global(Vector3(-2.45,4.28 + .06*breath+.038*tremor,11.55+.24*breath))
+		var local := berth.to_local(hero.position)
+		var quiet := ms < 2500. or ms >= 112000.
+		hero.rig["Dao"].visible = not quiet
+		hero.rig["SheathedGrip"].visible = quiet
+		var toward_boat := clampf((berth.hulls[0].position.x - local.x) * .34 + 1.25, 1., 2.4)
+		var focus := berth.to_global(Vector3(local.x + toward_boat, 1.54, 0.9))
+		var approach := smoothstep(43500., 47500., ms) * (1. - smoothstep(51000., 54000., ms))
+		var late := smoothstep(96750., 103000., ms)
+		lens.position = berth.to_global(Vector3(local.x - 1.95 + 4.0 * late,
+			3.75 + 1.20 * approach + .9 * late, 10.8 + 2.75 * approach + 1.1 * late))
 		lens.look_at(focus,Vector3.UP)
-		lens.fov = 38.
+		lens.fov = 39. + 4. * approach
 		lens.near = .1
 	elif chapter>=4:
 		# The two visits share a crossing. Reframe the return only after the final input.
@@ -767,15 +806,17 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	if hit_age>=0. and lens_kick>.001:
 		lens.fov=rad_to_deg(2.*atan(tan(deg_to_rad(lens.fov)*.5)*(1.-.046*lens_kick)))
 	amount*=orbit_mix
-	stage.player.position=project_point(hero.position)-foot if stage.player.visible else Vector2.ZERO
+	var paper_position := Vector2(stage.chase_offset, stage.chase_lift + stage.chase_bank*32.) if berth else Vector2.ZERO
+	stage.player.position = paper_position.lerp(project_point(hero.position)-foot, orbit_mix) if stage.player.visible else Vector2.ZERO
 	stage.player.scale=Vector2.ONE*lerpf(1.,project_point(hero.position).distance_to(project_point(hero.position+Vector3.UP))*METRE,orbit_mix)
+	if berth and stage.chase_turn > .55: stage.player.scale.x *= -1.
 	if mounted: mounted.pose(ms)
 	if not OS.has_feature("mobile"):
 		mirror.fov=lens.fov
 		var sight := -lens.basis.z
 		mirror.position=Vector3(lens.position.x,(-21. if chapter>=4 else -21.2)-lens.position.y,lens.position.z)
 		mirror.look_at(mirror.position+Vector3(sight.x,-sight.y,sight.z))
-	water_ink.set_shader_parameter("clock",(maxi(berth.boat_index,0)*EndlessScore.LENGTH_MS+ms)*.001 if berth else ms*.001)
+	water_ink.set_shader_parameter("clock", ms*.001)
 	if chapter!=3:
 		var contacts := PackedVector4Array([Vector4(hero.position.x,hero.position.y,hero.position.z,1.-stage.terrain.flight_at(ms))])
 		for actor in cast:
@@ -1085,7 +1126,8 @@ func bridge_camera(ms: float) -> Vector3:
 
 func point(p: Vector2) -> Vector3:
 	if berth:
-		return berth.to_global(Vector3(berth.guard_x+(p.x-berth.lane_x)*METRE, EndlessBoatLayer.GUARD.y+(750.-p.y)*METRE, EndlessBoatLayer.GUARD.z))
+		return berth.to_global(Vector3(berth.guard_x+(p.x-berth.lane_x)*EndlessBoatLayer.ROUTE_METRE,
+			EndlessBoatLayer.GUARD.y+(stage.path_follow.position.y-p.y)*METRE, EndlessBoatLayer.GUARD.z))
 	var slot := clampf(p.x*METRE/route_step,0.,route_samples.size()-1.001)
 	var i := int(slot)
 	var a: Array=route_samples[i]
@@ -1107,6 +1149,23 @@ func project_actor(p: Vector2) -> Vector2:
 
 func project_point(p: Vector3) -> Vector2:
 	return lens.unproject_position(p)*printing.scale+area.position
+
+
+func reach_chase_passenger(ms: float) -> void:
+	for note: Dictionary in berth._guest_notes:
+		var t := float(note["time_ms"])
+		var optional: bool = note["rescue_role"] == "optional"
+		if optional and not stage.judge_engine.chase_returning: continue
+		var weight := smoothstep(t - 500., t - 45., ms) * (1. - smoothstep(t + 150., t + 420., ms))
+		if weight <= .001: continue
+		var guest := berth.children[0] if optional else berth.adults[0]
+		if not guest.visible: continue
+		var hand := guest.offered_palm("R")
+		var shoulder := hero.rig["ShoulderL"]
+		var wrist := hero.rig["WristL"]
+		var palm := wrist.to_global(hero.traveler.palm_offsets["L"])
+		FigureSkin.meet_contact(shoulder, hero.rig["ElbowL"], palm, hand, hero.basis * Vector3(-.55,-.62,.28), weight * .9)
+		return
 
 func knife_track(ms: float,note: NoteObject,reaction_ms: float) -> Transform3D:
 	var data := note.note_data
@@ -1142,6 +1201,12 @@ func update_note(note: NoteObject,ms: float) -> void:
 	note.fighter.pebbles.clear()
 	var data := note.note_data
 	var id := int(data["id"])
+	if data["enemy_type"] == "chase_mark":
+		var at := stage.path_follow.position + Vector2(stage.chase_offset + 94., 0.)
+		note.position = area.position + project_actor(at)
+		note.projected_cue = Vector2(0., -52.)
+		note.cue_scale = .85
+		return
 	if data["enemy_type"] == "farewell":
 		var farewell := hero.position + Vector3.UP * 2.22 + berth.basis.x*.52
 		note.position = project_point(hero.position)
@@ -1157,7 +1222,8 @@ func update_note(note: NoteObject,ms: float) -> void:
 			if ms<float(previous.note_data["volley"][-1]["time_ms"])+200.: physical_note=previous
 	var contact := float(data["time_ms"])
 	var ending := _end_ms(data)
-	var active := ms>contact-1750. and ms<ending+(1000. if chapter==3 else 650.)
+	var lead := float(data["chase_lead_ms"])
+	var active := ms > contact - lead and ms < ending + (1000. if chapter==3 or berth else 650.)
 	if anchor!=note: active=ms>contact-1750. and ms<float(anchor.note_data["time_ms"])+650.
 	if note.fighter.horse:
 		# One rider owns the whole musical encounter. Each note still draws its cue.
@@ -1192,6 +1258,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 			at.x = berth.lane_x + 420. + 55.*sin(float(id))
 		actor.position=point(at)
 		actor.rotation.y=route_angle(at.x)+PI*.5
+		if berth: _follow_chase_route(actor, data, ms, contact, ending, lead)
 		var air := 0.
 		var compression := 0.
 		var ascent := 0.
@@ -1270,6 +1337,8 @@ func update_note(note: NoteObject,ms: float) -> void:
 			actor.position+=actor.basis.x*(.43*lane)
 			actor.rotate_object_local(Vector3.UP,.24*lane)
 		actor.enemy_pose(ms,physical_note,air,compression,ascent)
+		if berth and ms < contact - 300.:
+			actor.chase_run(ms, 1. - smoothstep(contact - 730., contact - 300., ms))
 		if landed or (chapter in [1,2,3] and air<.001): actor.settle_on_roof(world.find_world_3d().direct_space_state,actor.stockade_guard and air<.001)
 		if cast_visible and chapter==3: actor.light_from_lantern(night_lamps[0],night_lamps[1])
 		if cast_visible and actor.form in ["knife","captain"] and data["type"]=="hold" and data["state"]=="active":
@@ -1289,12 +1358,19 @@ func update_note(note: NoteObject,ms: float) -> void:
 			actor.rotation.z=-.26*sin(PI*clampf(hit_age/650.,0.,1.)) if note._grade!="miss" else 0.
 			FigureOutline.set_parameter(actor.pigment,&"dissolve",smoothstep(180.,510.,hit_age))
 		if cast_mix<1.:
+			note.fighter.paper_role="stockade_guard" if actor.stockade_guard else actor.form
 			var on_paper := project_point(actor.position)
+			var projected_height := on_paper.distance_to(project_point(actor.position+Vector3.UP))
+			if berth:
+				var foot := stage.path_follow.position
+				var relative := berth.to_local(actor.position) - berth._foothold
+				var paper := foot + Vector2(relative.x / EndlessBoatLayer.ROUTE_METRE, (relative.z - relative.y) * 65.)
+				on_paper = paper.lerp(on_paper, orbit_mix)
 			note.fighter.paper_root=on_paper-note.position
 			note.fighter.air=air
 			note.fighter.ascent=ascent
 			note.fighter.load_weight=compression
-			note.fighter.paper_scale=.89*on_paper.distance_to(project_point(actor.position+Vector3.UP))*METRE
+			note.fighter.paper_scale = .89 * (lerpf(.94, projected_height * METRE, orbit_mix) if berth else projected_height * METRE)
 			note.fighter.paper_opacity=1.-cast_mix
 			note.fighter.painted=physical_note==note and (anchor==note or ms<float(data["volley"][-1]["time_ms"])+200.)
 		if data["type"]=="parry":
@@ -1322,8 +1398,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 					if cast_mix<.5:
 						if not note.arrow_origins[i].is_finite():
 							var frame := roundi(note.fighter.stroke_frame(float(shot["time_ms"])-NoteObject.ARROW_FLIGHT_MS))
-							var palm: Array=ChapterFighter.HANDS.data[note.fighter.form][frame]
-							note.arrow_origins[i]=project_point(actor.position)+Vector2(palm[0],palm[1])*note.fighter.paper_scale
+							note.arrow_origins[i]=project_point(actor.position)+note.fighter.palm_at(frame)*note.fighter.paper_scale
 						var ink := note.arrow_origins[i].lerp(landing+Vector2(28,-114),t)-Vector2(0,35.*sin(PI*t))
 						note.fighter.pebbles.append(ink.lerp(project_point(projectiles[key].position),smoothstep(0.,.5,cast_mix)))
 				elif projectiles.has(key): projectiles[key].hide()

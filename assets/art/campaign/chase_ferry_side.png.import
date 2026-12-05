@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://w1u77vv301cr"
-path="res://.godot/imported/menu_ink_oval.png-05dee367422e847d49e775a4d62fa503.ctex"
+uid="uid://br5virsx3whib"
+path="res://.godot/imported/chase_ferry_side.png-226652cfdf3a3c567a9e92e7db982f9a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/menu_ink_oval.png"
-dest_files=["res://.godot/imported/menu_ink_oval.png-05dee367422e847d49e775a4d62fa503.ctex"]
+source_file="res://assets/art/campaign/chase_ferry_side.png"
+dest_files=["res://.godot/imported/chase_ferry_side.png-226652cfdf3a3c567a9e92e7db982f9a.ctex"]
 
 [params]
 

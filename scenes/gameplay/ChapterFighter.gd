@@ -5,12 +5,14 @@ const STROKES := {
 	"thrower":preload("res://assets/art/campaign/thrower_strokes.png"),
 	"pole":preload("res://assets/art/campaign/pole_strokes.png"),
 	"captain":preload("res://assets/art/campaign/captain_strokes.png"),
+	"stockade_guard":preload("res://assets/art/campaign/stockade_guard_strokes.png"),
 	"knife":preload("res://assets/art/campaign/knife_strokes.png"),
 }
 const HANDS := preload("res://assets/art/campaign/stroke_hands.json")
 const CELL := Vector2(272,224)
 const SOLES := Vector2(136,214)
 var form := "thrower"
+var paper_role: String
 var horse := false
 var launch_from := Vector2.ZERO
 var finale := false
@@ -89,6 +91,10 @@ func stroke_frame(ms: float) -> float:
 	if age<release: return 24.+8.*smoothstep(hold_at,release,age)
 	return 32.+8.*smoothstep(release,0.,age)
 
+func palm_at(frame: int) -> Vector2:
+	var point: Array=HANDS.data[paper_role][frame]
+	return Vector2(point[0],point[1])
+
 func paint(canvas: Node2D,note: NoteObject,opacity: float) -> void:
 	if not painted: return
 	var ms := Conductor.song_time_ms
@@ -103,7 +109,6 @@ func paint(canvas: Node2D,note: NoteObject,opacity: float) -> void:
 			var last := 40.+5.*(.5-.5*cos(TAU*duration/Conductor.get_ms_per_beat()))
 			pose=lerpf(last,56.,smoothstep(0.,280.,release))
 	var key := roundi(pose)
-	var palm: Array=HANDS.data[form][key]
 	var hit_age := ms-note.feedback_ms
 	var recoil := smoothstep(5.,74.,hit_age)*(1.-smoothstep(80.,265.,hit_age)) if note._grade!="miss" else 0.
 	var light := note.is_light_impact()
@@ -114,9 +119,9 @@ func paint(canvas: Node2D,note: NoteObject,opacity: float) -> void:
 	var breath := sin(ms*.00285+float(note.note_data["id"])*2.1)
 	var weight := Vector2(4.2*breath*rest+4.5*recoil+15.*reaction.y,1.8*cos(ms*.0033)*rest+18.*load_weight-95.*reaction.x)
 	var reaching := smoothstep(-.64,.60,-ascent)
-	hand=frame*paper_pose(Vector2(palm[0],palm[1]),weight,reaching)
+	hand=frame*paper_pose(palm_at(key),weight,reaching)
 	canvas.draw_set_transform_matrix(frame)
-	var sheet: Texture2D=STROKES[form]
+	var sheet: Texture2D=STROKES[paper_role]
 	var source := Vector2(key%8,floori(key/8.))*CELL
 	for i in pose_grid.size():
 		var p := pose_grid[i]

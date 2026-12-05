@@ -22,12 +22,12 @@ var replay_story_once := false
 var is_retrying := false
 var chapter: int = 0
 var endless: bool = false
+var endless_route_seed: int
 var endless_window_scale: float = 1.0
 var endless_approach_scale: float = 1.0
 var endless_damage_scale: float = 1.0
 var endless_score_mult: float = 1.0
 var endless_auto_fever_scoring: bool = true
-var endless_double_optional_rescue: bool = false
 var endless_mods: Dictionary = {
 	"no_rope": false,
 	"fade_arrows": false,
@@ -157,7 +157,6 @@ func reset_endless_runtime() -> void:
 	endless_damage_scale = 1.0
 	endless_score_mult = 1.0
 	endless_auto_fever_scoring = true
-	endless_double_optional_rescue = false
 
 
 func get_difficulty_name() -> String:
@@ -225,6 +224,7 @@ func play_chapter(index: int, infinite: bool = false, with_story: bool = false) 
 		return
 	chapter = 5 if infinite else index
 	endless = infinite
+	if infinite: endless_route_seed = randi()
 	reset_endless_runtime()
 	practice_phrase = -1
 	furthest_phrase = 0

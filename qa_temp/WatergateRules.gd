@@ -10,8 +10,8 @@ func _ready() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	if not OS.get_user_data_dir().contains("FuPaiWatergate"):
-		push_error("Use an isolated FuPaiWatergate QA project for the save migration test.")
+	if not OS.get_user_data_dir().contains("FuPaiWatergate") and not OS.get_user_data_dir().contains("FuPaiChaseQA"):
+		push_error("Use an isolated QA save for WatergateRules.")
 		get_tree().quit(2)
 		return
 	reparent(get_tree().root)
@@ -25,7 +25,7 @@ func run() -> void:
 	SaveManager.record_endless_run("hardcore",1100,1,2,4,"问津",1.)
 	SaveManager.load_data()
 	var rec:=SaveManager.get_endless_record("standard")
-	check(rec.best_score==19200 and rec.best_boats==14 and rec.best_piers==8 and rec.best_combo==88 and rec.best_rank=="长明","record fields keep independent maxima after reload")
+	check(rec.best_score==19000 and rec.best_boats==14 and rec.best_piers==7 and rec.best_combo==88 and rec.best_rank=="长明","a faster run with fewer rescues cannot replace the winning run")
 	check(SaveManager.get_endless_record("hardcore").best_boats==1 and SaveManager.get_endless_record("story").is_empty() and SaveManager.legacy_endless_score==41234,"three difficulties and legacy record remain distinct")
 	GameManager.endless_mods["lone_blade"]=true
 	GameManager.auto_fever=true
@@ -36,10 +36,9 @@ func run() -> void:
 	var stage:=outer.stage
 	var hud:=stage.hud
 	var j:=stage.judge_engine
-	var berth:=stage._passage.berth
+	while outer.current_boat < 0: await get_tree().process_frame
 	Conductor.set_process(false)
 	Conductor.song_time_ms=0.
-	outer._enter_boat(0,5)
 	j.set_process(false)
 	check(j.shield_used,"lone blade begins with spent shield")
 	j.fever_energy=95.
@@ -86,7 +85,7 @@ func run() -> void:
 	check(j.combo==0 and j.max_combo==9,"strict Good breaks combo without raising the record")
 	GameManager.endless_mods["strict_combo"]=false
 	GameManager.endless_mods["fade_arrows"]=true
-	var note:NoteObject=stage._note_nodes.values()[0]
+	var note:NoteObject=stage._note_nodes.values()[1]
 	check(note._direction_opacity(180.)==0. and note._direction_opacity(245.)>0. and note._direction_opacity(310.)==1.,"arrow is gone 180 ms before contact")
 	GameManager.endless_mods["fade_arrows"]=false
 	GameManager.endless_auto_fever_scoring=false
@@ -102,42 +101,29 @@ func run() -> void:
 	j._active_hold_note_id=95
 	j.reset_wave_notes([],32000.,0.)
 	check(j._active_hold_note_id==-1,"held input owner released at boundary")
-	berth.boat_index=0
-	berth.pose(31000.,stage._passage)
-	var flat_plank:=berth.plank.global_transform.affine_inverse()*berth.children[0].global_position
-	check(absf(flat_plank.x)<.36 and absf(flat_plank.z)<.51 and absf(flat_plank.y-.0425)<.035,"child is on the gangplank on the third beat")
-	berth.pose(31499.,stage._passage)
-	var seated:=berth.hulls[0].to_local(berth.children[0].global_position)
-	berth.pose(31998.,stage._passage)
-	var outgoing_previous:=berth.hulls[0].global_position
-	var incoming_previous:=berth.hulls[1].global_position
-	berth.pose(31999.,stage._passage)
-	var old_hull:=berth.hulls[0].global_transform
-	var new_hull:=berth.hulls[1].global_transform
-	var old_child:=berth.children[0].global_position
-	berth.boat_index=1
-	berth.pose(0.,stage._passage)
-	var expected_out:=old_hull.origin*2.-outgoing_previous
-	var expected_in:=new_hull.origin*2.-incoming_previous
-	check(berth.hulls[0].visible and berth.hulls[1].visible and expected_out.distance_to(berth.hulls[0].global_position)<.0002 and expected_in.distance_to(berth.hulls[1].global_position)<.0002,"both hulls maintain velocity through the music boundary")
-	check(absf(seated.z)<.91 and old_child.distance_to(berth.children[0].global_position)<.004,"last passenger stays aboard as the next ship enters")
-	for wave: Array in outer.chart_data.waves.values():
-		var times:=wave.map(func(n):return int(n.time_ms))
-		check(times[0]>=4000 and times.slice(-3)==[30000,30500,31500] and wave[-1].enemy_type=="farewell" and not times.has(31000),"protected introduction, silent third beat, fourth-beat sheathe")
-	check(EndlessStage.rank_for_boats(14,true)=="长明" and EndlessStage.rank_for_boats(14,false)=="镇海","fourteen boats require a seal for the highest rank")
+	var rhythm_names := {}
+	for pattern: Dictionary in outer.chart_data["rhythm_patterns"]["leg_1"]:
+		rhythm_names[pattern["rhythm"]] = true
+	check(rhythm_names.size() == 6, "six chapter rhythm patterns are assigned")
+	check(EndlessStage.rank_for_boats(14,true)=="长明" and EndlessStage.rank_for_boats(14,false)=="镇海","fourteen piers require a seal for the highest rank")
 	var first_wave:Array[Dictionary]=[]
-	first_wave.assign(outer.chart_data.waves.wave_a)
+	first_wave.assign(outer.chart_data["legs"]["leg_1"])
+	j.setup(stage.touch_input, first_wave)
+	j.boat_tier = 1
+	j.shield_used = true
+	j._apply_miss(1,"试验","note","right",10.,6000.)
+	j._on_swipe_detected(-1,"up",false,6500.)
+	check(j.rope_qte_active, "an early swipe does not spend the rescue rope")
+	j._on_swipe_detected(-1,"up",false,j.rope_beat_ms)
+	check(j.boat_tier==1 and j.rope_charges==0 and not j.rope_qte_active, "the fourth beat restores a footing and spends one rope")
 	GameManager.endless_mods["no_rope"]=true
 	j.setup(stage.touch_input,first_wave)
 	j.boat_tier=1; j.shield_used=true
 	for mark:Dictionary in j.notes: mark.state="completed"
 	j.notes.back().state="pending"
-	Conductor.song_time_ms=31500.
-	outer._process(0.)
-	check(outer.boats_sent==0,"open final judgement waits for the late input window")
 	Conductor.song_time_ms=1.
-	outer._enter_boat(1,5)
-	check(j.is_defeated and outer.boats_sent==0,"a dropped frame cannot credit a lethal final miss")
+	outer._enter_river(1,5)
+	check(j.is_defeated and outer.boats_sent==0,"a skipped boundary cannot credit unfinished piers after a lethal miss")
 	Conductor.stop_song()
 	print("DONE failures=",faults)
 	get_tree().quit(1 if faults else 0)

@@ -12,6 +12,7 @@ signal next_requested()
 signal reward_revealed()
 signal difficulty_cycled()
 signal auto_fever_toggled()
+signal harbor_exit_requested()
 
 const HP_SEGMENTS: int = 10
 
@@ -68,6 +69,8 @@ var _endless_boats: int = 0
 var _lamp_birth := 0.0
 var _blood_edges: ColorRect
 var _endless_mult: float = 1.0
+var _chase_prompt: Label
+var _harbor_exit: Button
 var _boat_tier: int = 3
 var _boat_max_tier: int = 4
 var _boat_ropes: int = 1
@@ -178,6 +181,7 @@ func _build_ui() -> void:
 	center_box.add_child(_hp_bar_container)
 
 	_boat_gauge.custom_minimum_size = Vector2(360.0, 28.0)
+	_boat_gauge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_boat_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boat_gauge.visible = GameManager.endless
 	_boat_gauge.draw.connect(_draw_boat_gauge)
@@ -335,6 +339,27 @@ func _build_ui() -> void:
 	root.add_child(_curtain)
 	_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_curtain.hide()
+	if GameManager.endless:
+		_chase_prompt = Ink.label("", 27, Color("#ffdfaa"))
+		_chase_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_chase_prompt.add_theme_color_override("font_outline_color", Color("#142234"))
+		_chase_prompt.add_theme_constant_override("outline_size", 7)
+		_chase_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_chase_prompt.offset_left = -380.
+		_chase_prompt.offset_right = 380.
+		_chase_prompt.offset_top = -112.
+		_chase_prompt.offset_bottom = -70.
+		_chase_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(_chase_prompt)
+		_harbor_exit = Ink.button("靠岸收卷", true)
+		_harbor_exit.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		_harbor_exit.offset_left = -120.
+		_harbor_exit.offset_right = 120.
+		_harbor_exit.offset_top = -174.
+		_harbor_exit.offset_bottom = -108.
+		_harbor_exit.pressed.connect(harbor_exit_requested.emit)
+		root.add_child(_harbor_exit)
+		_harbor_exit.hide()
 	_pause_panel = _build_center_panel(root, "歇一拍", "")
 	var p_vbox: VBoxContainer = _pause_panel.get_child(0) as VBoxContainer
 	_resume_btn = _create_ink_button("继续游玩")
@@ -647,6 +672,10 @@ func _update_fever_orb_mouse_filter() -> void:
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if event.is_action_pressed(&"ui_accept") and GameManager.endless and _harbor_exit.visible and not Conductor.is_paused:
+		get_viewport().set_input_as_handled()
+		harbor_exit_requested.emit()
+		return
 	if event.keycode == KEY_F:
 		if not Conductor.is_playing or Conductor.is_paused or _fever_orb.mouse_filter != Control.MOUSE_FILTER_STOP:
 			return
@@ -763,6 +792,15 @@ func set_endless_boats(boats: int, total_mult: float) -> void:
 	_lamp_rack.queue_redraw()
 
 
+func set_chase_prompt(words: String) -> void:
+	if _chase_prompt.text != words: _chase_prompt.text = words
+
+
+func set_harbor_available(available: bool) -> void:
+	_harbor_exit.visible = available
+
+
+
 func set_chasing_boat_state(tier: int, max_tier: int, rope_charges: int, rope_qte_left_ms: float) -> void:
 	_boat_tier = tier
 	_boat_max_tier = maxi(max_tier, 1)
@@ -793,7 +831,7 @@ func _draw_boat_gauge() -> void:
 		_boat_gauge.draw_circle(Vector2(px, cy), 6.2 if i == _boat_tier else 3.8, dot_col)
 	var status_col := Color(0.96, 0.36, 0.24, 1.0) if (_boat_tier <= 1 or _rope_qte_left_ms > 0.0) else Color(0.95, 0.86, 0.68, 0.95)
 	var rope_tag := "  绳×%d" % _boat_ropes if _boat_ropes > 0 else "  无绳"
-	_boat_gauge.draw_string(font, Vector2(right_x + 12.0, cy + 6.0), label + rope_tag, HORIZONTAL_ALIGNMENT_LEFT, 114.0, 17, status_col)
+	_boat_gauge.draw_string(font, Vector2(right_x + 12.0, cy + 8.0), label + rope_tag, HORIZONTAL_ALIGNMENT_LEFT, 122.0, 21, status_col)
 
 
 func _draw_lamp_rack() -> void:
@@ -824,7 +862,7 @@ func _draw_lamp_rack() -> void:
 		_lamp_rack.draw_string(Ink.BRUSH, Vector2(x - 10.0, cy + 7.0), "拾", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 16, Color(0.28, 0.12, 0.06, 0.95))
 		x -= 22.0
 	if _endless_boats == 0:
-		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), "渡口候灯", HORIZONTAL_ALIGNMENT_RIGHT, w, 18, Color(0.91, 0.87, 0.78, 0.72))
+		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), "船上候灯", HORIZONTAL_ALIGNMENT_RIGHT, w, 18, Color(0.91, 0.87, 0.78, 0.72))
 	elif _endless_mult > 1.01:
 		var mult_text := "×%.2f" % _endless_mult
 		_lamp_rack.draw_string(_lamp_rack.get_theme_default_font(), Vector2(0.0, cy + 6.0), mult_text, HORIZONTAL_ALIGNMENT_LEFT, maxf(64.0, x), 18, Color(0.93, 0.73, 0.54, 0.88))

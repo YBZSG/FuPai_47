@@ -61,11 +61,11 @@ func play_stream(stream: AudioStream, new_bpm: float, offset_ms: float = 0.0, st
 	is_playing = true
 
 func play_endless(score: EndlessScore,offset_ms: float) -> void:
-	play_stream(score.stream,120.,offset_ms)
+	play_stream(score.stream,EndlessScore.BPM,offset_ms)
 	_endless=score
 	_elapsed_ms=0.
 	_section_index=-1
-	song_time_ms=-float(EndlessScore.INTRO_MS)
+	song_time_ms=0.
 	score.attach(_audio_player.get_stream_playback() as AudioStreamGeneratorPlayback)
 
 
@@ -135,9 +135,8 @@ func _process(delta: float) -> void:
 	if _endless:
 		var interpolation := minf(AudioServer.get_time_since_last_mix(),(Time.get_ticks_usec()-_transport_start_usec)*.000001)
 		_elapsed_ms=maxf(_elapsed_ms,_endless.heard_ms()+(interpolation-AudioServer.get_output_latency())*1000.+audio_offset_ms)
-		var boat_ms := _elapsed_ms - EndlessScore.INTRO_MS
-		var index := floori(boat_ms / EndlessScore.LENGTH_MS)
-		song_time_ms = boat_ms if index < 0 else fmod(boat_ms, EndlessScore.LENGTH_MS)
+		var index := floori(_elapsed_ms / EndlessScore.LENGTH_MS)
+		song_time_ms = fmod(_elapsed_ms, EndlessScore.LENGTH_MS)
 		if index!=_section_index:
 			_section_index=index
 			current_beat=-1

@@ -72,7 +72,14 @@ func record() -> void:
 	for index in playback.scene["lines"].size():
 		check(playback.line_index == index and playback.left.visible and playback.right.visible and not playback.film.visible and not playback.insert.visible, "live portraits in line %d" % (index + 1))
 		check(playback.floor_grain.visible == (index >= 2), "the sack is in the boy's hands or on the same plank, line %d" % (index + 1))
+		var farewell: bool = playback.scene["lines"][index].has("after_pose")
+		if farewell:
+			check(not playback.left.flip_h and playback.left.get_meta(&"pose") != "depart", "the last line is spoken to the porter")
 		await playback.voice.finished
+		if farewell:
+			check(playback.left.flip_h and playback.left.get_meta(&"pose") == "depart", "the turn follows the last spoken word")
+			await playback.departure_finished
+			check(not playback.left.visible, "the whole traveler clears the recording before the transition")
 		await get_tree().create_timer(.13).timeout
 		next_line()
 	await playback.cutscene_finished

@@ -97,10 +97,15 @@ func read_scene(play: StoryCutscene, id: String) -> void:
 		else:
 			pointer(play.frame.size*.50,true)
 			pointer(play.frame.size*.50,false)
+		if line.has("after_pose"):
+			check(play.voice.playing and not play.showing_caption, id+" continue waits for voiced farewell")
+			await play.departure_finished
+			await get_tree().process_frame
+			check(not play.left.visible and play.showing_caption, id+" farewell exits before queued transition")
 	if play.showing_caption:
 		if id == "ch5_beacons_outro":
 			await get_tree().create_timer(1.0).timeout
-			check(play.caption.text == "守 · 望" and play.caption.modulate.a > .99 and not play.caption.get_parent().has_node("Unlock"), "closing title fades in without an endless unlock announcement")
+			check(play.unlock.is_visible_in_tree() and play.unlock.modulate.a > .99 and play.caption.text == "守 · 望" and play.caption.modulate.a > .99, "closing title and endless unlock finish fading in")
 			await capture("closing-seal")
 		tap(KEY_SPACE)
 	await play.cutscene_finished
@@ -207,6 +212,10 @@ func run() -> void:
 		drag.position = pos+axis*110
 		get_viewport().push_input(drag,true)
 		pointer(drag.position,false)
+	check(village.phase == village.Phase.P2_SLASH and village.count == 4,"final slash is visible before guard lesson")
+	village.set_process(true)
+	while village.phase == village.Phase.P2_SLASH: await get_tree().process_frame
+	village.set_process(false)
 	check(village.phase == village.Phase.P2_BLOCK,"four touch directions open the guard lesson")
 	for round in 2:
 		pointer(Vector2(860,420),true)
@@ -216,6 +225,9 @@ func run() -> void:
 		pointer(Vector2(860,420),false)
 		if round == 0: check(village.count == 0 and village.feedback.text.contains("莫急"),"releasing guard halfway retries the four leaves")
 	check(not SaveManager.village_learned, "journal stays locked until bamboo outro")
+	check(village.phase == village.Phase.P2_BLOCK and village.count == 4,"last caught leaf survives release and finishes on screen")
+	village.set_process(true)
+	while village.phase == village.Phase.P2_BLOCK: await get_tree().process_frame
 	await read_scene(village.story,"prologue_bamboo_outro")
 	if SceneLoader.visible:
 		await SceneLoader.scene_revealed

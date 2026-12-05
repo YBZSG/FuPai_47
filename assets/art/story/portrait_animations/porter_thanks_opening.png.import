@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpr86w3ec8j4o"
-path="res://.godot/imported/menu_cover.jpg-20e02d1ed7231a7adf8662961a38f31b.ctex"
+uid="uid://hmussj8mbstc"
+path="res://.godot/imported/porter_thanks_opening.png-0983532cac984af4f8e8a3847a5a14d9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/menu_cover.jpg"
-dest_files=["res://.godot/imported/menu_cover.jpg-20e02d1ed7231a7adf8662961a38f31b.ctex"]
+source_file="res://assets/art/story/portrait_animations/porter_thanks_opening.png"
+dest_files=["res://.godot/imported/porter_thanks_opening.png-0983532cac984af4f8e8a3847a5a14d9.ctex"]
 
 [params]
 

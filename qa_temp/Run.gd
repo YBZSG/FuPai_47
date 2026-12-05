@@ -91,8 +91,6 @@ func run() -> void:
 	click_control(menu.calibration_exit)
 	await frames(4)
 	check(not menu.calibration and not Conductor.is_playing,"return cancels calibration without saving")
-	menu._endless()
-	check(menu.sheet.get_child(1).text.contains("通关"), "endless lock message")
 	menu._settings()
 	menu._calibrate(menu._settings)
 	for stamp: float in [535,1035,1535,1544,2035,2700,3035]:
@@ -964,49 +962,30 @@ func run() -> void:
 	SaveManager.load_data()
 	check(SaveManager.cleared == 6 and SaveManager.best_scores.size() >= 6, "six chapters persisted")
 	menu = get_tree().current_scene
-	var has_endless_entry := false
-	for entry: Node in menu.sheet.get_children():
-		has_endless_entry = has_endless_entry or (entry is Button and entry.text == "无尽模式")
-	check(not has_endless_entry, "the menu hides endless mode after a full clear")
+	check(not menu.sheet.get_children().any(func(entry: Node) -> bool: return entry is Button and entry.text.contains("无尽")),
+		"completed profiles do not expose endless mode on the main menu")
 	GameManager.play_chapter(5, true)
 	await SceneLoader.scene_revealed
 	await frames()
 	var endless_stage := get_tree().current_scene as EndlessStage
 	var music := endless_stage.score
-	var aligned: bool = music.clips.size() == 5 and music.clips["intro"].size() == music.intro_frames + music.tail_frames
-	for part in ["wave_a", "wave_b", "wave_c", "wave_d"]:
-		aligned = aligned and music.clips[part].size() == music.frames_per_section + music.tail_frames
-	check(aligned, "intro and four YuE2 pieces include their outgoing tails")
+	check(music.frames.size() == music.rate * 120, "YuE2 chase loop is exactly 120 seconds")
 	g = endless_stage.stage
-	check(endless_stage.current_boat == -1 and g.judge_engine.notes.is_empty(), "intro starts without judgements")
+	check(endless_stage.current_boat == 0 and g.judge_engine.notes[0]["time_ms"] == 2000., "first vault is playable two seconds into the score")
 	Conductor.set_process(false)
-	Conductor.song_time_ms = 0
-	endless_stage._enter_boat(0,5)
-	g.judge_engine.hp = 73
 	g.judge_engine.score = 4500
 	g.judge_engine.combo = 12
-	g.judge_engine.good_count += 1
 	var story_before := SaveManager.reached.duplicate()
 	for mark: Dictionary in g.judge_engine.notes: mark["state"] = "completed"
-	Conductor.song_time_ms = EndlessScore.DEPART_MS
-	endless_stage._process(0.)
-	endless_stage._process(0.)
-	check(endless_stage.boats_sent == 1 and g.judge_engine.hp == 83, "last beat counts a boat only once")
+	for pier: float in EndlessStage.PIER_ENDS:
+		endless_stage._settle_piers(pier)
+		endless_stage._settle_piers(pier)
+	check(endless_stage.boats_sent == 3 and g.hud._harbor_exit.visible, "each pier counts once before the harbor")
 	Conductor.song_time_ms = 0.
-	endless_stage._enter_boat(1,5)
-	check(g.judge_engine.hp == 83 and g.judge_engine.score == 4500 and g.judge_engine.combo == 12, "clean departure heals and preserves score and combo")
-	var chart_keys := ["wave_a","wave_a","wave_b","wave_b","wave_c","wave_c","wave_d","wave_d_alt","wave_c","wave_d_alt"]
-	for i in range(2,chart_keys.size()):
-		for mark: Dictionary in g.judge_engine.notes: mark["state"] = "completed"
-		Conductor.song_time_ms = EndlessScore.DEPART_MS
-		endless_stage._process(0.)
-		Conductor.song_time_ms = 0.
-		endless_stage._enter_boat(i,5)
-		var key_name: String = chart_keys[i]
-		var wave_notes: Array = endless_stage.chart_data["waves"][key_name]
-		aligned = aligned and g._note_nodes.size() == wave_notes.size() and g._note_nodes.has(int(wave_notes[-1]["id"]))
-		aligned = aligned and music.wave_at(i) == key_name.trim_suffix("_alt")
-	check(aligned and g._laps == 9 and endless_stage.boats_sent == 9, "one watergate stage advances through all four pieces and both late charts")
+	endless_stage._enter_river(1,5)
+	check(g.judge_engine.score == 4500 and g.judge_engine.combo == 12 and not g.hud._harbor_exit.visible,
+		"continuing from the harbor preserves score and combo")
+	check(int(g.judge_engine.notes[0]["id"]) > 2000, "contiguous loop loads a later chart on the same stage")
 	var end_score: int = g.judge_engine.score
 	var end_hp: float = g.judge_engine.hp
 	g.judge_engine._apply_miss(1,"试验","note","right",100,Conductor.song_time_ms)
@@ -1015,13 +994,13 @@ func run() -> void:
 	for drop in g.judge_engine.boat_tier:
 		g.judge_engine._apply_miss(1,"试验","note","right",10,Conductor.song_time_ms+(drop+1)*1000.)
 	check(g.judge_engine.boat_tier == 0 and g.judge_engine.rope_qte_active,"running out of boat positions offers the stern rope")
-	Conductor.song_time_ms = g.judge_engine.rope_qte_end_ms
+	Conductor.song_time_ms = g.judge_engine.rope_qte_end_ms + 10.
 	g.judge_engine._process(0.)
 	await get_tree().create_timer(1.3).timeout
-	check(g.hud._modal_title.text.contains("今夜救起") and g.hud._modal_body.text.contains("渡口　9") and SaveManager.get_endless_record(GameManager.get_difficulty_key())["best_score"] == end_score,"endless defeat and high score")
+	check(g.hud._modal_title.text.contains("今夜救起") and g.hud._modal_body.text.contains("渡口　3") and SaveManager.get_endless_record(GameManager.get_difficulty_key())["best_score"] == end_score,"endless defeat and rescue record")
 	var rank_seal := g.hud.find_child("RankSeal", true, false) as Label
 	var record_seal := g.hud.find_child("RecordSeal", true, false) as Label
-	check(rank_seal != null and rank_seal.text == "定渡" and record_seal != null and record_seal.text == "新铭", "nine-boat result stamps its rank and new score")
+	check(rank_seal != null and rank_seal.text == "初守" and record_seal != null and record_seal.text == "新铭", "three-pier result stamps its rank and new score")
 	check(not g.player.visible, "completed defeat animation clears behind the result")
 	key(KEY_ESCAPE,true)
 	key(KEY_ESCAPE,false)

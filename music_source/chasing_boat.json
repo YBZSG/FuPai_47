@@ -1,0 +1,14 @@
+{
+  "title": "追舟 · 灯过险滩",
+  "song_id": "01a240ee-9ab4-7389-8c8a-62a938406384",
+  "job_id": "2505bf27968ff98b",
+  "instrumental_adapter": "yue2-instrumental",
+  "prompt": "Original purely instrumental Chinese chamber action cue, strictly 120 BPM 4/4 with a clearly audible dry kick-like deep frame drum on quarter-note beats from the opening, a distinct woody downbeat every bar, taut syncopated pipa and ruan answers between the beats, textured low bowed strings on longer notes, brief clean sixteenth-note percussion flourishes with space around each attack, memorable shadowy pentatonic theme with contrasting melodic middle and a return to the initial groove, restrained intimate live playing, urgent forward momentum, sustained bass and audible pulse in the quieter passages, continuously measured instrumental score with a loopable last phrase, no voice, no humming, no choir.",
+  "seed": 460124,
+  "lm_seed": 460121,
+  "output_bpm": 120,
+  "source_beat_seconds": 0.499992622,
+  "source_downbeat_seconds": 34.75407,
+  "length_beats": 240,
+  "joining_beats": 0.5
+}

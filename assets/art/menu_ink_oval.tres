@@ -1,7 +1,0 @@
-[gd_resource type="StyleBoxTexture" format=3]
-
-[ext_resource type="Texture2D" path="res://assets/art/menu_ink_oval.png" id="1"]
-
-[resource]
-texture = ExtResource("1")
-region_rect = Rect2(61, 0, 2075, 722)

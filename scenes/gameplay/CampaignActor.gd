@@ -278,6 +278,20 @@ func hero_body(_ms: float, actor: Player) -> void:
 			FigureSkin.turn_palm(rig["Elbow"+s],hand,Basis(palm_rotation),.56)
 	traveler.pose_guard(actor.two_hand_guard(),actor._parry_flash,actor.stride_phase*.125)
 
+func chase_run(ms: float, weight: float) -> void:
+	var phase := fposmod(ms / 680., 1.)
+	rig["Torso"].rotation.x = lerpf(rig["Torso"].rotation.x, -.31, weight)
+	for i in 2:
+		var side := "L" if i == 0 else "R"
+		var step := fposmod(phase + .5 * i, 1.)
+		var sole := InkRun.sole(step, 1.)
+		var pitch := -.44 * InkRun.shoe_pitch(step, 1.)
+		var ankle: Vector3 = to_local(rig["Ankle" + side].global_position)
+		var target := Vector3(ankle.x, .066 - sole.y*.009, -sole.x*.008)
+		CreekCrossing.place_boot(rig, side, ankle.lerp(target, weight), pitch * weight)
+		rig["Shoulder" + side].rotation.x = lerpf(rig["Shoulder" + side].rotation.x, .55 * sin(TAU * step), weight)
+
+
 func enemy_pose(ms: float,note: NoteObject,air: float=0.,compression: float=0.,ascent: float=0.) -> void:
 	var data := note.note_data
 	var contact := float(data["time_ms"])
