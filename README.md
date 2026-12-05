@@ -31,6 +31,14 @@ cd FuPai_47
 git lfs pull
 ```
 
+## 恢复制作材料
+
+[0.5.3 下载页](https://github.com/YBZSG/FuPai_47/releases/tag/v0.5.3)提供 Windows、Android、H5 和对应的 Godot 工程、美术源文件。恢复工程时，把 Godot-source 和 Art-source 解压到同一目录，再用 Godot 4.7 打开 \`project.godot\`。
+
+原始角色交付包、补充的 Blender 分件与贴图、预告工程和制作参考分别保存在该下载页的 Artist-deliveries、Modeling-sources 和 Promo-and-reference 附件里。每份附有逐文件 SHA-256 清单。
+
+[追舟原型分支](https://github.com/YBZSG/FuPai_47/tree/cde/boat-chase-source-20261205)保存未发行的隐藏关、谱面和编曲源文件。[第三章二维动作实录](build/评审/2026-12-05_木寨小兵二维/小兵二维挥刀-第三章实录.mp4)与[原画对照](build/评审/2026-12-05_木寨小兵二维/小兵原画与关卡对照.jpg)随主线保存。
+
 ## 项目内容
 
 - `data/story`、`scenes/story` 与 `assets/audio/story` 包含两幕序章和六章的对白、演出逻辑及逐句配音。
