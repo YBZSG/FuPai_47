@@ -5,6 +5,7 @@ Control points below are head, belt, grip and blade tip (thrower's other hand)
 on the 1330 px reference layout: four sheets displayed at 645 x 484 px.
 """
 from pathlib import Path
+import argparse
 import json
 
 import cv2
@@ -38,7 +39,87 @@ FORMS = {
         2: (1051,567, 1068,617, 1036,600, 1006,575), 3: (1234,561, 1240,615, 1196,560, 1163,530),
         5: (893,718, 903,782, 880,700, 939,712), 7: (1240,737, 1244,786, 1184,744, 1142,746),
         8: (742,884, 754,946, 773,905, 813,896)}),
+    'stockade_guard': ((0, 0), [0, 1, 2, 3, 8, 4, 9, 10, 11, 6, 5, 7, 0], {
+        0: (76.93,42.10, 92.45,87.39, 56.71,104.46, 21.25,115.26),
+        1: (230.57,41.40, 248.19,87.04, 214.72,97.84, 187.12,71.01),
+        2: (391.10,41.40, 407.23,87.39, 375.27,79.38, 348.59,39.31),
+        3: (549.11,44.67, 560.56,88.65, 537.36,23.73, 588.75,14.31),
+        4: (60.93,204.96, 77.65,251.38, 57.41,181.57, 110.52,185.41),
+        5: (233.97,207.47, 250.95,251.42, 210.54,261.19, 178.91,283.51),
+        6: (389.92,210.10, 409.29,252.37, 374.36,273.68, 340.90,286.61),
+        7: (556.75,206.27, 574.34,252.03, 538.57,269.84, 502.51,280.32),
+        8: (62.18,363.00, 75.36,409.60, 55.47,341.89, 108.22,331.08),
+        9: (225.93,363.88, 245.36,410.43, 206.50,391.40, 181.02,348.71),
+        10: (388.62,369.94, 416.54,411.65, 379.10,414.23, 334.73,422.46),
+        11: (542.96,374.39, 572.16,412.98, 530.42,442.31, 494.51,460.07)}),
 }
+# The paper holds at frame 32, lands its cut at 40 and returns to idle at 56.
+GUARD_TICKS = [0, 8, 15, 24, 29, 32, 35, 38, 40, 47, 50, 53, 56]
+# Sword-side cuff, shoulder and free hand on the foot-registered painted cells.
+GUARD_JOINTS = [
+    (100,127, 114,89, 190,131), (102,125, 116,88, 188,129), (94,123, 112,91, 189,128),
+    (80,77, 102,90, 187,126), (85,70, 99,83, 185,131), (83,124, 105,92, 189,111),
+    (86,135, 99,99, 184,116), (87,130, 108,94, 185,130), (79,68, 97,82, 191,124),
+    (79,114, 96,85, 185,126), (88,128, 98,92, 193,107), (68,147, 86,100, 183,106),
+]
+
+
+def guard_layers(index, cell):
+    rgba, marks = cell
+    grip, tip = marks[2:4]
+    cuff, shoulder, free_hand = np.reshape(GUARD_JOINTS[index], (3,2))
+    y,x = np.mgrid[:CELL[1],:CELL[0]]
+    pixels = np.dstack((x,y))
+
+    def strip(start, end, width, behind):
+        delta = end-start
+        axis = delta/np.linalg.norm(delta)
+        along = (pixels-start) @ axis
+        across = (pixels-start) @ np.array([-axis[1],axis[0]])
+        return (along >= -behind) & (along <= np.linalg.norm(delta)+3) & (abs(across) <= width)
+
+    # These two ink cutouts rotate about the cuff and the fist. Both retain the
+    # original brush edges. A small overlap at each seam travels under the cuff.
+    steel = strip(grip,tip,9,5)
+    arm = strip(cuff,grip,9,3) & (rgba[:,:,:3].max(axis=2)<75)
+    _, pieces = cv2.connectedComponents(((rgba[:,:,3]>0) & ~(steel|arm)).astype('uint8'))
+    belt_x,belt_y = np.rint(marks[1]).astype(int)
+    steel |= (pieces!=0) & (pieces!=pieces[belt_y,belt_x])
+    painted = rgba.astype('float32')/255
+    painted[:,:,:3] *= painted[:,:,3,None]
+    body = painted * (~(steel|arm))[:,:,None]
+    forearm = painted * arm[:,:,None]
+    weapon = painted * steel[:,:,None]
+    pins = np.vstack((marks[[0,1,4,5]], shoulder, cuff, free_hand))
+    return body,forearm,weapon,pins,grip,tip
+
+
+def guard_between(a, b, t):
+    pins = (1-t)*a[3]+t*b[3]
+    cuff = pins[5]
+
+    def swing(start, end):
+        z0,z1 = complex(*start),complex(*end)
+        angle = np.angle(z0)+t*np.angle(z1/z0)
+        return ((1-t)*abs(z0)+t*abs(z1))*np.array([np.cos(angle),np.sin(angle)])
+
+    grip = cuff+swing(a[4]-a[3][5], b[4]-b[3][5])
+    tip = grip+swing(a[5]-a[4], b[5]-b[4])
+
+    def pivot(layer, origin, edge, dest, target):
+        z = complex(*(target-dest))/complex(*(edge-origin))
+        basis = np.array([[z.real,-z.imag],[z.imag,z.real]])
+        return cv2.warpAffine(layer,np.column_stack((basis,dest-basis@origin)),CELL)
+
+    # One opaque drawing per exposure keeps the head and robe edges in solid ink.
+    body,arm,weapon,old,hand,blade_tip = a if t<.5 else b
+    torso = cv2.remap(body,inverse_map(pins,old),None,cv2.INTER_LINEAR)
+    arm = pivot(arm,old[5],hand,cuff,grip)
+    blade = pivot(weapon,hand,blade_tip,grip,tip)
+    figure = torso+arm*(1-torso[:,:,3,None])
+    frame = blade+figure*(1-blade[:,:,3,None])
+    frame[:,:,:3] /= np.maximum(frame[:,:,3,None],1e-7)
+    return np.rint(frame.clip(0,1)*255).astype('uint8'),grip
 
 
 def registered_keys(form, offset, keys):
@@ -115,20 +196,35 @@ def sample_between(a, b, t, blade):
     return cv2.remap(source,uv,None,cv2.INTER_LINEAR),points[2]
 
 
-def bake():
-    palms = {}
+def bake(only=None):
+    output = ART/'stroke_hands.json'
+    palms = json.loads(output.read_text(encoding='utf8')) if only else {}
     for form, (offset, order, anchors) in FORMS.items():
+        if only and form != only: continue
         keys = registered_keys(form, offset, anchors)
-        frames = [sample_between(keys[a],keys[b],tick/STEPS,form!='thrower')
-                  for a,b in zip(order,order[1:]) for tick in range(STEPS)]
+        ticks = GUARD_TICKS if form == 'stockade_guard' else range(0, len(order)*STEPS, STEPS)
+        layers = {k: guard_layers(k,cell) for k,cell in keys.items()} if form == 'stockade_guard' else {}
+        frames = []
+        for a,b,start,end in zip(order,order[1:],ticks,ticks[1:]):
+            frames.append((keys[a][0],keys[a][1][2]))
+            for tick in range(start+1,end):
+                t = (tick-start)/(end-start)
+                frames.append(guard_between(layers[a],layers[b],t) if layers else sample_between(keys[a],keys[b],t,form!='thrower'))
         frames.append((keys[order[-1]][0],keys[order[-1]][1][2]))
+        if layers:
+            # Leave a filter gutter beyond the low tip in the lunge.
+            scale = .96
+            fit = np.float32([[scale,0,FOOT[0]*(1-scale)],[0,scale,FOOT[1]*(1-scale)]])
+            frames = [(cv2.warpAffine(im,fit,CELL),FOOT+scale*(hand-FOOT)) for im,hand in frames]
         sheet = Image.new('RGBA', (CELL[0]*8, CELL[1]*8))
         for index,(im,_) in enumerate(frames):
             sheet.paste(Image.fromarray(im), (index%8*CELL[0], index//8*CELL[1]))
         sheet.save(ART/f'{form}_strokes.png')
         palms[form] = [[round(float(v),2) for v in point-FOOT] for _,point in frames]
-    (ART/'stroke_hands.json').write_text(json.dumps(palms,separators=(',',':'))+'\n',encoding='utf8')
+    output.write_text(json.dumps(palms,separators=(',',':'))+'\n',encoding='utf8')
 
 
 if __name__ == '__main__':
-    bake()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('form', nargs='?', choices=FORMS)
+    bake(parser.parse_args().form)

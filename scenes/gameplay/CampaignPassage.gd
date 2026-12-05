@@ -1289,6 +1289,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 			actor.rotation.z=-.26*sin(PI*clampf(hit_age/650.,0.,1.)) if note._grade!="miss" else 0.
 			FigureOutline.set_parameter(actor.pigment,&"dissolve",smoothstep(180.,510.,hit_age))
 		if cast_mix<1.:
+			note.fighter.paper_role="stockade_guard" if actor.stockade_guard else actor.form
 			var on_paper := project_point(actor.position)
 			note.fighter.paper_root=on_paper-note.position
 			note.fighter.air=air
@@ -1322,8 +1323,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 					if cast_mix<.5:
 						if not note.arrow_origins[i].is_finite():
 							var frame := roundi(note.fighter.stroke_frame(float(shot["time_ms"])-NoteObject.ARROW_FLIGHT_MS))
-							var palm: Array=ChapterFighter.HANDS.data[note.fighter.form][frame]
-							note.arrow_origins[i]=project_point(actor.position)+Vector2(palm[0],palm[1])*note.fighter.paper_scale
+							note.arrow_origins[i]=project_point(actor.position)+note.fighter.palm_at(frame)*note.fighter.paper_scale
 						var ink := note.arrow_origins[i].lerp(landing+Vector2(28,-114),t)-Vector2(0,35.*sin(PI*t))
 						note.fighter.pebbles.append(ink.lerp(project_point(projectiles[key].position),smoothstep(0.,.5,cast_mix)))
 				elif projectiles.has(key): projectiles[key].hide()
