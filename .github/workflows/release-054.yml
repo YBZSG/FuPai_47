@@ -1,0 +1,23 @@
+name: Publish verified FuPai 0.5.4 assets
+on:
+  push:
+    branches: [cde/publish-054-verified]
+permissions:
+  contents: write
+jobs:
+  restore:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [Windows-x64.exe, Android.apk, H5.zip, Art-source.zip, Godot-source.zip]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xdelta3
+      - run: python3 restore.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ matrix.kind }}
