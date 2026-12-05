@@ -1,10 +1,16 @@
 extends Control
 
 const HOME_COVER := preload("res://assets/art/menu_cover.jpg")
+const COVER_TITLE_CENTER_X := .48
 const MOBILE_MENU := "菜单"
 const MOBILE_HOME_INK := preload("res://assets/art/menu_ink_oval.tres")
+const Layout := preload("res://scenes/menu/MenuLayout.gd")
+const ChapterMenu := preload("res://scenes/menu/ChapterMenu.gd")
+const MenuSettings := preload("res://scenes/menu/MenuSettings.gd")
 
-var mast := VBoxContainer.new()
+var page_root := Control.new()
+var page_content := Control.new()
+var page_title: Label
 var mount := CenterContainer.new()
 var panel := PanelContainer.new()
 var calibration_exit: Button
@@ -16,10 +22,7 @@ var sheet := BoxContainer.new()
 var mobile := OS.has_feature("mobile")
 var mobile_menu_button := Ink.button(MOBILE_MENU)
 var bg := TextureRect.new()
-var paper_wash := TextureRect.new()
-var book_title: Label
 var beat_hint: Label
-var offset_text: Label
 var taps: Array[float] = []
 var landscape_ink := ShaderMaterial.new()
 var wind_time := 0.0
@@ -34,41 +37,11 @@ func _ready() -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 题字留在淡纸上，卷首的浓松移到右侧。
-	var wash := GradientTexture2D.new()
-	wash.gradient = Gradient.new()
-	wash.gradient.offsets = PackedFloat32Array([0.0,0.37,0.70])
-	wash.gradient.colors = PackedColorArray([Color("#f6efdfed"),Color("#f6efdfd4"),Color("#f6efdf00")])
-	paper_wash.texture = wash
-	paper_wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(paper_wash)
-	paper_wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(mast)
-	mast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	mast.offset_left = 255
-	mast.offset_top = -127
-	mast.add_theme_constant_override("separation", 5)
-	var title := Ink.label("符拍", 184,Color("#17241d"))
-	title.add_theme_font_override("font",Ink.BRUSH)
-	mast.add_child(title)
-	var rule := ColorRect.new()
-	rule.color = Ink.RED
-	rule.custom_minimum_size = Vector2(75, 4)
-	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	mast.add_child(rule)
-	book_title = Ink.label("", 32, Ink.SOFT)
-	mast.add_child(book_title)
 	add_child(mount)
-	mount.anchor_left = 0.44
-	mount.anchor_right = 0.97
-	mount.anchor_bottom = 1.0
-	panel.custom_minimum_size = Vector2(810,650)
-	var paper := Ink.folio()
-	panel.add_theme_stylebox_override("panel", paper)
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	mount.add_child(panel)
-	sheet.add_theme_constant_override("separation", 13)
 	panel.add_child(sheet)
-	sheet.alignment = BoxContainer.ALIGNMENT_CENTER
+	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(mobile_menu_button)
 	mobile_menu_button.hide()
 	mobile_menu_button.custom_minimum_size = Vector2(166, 110)
@@ -76,16 +49,50 @@ func _ready() -> void:
 	mobile_menu_button.pressed.connect(_mobile_menu)
 	if mobile:
 		mobile_menu_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		resized.connect(_position_mobile_menu_button)
-		_position_mobile_menu_button()
+		resized.connect(_position_mobile_controls)
+
+	add_child(page_root)
+	page_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page_root.add_child(page_content)
+	page_content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var mast := Layout.column(page_root, .078, .50, .132)
+	page_title = Layout.label("", 81, Layout.TEXT, true)
+	mast.add_child(page_title)
+	Layout.space(mast, 8)
+	var rule := ColorRect.new()
+	rule.color = Layout.RED
+	rule.custom_minimum_size = Vector2(62, 4)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mast.add_child(rule)
+
+	calibration_exit = Layout.action("‹  返回")
+	calibration_exit.name = "Back"
+	calibration_exit.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	calibration_exit.custom_minimum_size = Vector2(166, 76)
+	calibration_exit.add_theme_font_override("font", Layout.BODY)
+	calibration_exit.add_theme_font_size_override("font_size", 34)
+	calibration_exit.pressed.connect(_go_back)
+	page_root.add_child(calibration_exit)
+	calibration_exit.anchor_left = .078
+	calibration_exit.anchor_right = .078
+	calibration_exit.offset_left = -8
+	calibration_exit.offset_right = 158
+	calibration_exit.offset_top = 49
+	calibration_exit.offset_bottom = 125
+	if mobile:
+		_position_mobile_controls()
 	if GameManager.next_intro >= 0:
 		_intro(GameManager.next_intro)
 		GameManager.next_intro = -1
 	else:
 		_home()
 
-func _position_mobile_menu_button() -> void:
-	var safe: Rect2i = DisplayServer.get_display_safe_area()
+func _position_mobile_controls() -> void:
+	var safe := DisplayServer.get_display_safe_area()
 	var screen := Vector2(get_window().size)
 	var ui_scale := get_viewport_rect().size / screen
 	var right_inset := maxf(screen.x - safe.end.x, 0.0) * ui_scale.x
@@ -94,6 +101,10 @@ func _position_mobile_menu_button() -> void:
 	mobile_menu_button.offset_left = mobile_menu_button.offset_right - mobile_menu_button.custom_minimum_size.x
 	mobile_menu_button.offset_top = 12.0 + top_inset
 	mobile_menu_button.offset_bottom = mobile_menu_button.offset_top + mobile_menu_button.custom_minimum_size.y
+	page_root.offset_left = maxf(safe.position.x, 0.0) * ui_scale.x
+	page_root.offset_top = top_inset
+	page_root.offset_right = -right_inset
+	page_root.offset_bottom = -maxf(screen.y - safe.end.y, 0.0) * ui_scale.y
 
 func _page(heading: String, back: Callable = Callable()) -> void:
 	var selected := get_viewport().gui_get_focus_owner()
@@ -107,46 +118,55 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	bg.texture = HOME_COVER if on_cover else Ink.landscape(0)
 	bg.flip_h = not on_cover
 	bg.material = null if on_cover else landscape_ink
-	paper_wash.visible = not on_cover
-	mast.visible = not on_cover
+	page_root.visible = not on_cover
+	mount.visible = on_cover
 	mobile_menu_button.visible = mobile_home
-	book_title.text = ""
+	calibration_exit.visible = back.is_valid()
+	page_title.text = heading
+
+	for item: Node in page_content.get_children():
+		page_content.remove_child(item)
+		item.queue_free()
+	for item: Node in sheet.get_children():
+		sheet.remove_child(item)
+		item.queue_free()
+	sheet.show()
+	var parent: Control = panel if on_cover else page_root
+	if sheet.get_parent() != parent:
+		sheet.reparent(parent, false)
 	sheet.vertical = not mobile_home
+	sheet.alignment = BoxContainer.ALIGNMENT_CENTER if on_cover else BoxContainer.ALIGNMENT_BEGIN
 	if on_cover:
-		mount.anchor_left = .16 if mobile_home else .34
-		mount.anchor_right = .68 if mobile_home else .61
+		var half_width := .26 if mobile_home else .135
+		mount.anchor_left = COVER_TITLE_CENTER_X - half_width
+		mount.anchor_right = COVER_TITLE_CENTER_X + half_width
 		mount.anchor_top = .795 if mobile_home else .405
 		mount.anchor_bottom = .95 if mobile_home else (.90 if mobile else .85)
-		panel.custom_minimum_size = Vector2.ZERO
-		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		sheet.add_theme_constant_override("separation", 84 if mobile_home else 4)
 	else:
-		mount.anchor_left = .44
-		mount.anchor_right = .97
-		mount.anchor_top = 0
-		mount.anchor_bottom = 1
-		mast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-		mast.offset_left = 215
-		mast.offset_top = -127
-		panel.custom_minimum_size = Vector2(810,650)
-		panel.add_theme_stylebox_override("panel",Ink.folio())
+		sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sheet.anchor_left = .078
+		sheet.anchor_right = .49
+		sheet.anchor_top = .302
+		sheet.anchor_bottom = .93
 		sheet.add_theme_constant_override("separation", 13)
 	if calibration:
 		Conductor.stop_song()
 		calibration = false
-	for item: Node in sheet.get_children():
-		sheet.remove_child(item)
-		item.queue_free()
-	var title := Ink.label(heading, 53)
-	title.add_theme_font_override("font",Ink.BRUSH)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.visible = not on_cover
+
+	var title := Layout.label(heading, 53, Layout.TEXT, true)
+	title.hide()
 	sheet.add_child(title)
-	Ink.unfold(sheet.get_parent() as Control)
+
+func _open_page_content(content: Control) -> void:
+	sheet.hide()
+	page_content.add_child(content)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _action(caption: String, fn: Callable, primary: bool = false, audible: bool = true) -> Button:
-	var b := Ink.button(caption, primary, audible)
-	if _page_title.is_empty() or _page_title == MOBILE_MENU:
+	var on_cover := _page_title.is_empty() or _page_title == MOBILE_MENU
+	var b := Ink.button(caption, primary, audible) if on_cover else Layout.action(caption, primary)
+	if on_cover:
 		var touch_home := mobile and _page_title.is_empty()
 		b.custom_minimum_size = Vector2(350, 118) if touch_home else Vector2(260, 88 if mobile else 50)
 		b.add_theme_font_size_override("font_size", 52 if touch_home else (38 if mobile else 34))
@@ -173,13 +193,14 @@ func _action(caption: String, fn: Callable, primary: bool = false, audible: bool
 
 func _go_back() -> void:
 	_back_page.call()
-	if _last_selection.has(_page_title):
-		var item := sheet.get_child(_last_selection[_page_title]) as Control
+	var index := _last_selection.get(_page_title, -1) as int
+	if sheet.visible and index > 0 and index < sheet.get_child_count():
+		var item := sheet.get_child(index) as Control
 		if item.focus_mode != Control.FOCUS_NONE:
 			item.grab_focus()
 
 func _copy(words: String) -> Label:
-	var line := Ink.label(words, 27, Ink.SOFT)
+	var line := Layout.label(words, 32, Layout.SUBTLE)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sheet.add_child(line)
@@ -228,21 +249,20 @@ func _begin() -> void:
 	GameManager.play_chapter(0)
 
 func _chapters() -> void:
-	_page("选择章节",_home)
-	for i in range(mini(SaveManager.cleared + 1, 6)):
-		_action("%s　·　%s" % [Campaign.PLACES[i], Campaign.TITLES[i]], _intro.bind(i), i == mini(SaveManager.cleared, 5))
-	_action("返回", _go_back)
+	_page("选择章节", _home)
+	var content := ChapterMenu.new()
+	content.name = "ChapterMenu"
+	_open_page_content(content)
 
 func _intro(i: int) -> void:
 	_page(Campaign.TITLES[i],_chapters)
 	bg.texture = Ink.landscape(Campaign.PLATES[i])
-	book_title.text = "卷%s　·　%s" % ["一二三四五六"[i], Campaign.PLACES[i]]
+	sheet.add_child(Layout.label("卷%s　·　%s" % ["一二三四五六"[i], Campaign.PLACES[i]], 31, Layout.RED))
 	var lesson: Dictionary = Campaign.chart(Campaign.path_for(i))["rhythm_lesson"]
 	_copy(Campaign.INTROS[i] + "\n\n本卷新节奏　%s\n%s" % [lesson["name"], lesson["count"]])
 	_action("入卷演奏", GameManager.play_chapter.bind(i), true)
 	if i < SaveManager.cleared:
 		_action("重温剧情", GameManager.play_chapter.bind(i, false, true))
-	_action("返回选章", _go_back)
 
 func _endless() -> void:
 	_page("追舟 · 无尽模式", _return_to_options)
@@ -275,7 +295,6 @@ func _endless() -> void:
 		_action("开闸追舟", GameManager.play_chapter.bind(5, true), true)
 	else:
 		_copy("通关第六章《江上留一拍》后开放。")
-	_action("返回", _go_back)
 
 func _journal() -> void:
 	_page("见闻录", _return_to_options)
@@ -286,7 +305,6 @@ func _journal() -> void:
 			if i == SaveManager.cleared and i > 0:
 				break
 			_action(Campaign.ENTRIES[i][0], _entry.bind(i))
-	_action("返回", _go_back)
 
 func _entry(i: int) -> void:
 	_page(Campaign.ENTRIES[i][0],_journal)
@@ -314,34 +332,13 @@ func _entry(i: int) -> void:
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		legend.add_child(detail)
 		_copy("本章最高分　%d" % int(SaveManager.best_scores.get(Campaign.IDS[i], 0)))
-	_action("返回见闻录", _go_back)
 
 func _settings() -> void:
-	_page("演奏设置", _return_to_options)
-	var difficulty := _action("难度　"+GameManager.get_difficulty_name(),GameManager.cycle_difficulty)
-	difficulty.pressed.connect(func() -> void: difficulty.text = "难度　"+GameManager.get_difficulty_name())
-	var fever := _action("斩意　自动" if GameManager.auto_fever else "斩意　手动",func() -> void: GameManager.set_auto_fever(not GameManager.auto_fever))
-	fever.pressed.connect(func() -> void: fever.text = "斩意　自动" if GameManager.auto_fever else "斩意　手动")
-	var water_quality := _action(GameManager.water_quality_caption(), GameManager.cycle_water_quality)
-	water_quality.pressed.connect(func() -> void: water_quality.text = GameManager.water_quality_caption())
-	offset_text = _copy("音频偏移　%+d ms" % roundi(GameManager.audio_offset_ms))
-	var slider := HSlider.new()
-	slider.min_value = -200
-	slider.max_value = 200
-	slider.step = 1
-	slider.value = GameManager.audio_offset_ms
-	slider.custom_minimum_size.y = 42
-	slider.draw.connect(func() -> void:
-		if slider.has_focus():
-			slider.draw_style_box(slider.get_theme_stylebox("focus","Button"), Rect2(Vector2.ZERO,slider.size)))
-	slider.value_changed.connect(func(v: float) -> void:
-		GameManager.audio_offset_ms = v
-		offset_text.text = "音频偏移　%+d ms" % roundi(v)
-		SaveManager.save_data())
-	sheet.add_child(slider)
-	_action("节拍校准", _calibrate.bind(_settings))
-	_action("试演初版四拍鼓谱", GameManager.play_original)
-	_action("返回", _go_back)
+	_page("设置", _return_to_options)
+	var content := MenuSettings.new()
+	content.name = "Settings"
+	content.calibration_requested.connect(_calibrate.bind(_settings))
+	_open_page_content(content)
 
 func _calibrate(back: Callable) -> void:
 	_page("节拍校准",back)
@@ -354,7 +351,7 @@ func _calibrate(back: Callable) -> void:
 	beat_hint = Ink.label("0 / 6",34)
 	beat_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sheet.add_child(beat_hint)
-	calibration_exit = _action("返回",_go_back)
+	calibration_exit.grab_focus()
 	taps.clear()
 	last_tap_beat = -1
 	calibration = true
