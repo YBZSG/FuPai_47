@@ -1,0 +1,3 @@
+[0:v]trim=start_frame=2963:end_frame=4003,setpts=PTS-STARTPTS[v0];
+[0:a]atrim=start_sample=2370400:end_sample=3202400,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.008,afade=t=out:st=17.317333:d=0.016[a0];
+[v0][a0]concat=n=1:v=1:a=1[vid][sound]

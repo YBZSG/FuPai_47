@@ -1,0 +1,8 @@
+{
+  "harbour_folk.png": "8d052c24035183fea03262a8769bc8e1ea193ef207ae0d7c4de0466bab6096a7",
+  "road_gestures.png": "c409701cb1ecedd00b80f02e19958b96689556d91ab5c7b3cd1d71a6ff947aea",
+  "portrait_animations/night_shopkeeper_whisper.png": "855bcd63a488e9f162d1085122c34208ea7442b531d15a07f37373404d1ca9b7",
+  "build/art-source/story-motion/shopkeeper_portrait.py": "e326726cafa66d3a5f114997fda4d9a762d04cf65c61c210b22f95b7832c7b77",
+  "build/art-source/story-motion/portrait-sources/night_shopkeeper_head.png": "0ddcb6c6968adb47e8aa99219dcad1e59f81774795d71b0d2adc99d0500c85bb",
+  "build/art-source/story-motion/image-prompts.json": "6dd236d8d88f836889b17b21e707e3b7c0067720b47aa34ea0312fca1ea80f70"
+}
