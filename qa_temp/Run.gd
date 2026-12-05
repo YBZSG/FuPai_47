@@ -67,13 +67,13 @@ func run() -> void:
 	tap_key(KEY_S)
 	check(menu.sheet.get_child(3).has_focus(), "S skips the locked Continue button")
 	tap_key(KEY_KP_ENTER)
-	check(menu.sheet.get_child(0).text == "追舟 · 无尽模式", "keypad Enter opens the selected page")
+	check(menu.sheet.get_child(0).text == "见闻录", "keypad Enter opens the selected page")
 	tap_key(KEY_BACKSPACE)
 	check(menu.sheet.get_child(3).has_focus(), "Backspace restores the cover selection")
 	await frames()
 	tap_key(KEY_W)
 	await shot("行卷")
-	var calibration_link: Button = menu.sheet.get_child(5)
+	var calibration_link: Button = menu.sheet.get_child(4)
 	check(calibration_link.text=="节拍校准","calibration is one click from the cover")
 	click_control(calibration_link)
 	await frames(4)
@@ -964,14 +964,11 @@ func run() -> void:
 	SaveManager.load_data()
 	check(SaveManager.cleared == 6 and SaveManager.best_scores.size() >= 6, "six chapters persisted")
 	menu = get_tree().current_scene
-	for entry in menu.sheet.get_children():
-		if entry is Button and entry.text == "无尽模式":
-			click_control(entry)
-			break
-	await frames()
-	var admit := get_viewport().gui_get_focus_owner() as Button
-	check(admit != null and admit.text == "开闸追舟", "six cleared chapters unlock Watergate on the main menu")
-	tap_key(KEY_ENTER)
+	var has_endless_entry := false
+	for entry: Node in menu.sheet.get_children():
+		has_endless_entry = has_endless_entry or (entry is Button and entry.text == "无尽模式")
+	check(not has_endless_entry, "the menu hides endless mode after a full clear")
+	GameManager.play_chapter(5, true)
 	await SceneLoader.scene_revealed
 	await frames()
 	var endless_stage := get_tree().current_scene as EndlessStage

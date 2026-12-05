@@ -1,6 +1,8 @@
 extends Control
 
 const HOME_COVER := preload("res://assets/art/menu_cover.jpg")
+const MOBILE_MENU := "菜单"
+const MOBILE_HOME_INK := preload("res://assets/art/menu_ink_oval.tres")
 
 var mast := VBoxContainer.new()
 var mount := CenterContainer.new()
@@ -10,7 +12,9 @@ var _back_page: Callable
 var _page_title := ""
 var _last_selection: Dictionary[String, int] = {}
 var tap_pulse: Label
-var sheet := VBoxContainer.new()
+var sheet := BoxContainer.new()
+var mobile := OS.has_feature("mobile")
+var mobile_menu_button := Ink.button(MOBILE_MENU)
 var bg := TextureRect.new()
 var paper_wash := TextureRect.new()
 var book_title: Label
@@ -65,11 +69,31 @@ func _ready() -> void:
 	sheet.add_theme_constant_override("separation", 13)
 	panel.add_child(sheet)
 	sheet.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(mobile_menu_button)
+	mobile_menu_button.hide()
+	mobile_menu_button.custom_minimum_size = Vector2(166, 110)
+	mobile_menu_button.add_theme_font_size_override("font_size", 44)
+	mobile_menu_button.pressed.connect(_mobile_menu)
+	if mobile:
+		mobile_menu_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		resized.connect(_position_mobile_menu_button)
+		_position_mobile_menu_button()
 	if GameManager.next_intro >= 0:
 		_intro(GameManager.next_intro)
 		GameManager.next_intro = -1
 	else:
 		_home()
+
+func _position_mobile_menu_button() -> void:
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	var screen := Vector2(get_window().size)
+	var ui_scale := get_viewport_rect().size / screen
+	var right_inset := maxf(screen.x - safe.end.x, 0.0) * ui_scale.x
+	var top_inset := maxf(safe.position.y, 0.0) * ui_scale.y
+	mobile_menu_button.offset_right = -44.0 - right_inset
+	mobile_menu_button.offset_left = mobile_menu_button.offset_right - mobile_menu_button.custom_minimum_size.x
+	mobile_menu_button.offset_top = 12.0 + top_inset
+	mobile_menu_button.offset_bottom = mobile_menu_button.offset_top + mobile_menu_button.custom_minimum_size.y
 
 func _page(heading: String, back: Callable = Callable()) -> void:
 	var selected := get_viewport().gui_get_focus_owner()
@@ -78,22 +102,24 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	_page_title = heading
 	_back_page = back
 	var home := heading.is_empty()
-	bg.texture = HOME_COVER if home else Ink.landscape(0)
-	bg.flip_h = not home
-	bg.material = null if home else landscape_ink
-	paper_wash.visible = not home
-	mast.visible = not home
+	var mobile_home := home and mobile
+	var on_cover := home or heading == MOBILE_MENU
+	bg.texture = HOME_COVER if on_cover else Ink.landscape(0)
+	bg.flip_h = not on_cover
+	bg.material = null if on_cover else landscape_ink
+	paper_wash.visible = not on_cover
+	mast.visible = not on_cover
+	mobile_menu_button.visible = mobile_home
 	book_title.text = ""
-	sheet.add_theme_constant_override("separation", 8 if home else 13)
-	if home:
-		mount.anchor_left = .035
-		mount.anchor_right = .218
-		mount.anchor_top = .18
-		mount.anchor_bottom = .94
-		panel.custom_minimum_size = Vector2(344, 0)
-		var menu_paper := Ink.box(Color("#f5eddef0"), Color("#aa917466"))
-		menu_paper.set_content_margin_all(16)
-		panel.add_theme_stylebox_override("panel", menu_paper)
+	sheet.vertical = not mobile_home
+	if on_cover:
+		mount.anchor_left = .16 if mobile_home else .34
+		mount.anchor_right = .68 if mobile_home else .61
+		mount.anchor_top = .795 if mobile_home else .405
+		mount.anchor_bottom = .95 if mobile_home else (.90 if mobile else .85)
+		panel.custom_minimum_size = Vector2.ZERO
+		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		sheet.add_theme_constant_override("separation", 84 if mobile_home else 4)
 	else:
 		mount.anchor_left = .44
 		mount.anchor_right = .97
@@ -104,6 +130,7 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 		mast.offset_top = -127
 		panel.custom_minimum_size = Vector2(810,650)
 		panel.add_theme_stylebox_override("panel",Ink.folio())
+		sheet.add_theme_constant_override("separation", 13)
 	if calibration:
 		Conductor.stop_song()
 		calibration = false
@@ -113,12 +140,31 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	var title := Ink.label(heading, 53)
 	title.add_theme_font_override("font",Ink.BRUSH)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.visible = not heading.is_empty()
+	title.visible = not on_cover
 	sheet.add_child(title)
 	Ink.unfold(sheet.get_parent() as Control)
 
 func _action(caption: String, fn: Callable, primary: bool = false, audible: bool = true) -> Button:
 	var b := Ink.button(caption, primary, audible)
+	if _page_title.is_empty() or _page_title == MOBILE_MENU:
+		var touch_home := mobile and _page_title.is_empty()
+		b.custom_minimum_size = Vector2(350, 118) if touch_home else Vector2(260, 88 if mobile else 50)
+		b.add_theme_font_size_override("font_size", 52 if touch_home else (38 if mobile else 34))
+		var plain := b.get_theme_stylebox("disabled")
+		plain.content_margin_top = 2.0
+		plain.content_margin_bottom = 2.0
+		b.add_theme_stylebox_override("normal", plain)
+		if touch_home:
+			for state: String in ["focus", "hover", "pressed"]:
+				b.add_theme_stylebox_override(state, MOBILE_HOME_INK)
+		else:
+			b.add_theme_stylebox_override("focus", Ink.brush_fill(.94))
+		if mobile:
+			b.add_theme_color_override("font_disabled_color", Color("#62655f"))
+			b.add_theme_color_override("font_outline_color", Color("#eef0e8b8"))
+			b.add_theme_constant_override("outline_size", 3)
+		b.add_theme_color_override("font_color", Ink.BLACK)
+		b.add_theme_color_override("font_focus_color", Ink.PAPER)
 	b.pressed.connect(fn)
 	sheet.add_child(b)
 	if primary or get_viewport().gui_get_focus_owner() == null:
@@ -145,17 +191,28 @@ func _home() -> void:
 	var resume := _action("继续游戏", _chapters, SaveManager.has_story)
 	resume.disabled = not SaveManager.has_story
 	if resume.disabled: resume.focus_mode = Control.FOCUS_NONE
-	_action("无尽模式", _endless)
-	_action("见闻录", _journal)
-	_action("节拍校准", _calibrate.bind(_home))
-	_action("设置", _settings)
-	if not OS.has_feature("mobile"):
-		_action("路径编排器", SceneLoader.open.bind(GameManager.EDITOR_SCENE))
+	if mobile:
+		return
+	_options()
+	_action("路径编排器", SceneLoader.open.bind(GameManager.EDITOR_SCENE))
 	_action("退出游戏", get_tree().quit)
-	if OS.has_feature("pc"):
-		var help := Ink.label("WASD 导航　回车确认　退格返回",18,Ink.BLACK)
-		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sheet.add_child(help)
+
+func _mobile_menu() -> void:
+	_page(MOBILE_MENU, _home)
+	_options()
+	_action("退出游戏", get_tree().quit)
+	_action("返回", _go_back)
+
+func _options() -> void:
+	_action("见闻录", _journal)
+	_action("节拍校准", _calibrate.bind(_return_to_options))
+	_action("设置", _settings)
+
+func _return_to_options() -> void:
+	if mobile:
+		_mobile_menu()
+	else:
+		_home()
 
 func _new_game() -> void:
 	if not SaveManager.has_story:
@@ -188,7 +245,7 @@ func _intro(i: int) -> void:
 	_action("返回选章", _go_back)
 
 func _endless() -> void:
-	_page("追舟 · 无尽模式", _home)
+	_page("追舟 · 无尽模式", _return_to_options)
 	bg.texture = Ink.landscape(Campaign.PLATES[5])
 	if SaveManager.cleared == 6:
 		var diff_key := GameManager.get_difficulty_key()
@@ -221,7 +278,7 @@ func _endless() -> void:
 	_action("返回", _go_back)
 
 func _journal() -> void:
-	_page("见闻录",_home)
+	_page("见闻录", _return_to_options)
 	if not SaveManager.village_learned:
 		_copy("走完宁村与山径的序章，第一则见闻便会写入此卷。")
 	else:
@@ -260,7 +317,7 @@ func _entry(i: int) -> void:
 	_action("返回见闻录", _go_back)
 
 func _settings() -> void:
-	_page("演奏设置",_home)
+	_page("演奏设置", _return_to_options)
 	var difficulty := _action("难度　"+GameManager.get_difficulty_name(),GameManager.cycle_difficulty)
 	difficulty.pressed.connect(func() -> void: difficulty.text = "难度　"+GameManager.get_difficulty_name())
 	var fever := _action("斩意　自动" if GameManager.auto_fever else "斩意　手动",func() -> void: GameManager.set_auto_fever(not GameManager.auto_fever))

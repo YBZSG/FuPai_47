@@ -3,7 +3,6 @@ extends Control
 @onready var painting: TextureRect = $Painting
 @onready var caption: Label = $Caption
 @onready var stamp: TextureRect = $Seal
-@onready var unlock: Label = $Unlock
 @onready var results: Button = $Results
 
 
@@ -11,7 +10,7 @@ func _ready() -> void:
 	resized.connect(_fit_painting)
 	_fit_painting()
 	modulate.a = 0.0
-	for item: Control in [caption, stamp, unlock, results]:
+	for item: Control in [caption, stamp, results]:
 		item.modulate.a = 0.0
 	stamp.pivot_offset = stamp.size * .5
 	stamp.scale = Vector2.ONE * 1.16
@@ -21,7 +20,6 @@ func _ready() -> void:
 	arrive.tween_property(caption, "modulate:a", 1.0, .42).set_delay(.16)
 	arrive.tween_property(stamp, "modulate:a", 1.0, .14).set_delay(.46)
 	arrive.tween_property(stamp, "scale", Vector2.ONE, .18).set_delay(.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	arrive.tween_property(unlock, "modulate:a", 1.0, .28).set_delay(.55)
 	arrive.tween_property(results, "modulate:a", 1.0, .24).set_delay(.66)
 
 

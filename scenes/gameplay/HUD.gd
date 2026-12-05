@@ -891,7 +891,7 @@ func show_reward(first: bool, index: int, story_follows: bool = false) -> void:
 	if index == 4:
 		_modal_body.text += "\n堡外桥头，船家伸手接住了少年。"
 	elif index == 5:
-		_modal_body.text += "\n第四拍落定。少年在堡外桥头等孩子跟上。\n已解锁无尽模式"
+		_modal_body.text += "\n第四拍落定。少年在堡外桥头等孩子跟上。"
 	if first:
 		_casket.chapter = index
 		_casket.show()

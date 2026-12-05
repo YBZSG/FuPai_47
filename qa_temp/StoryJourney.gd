@@ -100,7 +100,7 @@ func read_scene(play: StoryCutscene, id: String) -> void:
 	if play.showing_caption:
 		if id == "ch5_beacons_outro":
 			await get_tree().create_timer(1.0).timeout
-			check(play.unlock.is_visible_in_tree() and play.unlock.modulate.a > .99 and play.caption.text == "守 · 望" and play.caption.modulate.a > .99, "closing title and endless unlock finish fading in")
+			check(play.caption.text == "守 · 望" and play.caption.modulate.a > .99 and not play.caption.get_parent().has_node("Unlock"), "closing title fades in without an endless unlock announcement")
 			await capture("closing-seal")
 		tap(KEY_SPACE)
 	await play.cutscene_finished
