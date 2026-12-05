@@ -1,0 +1,29 @@
+init
+boot <Object#null> loader SceneLoader:<CanvasLayer#56891541052>
+true boot and home audio
+true frame 01-home
+true frame 02-idle
+true packed valley
+true editor audition valley
+true packed bridge
+true editor audition bridge
+true packed stockade
+true editor audition stockade
+true packed lantern
+true editor audition lantern
+true packed watergate
+true editor audition watergate
+true frame 03-route
+true packed beacons
+true editor audition beacons
+true on-stage bridge
+true bridge title
+true frame 04-bridge
+true on-stage valley
+true frame 04-valley
+true on-stage watergate
+true frame 04-watergate
+true on-stage beacons
+true packed finale hand contact 0.0282 m
+true frame 04-beacons
+PACKAGED_REVIEW failures=0
