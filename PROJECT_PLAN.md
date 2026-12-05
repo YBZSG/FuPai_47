@@ -206,7 +206,7 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 
 ## 试玩与复核入口
 
-Godot 4.7 打开 `project.godot` 后按 F5。手稿样段从设置进入「初版四拍鼓谱」，两分钟正式关从「新游戏」入卷。桌面鼠标左键可模拟手指。Windows 可执行文件与 Android 调试包位于 `build/`。预览为桌面实跑自动输入录像。流程检查在独立测试存档中运行，覆盖六章、五种键、首次奖励、练习、落水回退及无尽回绕。
+Godot 4.7 打开 `project.godot` 后按 F5。手稿样段从设置进入「初版四拍鼓谱」，六首新曲的正式关从「新游戏」入卷。桌面鼠标左键可模拟手指。Windows 可执行文件与 Android 调试包位于 `build/`。预览为桌面实跑自动输入录像。流程检查在独立测试存档中运行，覆盖六章、五种键、首次奖励、练习、落水回退及无尽回绕。
 
 <details>
 <summary>音乐、美术来源与生成提示词</summary>
@@ -215,11 +215,13 @@ Godot 4.7 打开 `project.godot` 后按 F5。手稿样段从设置进入「初�
 
 水门无尽专曲《渡口留灯·舟行》由本机 YuE2 Studio 根据江南夜航与拨弦合奏的文字提示创作，歌词留空。游戏从同一条原速立体声演奏剪出 8 秒引子和四段各 32 秒的船曲，换船时交叠半秒原曲。运行 `python music_source/render_endless.py G:/YuE2-Studio/data/media --previews build/previews` 可重建游戏音频、试听和首尾相接的 128 秒循环版。[原始提示词与录音记录](music_source/recordings.json) · [循环版](build/previews/渡口留灯·舟行-无缝循环.flac)
 
-六个正式关卡各有一首从头演到尾的纯器乐。每首写成 120 BPM、四四拍、60 小节，通过本机 YuE2 Studio 的 MCP 按完整 ABC 乐谱演奏。混音采用鼓、贝斯、拨弦、键盘和其他器乐分轨，依照游戏谱面安排落脚、格挡、长按收刀和连斩。每首在最后一次操作后留出终止和弦，到 120 秒结算。
+目前主线使用[六首 MP3 和各自的节拍图](music_source/主线录音.md)，主页和待机共用独立录音。以下保留上一版的制作记录。
+
+早期六首纯器乐写成 120 BPM、四四拍、60 小节，通过本机 YuE2 Studio 的 MCP 按完整 ABC 乐谱演奏。混音采用鼓、贝斯、拨弦、键盘和其他器乐分轨，依照游戏谱面安排落脚、格挡、长按收刀和连斩。每首在最后一次操作后留出终止和弦，到 120 秒结算。
 
 《溪石答竹》在第 53、57、61 秒用石磬和皮鼓回应刀扇相接，第 80～96 秒的连斩节奏在下一句换音区重奏。《回廊双影》让拨弦随短刀换向，《为归人留灯》把村口“咚、咚、空、咚”的四拍带回水门。在本机 YuE2 的「符拍 · 六章纯器乐（关卡定稿）」歌单可按剧情顺序听完六首游戏用曲。[六章一分钟试听](build/previews/六章纯器乐-60秒试听.mp3)
 
-`music_source/` 保存六份 ABC 乐谱。曲名、YuE2 乐库 ID、生成种子和录音起拍偏移见[演奏记录](music_source/recordings.json)。安装 NumPy 和 FFmpeg 后，可用 `python music_source/render_performance.py valley G:/YuE2-Studio/data/media` 从器乐分轨重建该关 Ogg 及 16 秒乐段。重制首关后，再用 `python music_source/extract_valley_accents.py`（需要 SciPy）从成品更新石磬音高与力度。
+`music_source/` 保存六份 ABC 乐谱。曲名、YuE2 乐库 ID、生成种子和录音起拍偏移见[演奏记录](music_source/recordings.json)。安装 NumPy 和 FFmpeg 后，可用 `python music_source/render_performance.py valley G:/YuE2-Studio/data/media` 从器乐分轨重建该关 Ogg 及 16 秒乐段。当前 MP3 谱重编后，可用 `python music_source/extract_valley_accents.py`（需要 SciPy）从成品更新石磬音高与力度。
 
 ## 美术来源
 
