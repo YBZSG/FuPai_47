@@ -39,6 +39,8 @@ git lfs pull
 
 0.5.3 的原始角色交付包、补充的 Blender 分件与贴图、预告工程和制作参考分别保存在 0.5.3 下载页的 Artist-deliveries、Modeling-sources 和 Promo-and-reference 附件里。每份附有逐文件 SHA-256 清单。
 
+[早期试玩包与实机录像](https://github.com/YBZSG/FuPai_47/releases/tag/archive-early-builds-20261205)保留了 0.4.4 及以前的独有产物。旧角色制作变体和检查工程的差异可从[历史制作分支](https://github.com/YBZSG/FuPai_47/tree/cde/legacy-authoring-sources-20261205)恢复。原始[《竹影试招》原型](https://github.com/YBZSG/FuPai_47/tree/cde/original-paper-prototype-0.1.0)单独保存。
+
 [追舟原型分支](https://github.com/YBZSG/FuPai_47/tree/cde/boat-chase-source-20261205)保存未发行的隐藏关、谱面和编曲源文件。[第三章二维动作实录](build/评审/2026-12-05_木寨小兵二维/小兵二维挥刀-第三章实录.mp4)与[原画对照](build/评审/2026-12-05_木寨小兵二维/小兵原画与关卡对照.jpg)随主线保存。
 
 ## 项目内容

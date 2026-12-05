@@ -1,0 +1,26 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5070 Laptop GPU
+
+PASS actual product feature matches platform under test
+QA user dir: C:/Users/21293/AppData/Roaming/FuPai-Release-0.5.2-QA
+PASS normal project startup opens the title screen
+PASS opened res://scenes/loading/Boot.tscn
+PASS RAEA video is playing with looping enabled
+PASS capture fupai-startup-check-1 (1280, 720)
+PASS capture fupai-startup-check-2 (1280, 720)
+PASS video playback advances during the title screen
+PASS opened res://scenes/menu/MainMenu.tscn
+PASS home contains the expected complete platform-specific entries
+PASS home applies platform-specific direction and menu visibility
+PASS fresh profile disables Continue and focuses New Game
+PASS cover menu displays on the bare artwork
+PASS capture fupai-windows-menu (1280, 720)
+PASS desktop keyboard focus skips disabled Continue
+PASS desktop Enter opens the focused entry
+PASS desktop Backspace returns to home and restores focus
+PASS saved profile can continue to chapter selection
+PASS new game with an existing save asks for confirmation
+PASS cancel preserves the existing save
+PASS opened res://scenes/menu/VillagePrelude.tscn
+PASS fresh New Game creates progress and opens the village tutorial
+DONE failures=0

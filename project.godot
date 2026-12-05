@@ -75,4 +75,4 @@ fever_blend={
 
 [threading]
 
-worker_pool/max_threads.editor=2
+worker_pool/max_threads.editor=8

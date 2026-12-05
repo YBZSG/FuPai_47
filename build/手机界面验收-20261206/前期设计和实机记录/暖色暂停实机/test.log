@@ -1,0 +1,15 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.4.357 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5070 Laptop GPU
+
+PASS pause freezes the song and focuses Continue
+PASS pause uses the warm-gray paper palette
+PASS focus uses the ink stroke
+PASS capture desktop-pause at (1280, 720)
+PASS quick settings update while the song stays paused
+PASS practice opens from pause
+PASS capture desktop-practice at (1280, 720)
+PASS Escape closes practice into pause
+PASS Continue resumes the stage
+PASS capture wide-pause at (1280, 576)
+PASS pause panel fits a 20:9 landscape window
+PAUSE_QA failures=0
