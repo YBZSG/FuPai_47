@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://scenes/gameplay/InkFields.gdshaderinc"
+#include "CampaignArchitectureInk.gdshaderinc"
 
 uniform sampler2D limestone : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool paving = false;
@@ -89,6 +90,11 @@ void fragment() {
 	NORMAL = normalize(NORMAL-sign(determinant)*gradient/max(abs(determinant),.000001));
 	EMISSION = ALBEDO*(moonlit ? vec3(.23,.29,.39) : vec3(.14,.13,.10));
 	ROUGHNESS = rough;
+	#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		if (!paving && !timber) {
+			ROUGHNESS = ARCHITECTURE_ROUGHNESS;
+		}
+	#endif
 	SPECULAR = timber ? .17 : .24;
 }
 

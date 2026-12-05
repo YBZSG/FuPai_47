@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled;
 #include "res://scenes/gameplay/InkFields.gdshaderinc"
 #include "LanternWash.gdshaderinc"
 #include "SurfaceRelief.gdshaderinc"
+#include "CampaignArchitectureInk.gdshaderinc"
 global uniform float beat_pulse;
 global uniform float fever_blend;
 uniform sampler2D wash : repeat_enable,filter_linear_mipmap;
@@ -48,7 +49,9 @@ void fragment(){
 	vec3 n=safe_normalize(face);
 	vec3 weights=pow(abs(n),vec3(5.));weights/=max(weights.x+weights.y+weights.z,0.0001);
 	float value=texture(wash,place.xy*.115).r*weights.z+texture(wash,place.zy*.115).r*weights.x+texture(wash,place.xz*.095).r*weights.y;
-	float edge=1.-smoothstep(.02,.09,abs(dot(safe_normalize(NORMAL),VIEW)));
+	float facing=abs(dot(safe_normalize(NORMAL),VIEW));
+	float edge=1.-smoothstep(.02,.09,facing);
+	bool architecture_surface=kind>=4. && kind<=6.;
 	float camera_distance = length(place-CAMERA_POSITION_WORLD);
 	vec3 lit_normal = n;
 	if (relief_strength > 0. && camera_distance < 29.) {
@@ -282,8 +285,15 @@ void fragment(){
 		EMISSION=mix(EMISSION,EMISSION*vec3(1.12,.93,.69)+vec3(.40,.144,.034),wash_weight*(floor_surface ? .84 : .88));
 		EMISSION+=vec3(.21,.087,.025)*glints*smoothstep(.30,.76,value);
 	}
+	#if CURRENT_RENDERER != RENDERER_FORWARD_PLUS
+		if (architecture_surface) {
+			float profile=(1.-smoothstep(.04,.19,facing))*(1.-smoothstep(12.,38.,camera_distance));
+			ALBEDO*=1.-profile*.38;
+			EMISSION*=1.-profile*.38;
+		}
+	#endif
 	EMISSION = dither_tpdf(EMISSION, FRAGCOORD.xy);
-	ROUGHNESS=kind==1. ? .27 : .91;
+	ROUGHNESS=kind==1. ? .27 : architecture_surface ? ARCHITECTURE_ROUGHNESS : .91;
 	SPECULAR=kind==1. ? .60 : .12;
 }
 void light(){

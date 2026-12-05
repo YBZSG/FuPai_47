@@ -152,6 +152,7 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 	lens.current=true
 	lens.far=180.
 	if chapter==2: lens.far=240.
+	var night := chapter in [3,5]
 	# The final ink print already outlines the mobile image. Avoid copying the scene color and depth tiles.
 	if not OS.has_feature("mobile"):
 		var contour := MeshInstance3D.new()
@@ -163,6 +164,7 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 		contour.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var contour_ink := ShaderMaterial.new()
 		contour_ink.shader=preload("res://scenes/gameplay/CampaignContour.gdshader")
+		contour_ink.set_shader_parameter("architecture_ink",Color("#313541" if night else "#50382b"))
 		# Draw after opaque geometry, before water and sword ribbons. Reflection excludes layer 4.
 		contour_ink.render_priority=-120
 		contour.material_override=contour_ink
@@ -170,7 +172,6 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 	var environment := WorldEnvironment.new()
 	var atmosphere := Environment.new()
 	atmosphere.background_mode=Environment.BG_SKY
-	var night := chapter in [3,5]
 	var paper: Color=[Color.WHITE,Color("#e3d4b5"),Color("#e6d0b8"),Color("#73839d"),Color("#ded1b4"),Color("#70809a")][chapter]
 	atmosphere.background_color=paper
 	var sky := Sky.new()
