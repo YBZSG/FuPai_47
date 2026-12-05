@@ -14,6 +14,8 @@
 
 Windows x64 版解压后运行 `符拍.exe`。Android 版安装 APK 后横屏游玩。首次进入可从「新游戏」开始，已推进的章节可在选关页重温剧情。[下载正式版与完整源码包](https://github.com/YBZSG/FuPai_47/releases/latest)
 
+H5 版解压后，将整个目录通过 HTTP 或 HTTPS 提供，打开 `index.html` 游玩。用 Godot 4.7 和对应的 Web 导出模板重建时，运行 `python tools/export_web.py FuPai-0.5.2-H5.zip --godot <Godot路径>`。脚本单独生成 Web 贴图，并检查网页文件总大小和 ZIP 是否低于 1 GB。
+
 ## 运行源码
 
 发行页的 `FuPai-0.5.2-Godot-source.zip` 包含可玩的 Godot 工程、实模、配音与剧情资源。解压后，用 Godot 4.7 打开 `project.godot`，待首次导入完成后按 F5 进入开场。需要修改三维原模或查阅制作参考时，将 `FuPai-0.5.2-Art-source.zip` 解压到同一目录。两个包合在一起对应版本标签下的全部文件。

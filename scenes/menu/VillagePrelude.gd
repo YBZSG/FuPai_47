@@ -135,18 +135,18 @@ func _enter(next: Phase) -> void:
 		heading.text = "宁村 · 教步"
 		prompt.text = "先听一遍。咚、咚、空、咚。"
 		feedback.text = "跟阿公走。一、二、四拍踏步，第三拍等一等。"
-		step_button.text = "踏步" if OS.has_feature("mobile") else "空格踏步"
+		step_button.text = "踏步" if GameManager.uses_touch_ui() else "空格踏步"
 		step_button.grab_focus()
 		Conductor.play_stream(drum,120,GameManager.audio_offset_ms)
 	elif phase == Phase.P2_SLASH:
 		heading.text = "山径 · 斩竹"
 		prompt.text = CUT_NAMES[count]
-		feedback.text = "跟竹梆，顺箭头滑动。" if OS.has_feature("mobile") else "跟竹梆，用 WASD 或方向键顺着箭头出刀。"
+		feedback.text = "跟竹梆，顺箭头滑动。" if GameManager.uses_touch_ui() else "跟竹梆，用 WASD 或方向键顺着箭头出刀。"
 		skip.release_focus()
 	else:
 		heading.text = "山径 · 接叶"
 		prompt.text = "竹叶连着来了，按住格挡。"
-		feedback.text = "按住屏幕，接完四枚竹叶。" if OS.has_feature("mobile") else "按住空格，接完四枚竹叶。"
+		feedback.text = "按住屏幕，接完四枚竹叶。" if GameManager.uses_touch_ui() else "按住空格，接完四枚竹叶。"
 
 func _after_story() -> void:
 	match phase:

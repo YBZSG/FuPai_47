@@ -17,7 +17,7 @@ var _hit_age := 1.0
 
 func _ready() -> void:
 	_hit_sound.stream = BeatGenerator.create_sfx_hit(false)
-	_hint.text = "轻点挥斩" if OS.has_feature("mobile") else "点击或按空格挥斩"
+	_hint.text = "轻点挥斩" if GameManager.uses_touch_ui() else "点击或按空格挥斩"
 	visibility_changed.connect(_reset)
 	_reset()
 

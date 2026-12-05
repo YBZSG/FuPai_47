@@ -50,6 +50,11 @@ var current_chart_path: String = "res://data/charts/valley.json"
 
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		# Static meshes have no joint buffer. WebGL requires an unsigned default for the joint attribute.
+		var canvas: JavaScriptObject = JavaScriptBridge.get_interface("document").getElementById("canvas")
+		var gl: JavaScriptObject = canvas.getContext("webgl2")
+		gl.vertexAttribI4ui(10, 0, 0, 0, 0)
 	ThemeDB.get_project_theme().default_font = load("res://assets/fonts/LXGWWenKaiLite-Regular.ttf")
 	var shortcuts := {&"ui_up": KEY_W, &"ui_left": KEY_A, &"ui_down": KEY_S, &"ui_right": KEY_D, &"ui_cancel": KEY_BACKSPACE}
 	for action: StringName in shortcuts:
@@ -188,8 +193,12 @@ func set_auto_fever(enabled: bool) -> void:
 	SaveManager.save_data()
 
 
+func uses_touch_ui() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+
 func uses_geometric_water() -> bool:
-	return water_quality == WaterQuality.HIGH or (water_quality == WaterQuality.AUTO and not OS.has_feature("mobile"))
+	return water_quality == WaterQuality.HIGH or (water_quality == WaterQuality.AUTO and not uses_touch_ui())
 
 
 func water_quality_caption() -> String:

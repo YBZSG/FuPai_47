@@ -19,7 +19,7 @@ var _page_title := ""
 var _last_selection: Dictionary[String, int] = {}
 var tap_pulse: Label
 var sheet := BoxContainer.new()
-var mobile := OS.has_feature("mobile")
+var mobile := GameManager.uses_touch_ui()
 var mobile_menu_button := Ink.button(MOBILE_MENU)
 var bg := TextureRect.new()
 var beat_hint: Label
