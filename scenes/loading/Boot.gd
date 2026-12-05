@@ -1,5 +1,7 @@
 extends Control
 
+const Layout := preload("res://scenes/menu/MenuLayout.gd")
+
 const SPLASH_TEXTURE := preload("res://assets/art/startup_splashes.png")
 const SPLASH_SHADER := preload("res://scenes/loading/InkSplash.gdshader")
 const SPLASH_REGIONS: Array[Rect2] = [
@@ -16,6 +18,8 @@ var _ink_material := ShaderMaterial.new()
 
 
 func _ready() -> void:
+	$Paper.color = Layout.PAPER_BACKGROUND
+	$Backdrop/InkRiver.self_modulate = Layout.COVER_TINT
 	%Enter.pressed.connect(_enter_game)
 	%Enter.grab_focus()
 	_ink_material.shader = SPLASH_SHADER

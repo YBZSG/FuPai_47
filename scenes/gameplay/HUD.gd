@@ -14,6 +14,7 @@ signal difficulty_cycled()
 signal auto_fever_toggled()
 
 const HP_SEGMENTS: int = 10
+const MenuLayout := preload("res://scenes/menu/MenuLayout.gd")
 
 var _hp_ratio: float = 1.0
 var _fever_energy: float = 0.0
@@ -336,6 +337,9 @@ func _build_ui() -> void:
 	_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_curtain.hide()
 	_pause_panel = _build_center_panel(root, "歇一拍", "")
+	_pause_panel.add_theme_stylebox_override("panel", MenuLayout.paper_panel())
+	_pause_panel.offset_left = -367
+	_pause_panel.offset_right = 367
 	var p_vbox: VBoxContainer = _pause_panel.get_child(0) as VBoxContainer
 	_resume_btn = _create_ink_button("继续游玩")
 	_resume_btn.pressed.connect(_on_pause_pressed)
@@ -353,8 +357,16 @@ func _build_ui() -> void:
 	settings_row.add_child(water_quality)
 	top_bar.move_child(_pause_btn,0)
 	_stage_label.reparent(p_vbox)
-	p_vbox.move_child(_stage_label,1)
+	p_vbox.move_child(_stage_label, 1)
 	_stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_label.add_theme_font_override("font", MenuLayout.BODY)
+	var pause_rule := ColorRect.new()
+	pause_rule.color = MenuLayout.RED
+	pause_rule.custom_minimum_size = Vector2(52, 3)
+	pause_rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pause_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p_vbox.add_child(pause_rule)
+	p_vbox.move_child(pause_rule, 2)
 	sub_info.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_hp_bar_container.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var abilities := HBoxContainer.new()
@@ -382,6 +394,11 @@ func _build_ui() -> void:
 	var leave := _create_ink_button("返回编排器" if GameManager.editor_preview else "返回行卷")
 	leave.pressed.connect(GameManager.return_home)
 	p_vbox.add_child(leave)
+	for button: Button in [_resume_btn, _diff_btn, _fever_mode_btn, water_quality, restart_btn, _pause_practice, leave]:
+		button.custom_minimum_size.x = 310
+		button.add_theme_stylebox_override("focus", Ink.brush_fill(.95))
+		button.add_theme_color_override("font_color", MenuLayout.TEXT)
+		button.add_theme_color_override("font_focus_color", MenuLayout.PAPER)
 	_pause_panel.visible = false
 
 	# 战败 / 结算弹窗
@@ -940,6 +957,7 @@ func show_practice(phrases: Array[Dictionary], last: int) -> void:
 	_modal_panel.hide()
 	_curtain.show()
 	_practice_panel = _build_center_panel($RootControl, "乐句练习", "")
+	_practice_panel.add_theme_stylebox_override("panel", MenuLayout.paper_panel())
 	Ink.unfold(_practice_panel)
 	var col := _practice_panel.get_child(0) as VBoxContainer
 	var choice := OptionButton.new()

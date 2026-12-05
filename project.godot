@@ -16,7 +16,7 @@ config/version="0.5.2"
 run/main_scene="res://scenes/loading/Boot.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 boot_splash/show_image=false
-boot_splash/bg_color=Color(0.961, 0.929, 0.875, 1)
+boot_splash/bg_color=Color(0.9451, 0.9333, 0.902, 1)
 config/icon="res://assets/art/icon.png"
 
 [autoload]

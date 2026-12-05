@@ -1,6 +1,7 @@
 shader_type canvas_item;
 // 只牵动山雾的淡墨，树干、地平线和题字保持稳定。
 uniform float breath = 0.;
+uniform vec4 paper_color : source_color;
 void fragment(){
 	vec4 source=texture(TEXTURE,UV);
 	float mist=smoothstep(.40,.80,dot(source.rgb,vec3(.21,.65,.14)));
@@ -13,5 +14,6 @@ void fragment(){
 	vec3 paper_ink = texture(TEXTURE, UV + wind * interior * mist).rgb;
 	float grey = dot(paper_ink, vec3(0.2126, 0.7152, 0.0722));
 	float strength = mix(0.13, 0.34, smoothstep(0.30, 1.0, UV.x));
-	COLOR = vec4(mix(vec3(0.945, 0.945, 0.924), vec3(grey), strength), 1.0);
+	vec3 ink_on_paper = grey * vec3(1.012, 1.0, 0.982);
+	COLOR = vec4(mix(paper_color.rgb, ink_on_paper, strength), 1.0);
 }

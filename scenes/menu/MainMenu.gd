@@ -34,6 +34,7 @@ func _ready() -> void:
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	landscape_ink.shader = preload("res://scenes/menu/InkBreath.gdshader")
+	landscape_ink.set_shader_parameter("paper_color", Layout.PAPER_BACKGROUND)
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -118,6 +119,7 @@ func _page(heading: String, back: Callable = Callable()) -> void:
 	bg.texture = HOME_COVER if on_cover else Ink.landscape(0)
 	bg.flip_h = not on_cover
 	bg.material = null if on_cover else landscape_ink
+	bg.self_modulate = Layout.COVER_TINT if on_cover else Color.WHITE
 	page_root.visible = not on_cover
 	mount.visible = on_cover
 	mobile_menu_button.visible = mobile_home
