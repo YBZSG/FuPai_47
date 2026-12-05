@@ -1,0 +1,17 @@
+name: Recover FuPai historical files
+on:
+  push:
+    branches: [cde/verify-054-downloads]
+    paths: ['check_history.py', '.github/workflows/check-history.yml']
+permissions:
+  contents: write
+jobs:
+  read-back:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 check_history.py
+        env:
+          GH_TOKEN: ${{ github.token }}
