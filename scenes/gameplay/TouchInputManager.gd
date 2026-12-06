@@ -10,7 +10,7 @@ signal touch_released(touch_id: int, time_ms: float)
 signal frenzy_tap(touch_id: int, time_ms: float)
 signal stroke_visual(start_pos: Vector2, end_pos: Vector2, dir: String)
 
-const KEY_DIRECTIONS := {KEY_UP:"up", KEY_DOWN:"down", KEY_LEFT:"left", KEY_RIGHT:"right"}
+const KEY_DIRECTIONS := {KEY_UP:"up", KEY_DOWN:"down", KEY_LEFT:"left", KEY_RIGHT:"right", KEY_W:"up", KEY_S:"down", KEY_A:"left", KEY_D:"right"}
 signal guard_changed(held: bool)
 
 const PARRY_PREHOLD_MAX_MS: float = 1500.0
@@ -24,12 +24,16 @@ var _pointers: Dictionary = {}
 ## key: touch_id (int) -> float (last frenzy tap time in ms)
 var _last_tap_ms: Dictionary = {}
 var _paused_releases: Array[int] = []
+var _guard_intervals: Array[Dictionary] = []
+var _guard_down := false
 
 
 func reset() -> void:
 	_pointers.clear()
 	_last_tap_ms.clear()
 	_paused_releases.clear()
+	_guard_intervals.clear()
+	_guard_down = false
 	guard_changed.emit(false)
 
 
@@ -37,14 +41,6 @@ func _process(_delta: float) -> void:
 	if not input_enabled or not Conductor.is_playing or Conductor.is_paused:
 		return
 	flush_releases()
-	var now_ms: float = Conductor.song_time_ms
-	for key: Variant in _pointers.keys():
-		var ptr: Dictionary = _pointers[key] as Dictionary
-		if bool(ptr["can_parry"]) and not bool(ptr["parry_engaged"]) and not bool(ptr["parry_expired"]):
-			var held_ms: float = now_ms - float(ptr["press_time_ms"])
-			if held_ms > PARRY_PREHOLD_MAX_MS:
-				ptr["parry_expired"] = true
-				if int(key) == -KEY_SPACE: guard_changed.emit(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -64,8 +60,8 @@ func _input(event: InputEvent) -> void:
 		_release(event.index)
 	if not event is InputEventKey: return
 	var key := event as InputEventKey
-	var code := key.keycode
-	var direction := ""
+	var code := key.keycode if key.keycode != 0 else key.physical_keycode
+	var direction: String = KEY_DIRECTIONS.get(code, "")
 	for dir: String in KEY_DIRECTIONS.values():
 		if key.is_action("ui_"+dir):
 			direction = dir
@@ -78,9 +74,10 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if key.echo: return
 	if key.pressed and not _pointers.has(id):
-		_press(id, Vector2.ZERO, code == KEY_SPACE, code != KEY_SPACE)
-		if code == KEY_SPACE: guard_changed.emit(true)
-		else: swipe_detected.emit(id,direction,false,Conductor.song_time_ms)
+		var event_ms := Conductor.input_time_ms()
+		_press(id, Vector2.ZERO, true, code != KEY_SPACE, event_ms)
+		if code != KEY_SPACE: swipe_detected.emit(id,direction,false,event_ms)
+		_sync_guard()
 	elif not key.pressed and _pointers.has(id):
 		_release(id)
 
@@ -99,12 +96,13 @@ func flush_releases() -> void:
 func _handle_touch(ev: InputEventScreenTouch) -> void:
 	if ev.pressed:
 		_press(ev.index,ev.position,true,true)
+		_sync_guard()
 	elif _pointers.has(ev.index):
 		_release(ev.index)
 
 
-func _press(id: int,pos: Vector2,can_parry: bool,can_tap: bool) -> void:
-	var now := Conductor.song_time_ms
+func _press(id: int,pos: Vector2,can_parry: bool,can_tap: bool,event_ms := NAN) -> void:
+	var now := Conductor.input_time_ms() if is_nan(event_ms) else event_ms
 	_pointers[id] = {
 		"start_pos":pos, "last_anchor_pos":pos, "current_pos":pos, "press_time_ms":now,
 		"swipe_locked":false, "can_parry":can_parry, "parry_engaged":false,
@@ -117,10 +115,21 @@ func _press(id: int,pos: Vector2,can_parry: bool,can_tap: bool) -> void:
 
 
 func _release(id: int) -> void:
+	var now := Conductor.input_time_ms()
+	if _pointers.has(id) and bool(_pointers[id]["can_parry"]):
+		_guard_intervals.append({"id":id,"start_ms":_pointers[id]["press_time_ms"],"end_ms":now})
+		if _guard_intervals.size() > 256: _guard_intervals.pop_front()
 	_pointers.erase(id)
-	if id == -KEY_SPACE: guard_changed.emit(false)
+	_sync_guard()
 	if Conductor.is_paused: _paused_releases.append(id)
-	else: touch_released.emit(id,Conductor.song_time_ms)
+	else: touch_released.emit(id,now)
+
+
+func _sync_guard() -> void:
+	var down := has_valid_parry_hold(Conductor.input_time_ms()) != -1
+	if down != _guard_down:
+		_guard_down = down
+		guard_changed.emit(down)
 
 
 func _handle_drag(ev: InputEventScreenDrag) -> void:
@@ -131,7 +140,7 @@ func _handle_drag(ev: InputEventScreenDrag) -> void:
 	ptr["current_pos"] = ev.position
 
 	var threshold: float = _get_swipe_threshold_px()
-	var now_ms: float = Conductor.song_time_ms
+	var now_ms: float = Conductor.input_time_ms()
 
 	if not bool(ptr["swipe_locked"]):
 		var delta_vec: Vector2 = ev.position - (ptr["start_pos"] as Vector2)
@@ -172,14 +181,20 @@ func has_valid_parry_hold(now_ms: float) -> int:
 	for key: Variant in _pointers.keys():
 		var tid: int = int(key)
 		var ptr: Dictionary = _pointers[tid] as Dictionary
-		if not bool(ptr["can_parry"]) or int(ptr["hold_owner_id"]) != -1:
-			continue
-		if bool(ptr["parry_engaged"]):
+		if bool(ptr["can_parry"]) and float(ptr["press_time_ms"]) <= now_ms:
 			return tid
-		if not bool(ptr["parry_expired"]):
-			var held_ms: float = now_ms - float(ptr["press_time_ms"])
-			if held_ms <= PARRY_PREHOLD_MAX_MS:
-				return tid
+	return -1
+
+
+func parry_pointer_between(start_ms: float, end_ms: float) -> int:
+	# Keep released intervals too: a release delivered before the next frame must
+	# not erase a guard that was held when a projectile actually arrived.
+	for key: Variant in _pointers:
+		var ptr: Dictionary = _pointers[key]
+		if bool(ptr["can_parry"]) and float(ptr["press_time_ms"]) <= end_ms: return int(key)
+	for interval: Dictionary in _guard_intervals:
+		if float(interval["start_ms"]) <= end_ms and float(interval["end_ms"]) > start_ms:
+			return int(interval["id"])
 	return -1
 
 

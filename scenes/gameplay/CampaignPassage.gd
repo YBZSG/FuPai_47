@@ -79,6 +79,156 @@ var duel_phrases: Array[Vector2] = []
 ## Start of reveal, full depth, last full-depth frame, return to paper.
 var depth_shots: Array[Vector4] = []
 var bind_glint := MeshInstance3D.new()
+var _overview_scenery: Node3D
+var _overview: CreekCrossing.SceneOverview
+var _bridge_view: CreekCrossing.SceneOverview
+var _bridge_faces := PackedVector3Array()
+var _bridge_bounds := AABB()
+var _bridge_range := Vector2.ZERO
+var _bridge_steps: Array[Vector3] = []
+
+
+func bridge_edit_range() -> Vector2:
+	return _bridge_range
+
+
+func _bridge_span_has(ms: float) -> bool:
+	return _bridge_range.x < _bridge_range.y and ms >= _bridge_range.x and ms <= _bridge_range.y
+
+
+func _bridge_ray(from: Vector3, to: Vector3) -> Vector3:
+	var nearest := Vector3.INF
+	var distance := INF
+	for i in range(0, _bridge_faces.size(), 3):
+		var hit: Variant = Geometry3D.segment_intersects_triangle(from, to, _bridge_faces[i], _bridge_faces[i+1], _bridge_faces[i+2])
+		if hit is Vector3:
+			var depth := from.distance_squared_to(hit)
+			if depth < distance:
+				nearest = hit
+				distance = depth
+	return nearest
+
+
+func _bridge_surface(at: Vector3) -> Vector3:
+	var bounds := _bridge_bounds.grow(.002)
+	if at.x < bounds.position.x or at.x > bounds.end.x or at.z < bounds.position.z or at.z > bounds.end.z:
+		return Vector3.INF
+	return _bridge_ray(Vector3(at.x, bounds.end.y + 1., at.z), Vector3(at.x, bounds.position.y - 1., at.z))
+
+
+func bridge_position(ms: float, offset: Array) -> Vector3:
+	if not _bridge_span_has(ms) or offset.size() != 2: return Vector3.INF
+	for coord: Variant in offset:
+		if not (coord is float or coord is int) or not is_finite(float(coord)): return Vector3.INF
+	var foot := stage.terrain.position_at_time(ms)
+	var basis := Basis(Vector3.UP, route_angle(foot.x))
+	return _bridge_surface(point(foot) + basis * Vector3(float(offset[0]), 0., float(offset[1])))
+
+
+func bridge_offset_at(ms: float, at: Vector3) -> Array:
+	if not _bridge_span_has(ms) or not at.is_finite(): return []
+	var surface := _bridge_surface(at)
+	if not surface.is_finite() or absf(surface.y - at.y) > .025: return []
+	var foot := stage.terrain.position_at_time(ms)
+	var local := (at - point(foot)).rotated(Vector3.UP, -route_angle(foot.x))
+	return [local.x, local.z]
+
+
+func _load_bridge_steps() -> void:
+	for step: Dictionary in stage._chart_data.get("bridge_steps", []):
+		var ms := float(step["time_ms"])
+		var offset: Array = step["bridge_offset"]
+		if bridge_position(ms, offset).is_finite():
+			_bridge_steps.append(Vector3(ms, float(offset[0]), float(offset[1])))
+	_bridge_steps.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
+
+
+func _bridge_runner_position(ms: float, foot: Vector2) -> Vector3:
+	if _bridge_steps.is_empty() or not _bridge_span_has(ms): return Vector3.INF
+	var before := Vector3(-INF, 0., 0.)
+	var after := Vector3(INF, 0., 0.)
+	for step: Vector3 in _bridge_steps:
+		if step.x <= ms: before = step
+		else:
+			after = step
+			break
+	const BLEND_MS := 900.
+	var offset := Vector2.ZERO
+	var weight := 0.
+	if after.x - before.x <= 2. * BLEND_MS:
+		weight = 1.
+		offset = Vector2(before.y, before.z).lerp(Vector2(after.y, after.z), smoothstep(before.x, after.x, ms))
+	elif ms - before.x < BLEND_MS:
+		weight = 1. - smoothstep(before.x, before.x + BLEND_MS, ms)
+		offset = Vector2(before.y, before.z)
+	elif after.x - ms < BLEND_MS:
+		weight = smoothstep(after.x - BLEND_MS, after.x, ms)
+		offset = Vector2(after.y, after.z)
+	if weight <= 0.: return Vector3.INF
+	# Leave the original route untouched at the cut boundaries. Blend height from
+	# that route as well, so even a zero-offset key does not add a visible step.
+	var fade_in := _bridge_range.x + clampf(_bridge_steps[0].x - _bridge_range.x, 1., 180.)
+	var fade_out := _bridge_range.y - clampf(_bridge_range.y - _bridge_steps[-1].x, 1., 180.)
+	weight *= smoothstep(_bridge_range.x, fade_in, ms) * (1. - smoothstep(fade_out, _bridge_range.y, ms))
+	if weight <= 0.: return Vector3.INF
+	var base := point(foot)
+	var center := stage.terrain.position_at_time(ms)
+	var target := point(center) + Basis(Vector3.UP, route_angle(center.x)) * Vector3(offset.x, 0., offset.y)
+	var surface := _bridge_surface(base.lerp(target, weight))
+	if surface.is_finite(): surface.y = lerpf(base.y, surface.y, weight)
+	return surface
+
+
+func _bridge_note_position(data: Dictionary) -> Vector3:
+	if not data.has("bridge_offset"): return Vector3.INF
+	return bridge_position(float(data["time_ms"]), data["bridge_offset"])
+
+
+func editor_bridge_frame(size: Vector2, zoom: float, pan: Vector2) -> Texture2D:
+	if _bridge_faces.is_empty() or not size.is_finite() or size.x <= 0. or size.y <= 0.: return null
+	if _overview != null:
+		_overview.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _bridge_view == null:
+		var middle := stage.terrain.position_at_time((_bridge_range.x + _bridge_range.y) * .5)
+		var direction := Vector3(0., -1., -.28).rotated(Vector3.UP, route_angle(middle.x))
+		_bridge_view = CreekCrossing.SceneOverview.new(world.find_world_3d(), _bridge_bounds, direction, 3)
+		add_child(_bridge_view)
+	return _bridge_view.frame(size, zoom, pan)
+
+
+func editor_bridge_pick(pixel: Vector2, panel_size: Vector2) -> Vector3:
+	if _bridge_view == null or not pixel.is_finite() or not panel_size.is_finite() or not Rect2(Vector2.ZERO, panel_size).has_point(pixel): return Vector3.INF
+	var ray := _bridge_view.ray_at(pixel, panel_size)
+	return _bridge_ray(ray[0], ray[1])
+
+
+func editor_bridge_project(at: Vector3, panel_size: Vector2) -> Vector2:
+	if _bridge_view == null or not at.is_finite() or not panel_size.is_finite() or panel_size.x <= 0. or panel_size.y <= 0.: return Vector2.INF
+	return _bridge_view.project_to_panel(at, panel_size)
+
+
+func editor_scene_overview(size: Vector2, camera_zoom: float, pan: Vector2) -> Texture2D:
+	if not is_instance_valid(_overview_scenery) or not size.is_finite() or size.x <= 0.0 or size.y <= 0.0:
+		return null
+	if _bridge_view != null:
+		_bridge_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _overview == null:
+		var bounds := CreekCrossing.SceneOverview.scenery_bounds(_overview_scenery, [&"Water", &"Distant"])
+		var height := bounds.get_center().y
+		for sample: Array in route_samples:
+			bounds = bounds.expand(Vector3(sample[0],height,-sample[1]))
+		# Ignore the gameplay camera's screen-space ink contour (layer 3).
+		_overview = CreekCrossing.SceneOverview.new(world.find_world_3d(), bounds, Vector3(-.25,-1.,-.5), 3)
+		add_child(_overview)
+	return _overview.frame(size, camera_zoom, pan)
+
+
+func editor_leave_scene_overview() -> void:
+	if _overview != null:
+		_overview.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _bridge_view != null:
+		_bridge_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
 
 func _frame_route() -> void:
 	if chapter==1:
@@ -449,6 +599,11 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 			var support := part.get_child(0) as StaticBody3D
 			support.collision_layer=GROUND
 			support.collision_mask=0
+			if chapter == 1 and stage.endless_range == Vector2.ZERO and kind == "Floor" and group_name.begins_with("Bridge0_"):
+				var bounds := part.global_transform * part.get_aabb()
+				_bridge_bounds = bounds if _bridge_faces.is_empty() else _bridge_bounds.merge(bounds)
+				# Use the same triangles as the ground collision, without querying the physics server from editor input/draw.
+				_bridge_faces.append_array(part.global_transform * part.mesh.get_faces())
 		if kind=="Water" and (chapter==1 or chapter>=4):
 			part.material_override=water_ink
 			part.layers=2
@@ -495,6 +650,10 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 	printing.material=ink_print
 	add_child(printing)
 	stage._bursts.hide()
+	_overview_scenery = scenery
+	if not _bridge_faces.is_empty():
+		_bridge_range = Vector2(depth_shots[0].y, depth_shots[0].z)
+		_load_bridge_steps()
 
 func _update_water_quality() -> void:
 	_water_surface.set_geometric(GameManager.uses_geometric_water())
@@ -555,7 +714,7 @@ func reset_cast() -> void:
 func _cast_anchor(note: NoteObject) -> NoteObject:
 	var data := note.note_data
 	var next: NoteObject = stage._note_nodes.get(int(data["id"]) + 1)
-	if data["enemy_type"] == "archer_volley" and next and not next.fighter.horse and next.note_data["enemy_type"] == "archer_body" and float(next.note_data["time_ms"]) - float(data["time_ms"]) < 2100.:
+	if not data.has("route_offset") and not _bridge_note_position(data).is_finite() and data["enemy_type"] == "archer_volley" and next and not next.note_data.has("route_offset") and not _bridge_note_position(next.note_data).is_finite() and not next.fighter.horse and next.note_data["enemy_type"] == "archer_body" and float(next.note_data["time_ms"]) - float(data["time_ms"]) < 2100.:
 		return next
 	return note
 
@@ -701,6 +860,14 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	hero.set_page_opacity(cast_mix)
 	if not berth and hero.visible and stage.player.jump_phase<0.:
 		hero.settle_on_roof(world.find_world_3d().direct_space_state)
+	# Choreography moves the actor, never the authored gameplay lens.
+	var camera_hero := hero.position
+	if not _bridge_steps.is_empty():
+		var planned := _bridge_runner_position(ms, foot)
+		if planned.is_finite():
+			hero.position = planned
+			if hero.visible and stage.player.jump_phase < 0.:
+				hero.settle_on_roof(world.find_world_3d().direct_space_state)
 	for mist_ink: ShaderMaterial in mist_inks: mist_ink.set_shader_parameter("clock",ms*.001)
 	daylight_sky.set_shader_parameter("clock",ms*.001)
 	silk_ink.set_shader_parameter("clock",ms*.001)
@@ -708,7 +875,7 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	var yaw: float=[0.,-.78,.32,-.52,.41,-.36][chapter]*amount
 	var pitch: float=[0.,.12,.26,.17,.20,.17][chapter]*amount
 	var center := point(rect.get_center())
-	var pivot := hero.position+Vector3(1.9,1.1,0.)
+	var pivot := camera_hero+Vector3(1.9,1.1,0.)
 	var orbit := Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,-pitch)
 	lens.global_transform=Transform3D(orbit,pivot+orbit*(center.lerp(pivot,amount*.22)+Vector3.BACK*(distance_3d-amount*(9.5 if chapter==1 else 5.5))-pivot))
 	var bridge_zoom := 1.8
@@ -734,7 +901,7 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 		var tangent := Basis(Vector3.UP,route_angle(foot.x))
 		lens.projection=Camera3D.PROJECTION_PERSPECTIVE
 		lens.near=.05
-		var camera_foot := point(foot) if chapter==2 else hero.position
+		var camera_foot := point(foot) if chapter==2 else camera_hero
 		lens.global_transform=Transform3D(tangent*view,camera_foot+tangent*view*(framing/bridge_zoom+Vector3.BACK*10.))
 		if chapter==1 and cue_ms>117500.:
 			# Rise over the awnings but keep the far bank in the upper third.
@@ -824,14 +991,15 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	if orbit_mix<1.:
 		var side_basis := Basis(Vector3.UP,route_angle(foot.x))
 		var offset := Vector2((rect.get_center().x-foot.x)*METRE,(foot.y-rect.get_center().y)*METRE)
-		var target_local := lens.to_local(hero.position)
+		var pivot_foot := camera_hero if chapter == 1 else hero.position
+		var target_local := lens.to_local(pivot_foot)
 		var target_half := tan(deg_to_rad(lens.fov)*.5)
 		var flat_half := rect.size.y*.5*METRE/distance_3d
 		var depth := lerpf(distance_3d,-target_local.z,orbit_mix)
 		var half := lerpf(flat_half,target_half,orbit_mix)
 		var plane := (-offset/(distance_3d*flat_half)).lerp(Vector2(target_local.x,target_local.y)/(-target_local.z*target_half),orbit_mix)
 		var blended := side_basis.slerp(lens.basis,orbit_mix)
-		lens.global_transform=Transform3D(blended,hero.position-blended*Vector3(plane.x*depth*half,plane.y*depth*half,-depth))
+		lens.global_transform=Transform3D(blended,pivot_foot-blended*Vector3(plane.x*depth*half,plane.y*depth*half,-depth))
 		lens.fov=rad_to_deg(2.*atan(half))
 	var hit_age := ms-stage._strike_ms
 	var finishing_kick := smoothstep(9.,14.,stage._strike_axis.length())
@@ -1210,8 +1378,18 @@ func reach_chase_passenger(ms: float) -> void:
 func knife_track(ms: float,note: NoteObject,reaction_ms: float) -> Transform3D:
 	var data := note.note_data
 	var contact := float(data["time_ms"])
-	var at := note.route_point+Vector2(float(data["actor_lead_units"]),0)
-	if data["type"] in ["hold","slash","frenzy"]:
+	var bridge_foot := _bridge_note_position(data)
+	if bridge_foot.is_finite():
+		var foot := stage.terrain.position_at_time(contact)
+		var heading := route_angle(foot.x)
+		if data["state"] == "completed" and note._grade != "miss":
+			var skid := clampf((reaction_ms - note.feedback_ms) / 560., 0., 1.)
+			var displaced := _bridge_surface(bridge_foot + forward_at(foot.x) * (1.65 * (1. - pow(1. - skid, 3.))))
+			if displaced.is_finite(): bridge_foot = displaced
+		return Transform3D(Basis(Vector3.UP, heading + PI * .5), bridge_foot)
+	var placed := data.has("route_offset")
+	var at := note.route_point if placed else note.route_point+Vector2(float(data["actor_lead_units"]),0)
+	if not placed and data["type"] in ["hold","slash","frenzy"]:
 		var ending := float(data["sub_hits"][-1]["time_ms"]) if data["type"]=="slash" else contact+float(data["duration_ms"])
 		if data["type"]=="frenzy": ending=float(data["frenzy_end_ms"])
 		var travel := ms
@@ -1265,12 +1443,15 @@ func update_note(note: NoteObject,ms: float) -> void:
 		note.projected_cue = project_point(farewell)-note.position
 		note.cue_scale = cue_size(farewell)
 		return
+	var bridge_foot := _bridge_note_position(data)
+	var bridge_placed := bridge_foot.is_finite()
+	var placed := bridge_placed or data.has("route_offset")
 	var physical_note := note
 	var anchor := _cast_anchor(note)
 	var cast_id := int(anchor.note_data["id"])
-	if data["enemy_type"]=="archer_body" and stage._note_nodes.has(id-1):
+	if not bridge_placed and data["enemy_type"]=="archer_body" and stage._note_nodes.has(id-1):
 		var previous: NoteObject=stage._note_nodes[id-1]
-		if previous.note_data["type"]=="parry" and float(data["time_ms"])-float(previous.note_data["time_ms"])<2100.:
+		if previous.note_data["type"]=="parry" and not _bridge_note_position(previous.note_data).is_finite() and float(data["time_ms"])-float(previous.note_data["time_ms"])<2100.:
 			if ms<float(previous.note_data["volley"][-1]["time_ms"])+200.: physical_note=previous
 	var contact := float(data["time_ms"])
 	var ending := _end_ms(data)
@@ -1295,24 +1476,25 @@ func update_note(note: NoteObject,ms: float) -> void:
 		actor.set_page_opacity(cast_mix)
 		actor.retreat_feet.clear()
 		actor.retreat_weight=0.
-		var at := anchor.route_point+Vector2(float(anchor.note_data["actor_lead_units"]),0)
-		if data["type"] in ["hold","slash","frenzy"] and ms>contact:
-			at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(minf(ms,ending)))+Vector2(120,0)
-		elif data["type"]=="parry" and anchor==note:
-			at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(ending+600.))+Vector2(112,0)
-		elif note.fighter.launch_from.length_squared()>100.:
-			at+=note.fighter.launch_from*(1.-smoothstep(contact-610.,contact-15.,ms))
-		if chapter in [1,2] and data["type"]=="parry":
+		var at := anchor.route_point if placed else anchor.route_point+Vector2(float(anchor.note_data["actor_lead_units"]),0)
+		if not placed:
+			if data["type"] in ["hold","slash","frenzy"] and ms>contact:
+				at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(minf(ms,ending)))+Vector2(120,0)
+			elif data["type"]=="parry" and anchor==note:
+				at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(ending+600.))+Vector2(112,0)
+			elif note.fighter.launch_from.length_squared()>100.:
+				at+=note.fighter.launch_from*(1.-smoothstep(contact-610.,contact-15.,ms))
+		if not placed and chapter in [1,2] and data["type"]=="parry":
 			var landing_span := stage.terrain._span_at(float(anchor.note_data["time_ms"]))
 			if float(landing_span["lift"])>0.:
 				var step_forward := 0. if chapter==2 else 80.
 				at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(float(landing_span["b"])))+Vector2(step_forward,0)
 		if berth and data["type"] == "parry":
 			at.x = berth.lane_x + 420. + 55.*sin(float(id))
-		actor.position=point(at)
-		actor.rotation.y=route_angle(at.x)+PI*.5
+		actor.position = bridge_foot if bridge_placed else point(at)
+		actor.rotation.y=route_angle(stage.terrain.position_at_time(contact).x if bridge_placed else at.x)+PI*.5
 		if berth: _follow_chase_route(actor, data, ms, contact, ending, lead)
-		if chapter in [4,5] and not berth and cast_visible and data["type"]=="note":
+		if not placed and chapter in [4,5] and not berth and cast_visible and data["type"]=="note":
 			# Run only once we actually see the landed actor. Never alter hero position or flight.
 			var ray := PhysicsRayQueryParameters3D.create(actor.position+Vector3.UP*.45,actor.position-Vector3.UP*.45,GROUND)
 			var pad := world.find_world_3d().direct_space_state.intersect_ray(ray)
@@ -1344,7 +1526,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 				actor.transform=knife_track(ms,note,ms)
 				if data["type"] in ["hold","slash","frenzy"]:
 					actor.retreat_steps(ms,contact-200.,Conductor.get_ms_per_beat(),func(t: float) -> Transform3D: return knife_track(t,note,ms))
-			if float(span["lift"])>0.:
+			if not placed and float(span["lift"])>0.:
 				var arrival := point(anchor.route_point+Vector2(float(anchor.note_data["actor_lead_units"]),0))
 				var surface := -stage.terrain.ground_at(contact)*METRE
 				var lifted := arrival.y-surface>.08
@@ -1390,16 +1572,17 @@ func update_note(note: NoteObject,ms: float) -> void:
 						var u := smoothstep(0.,550.,hit_age)
 						actor.position=actor.position.lerp(land,u)
 						air*=1.-u
-		if chapter==1 and actor.form=="thrower":
+		if not placed and chapter==1 and actor.form=="thrower":
 			var lane := sin(float(cast_id)*2.27)
 			actor.position+=actor.basis.x*(.43*lane)
 			actor.rotate_object_local(Vector3.UP,.24*lane)
-		if chapter==2 and air<.001 and data["state"] not in ["completed","missed"]:
+		if not placed and chapter==2 and air<.001 and data["state"] not in ["completed","missed"]:
 			actor.position=_stockade_near_support(actor.position,forward_at(at.x))
 		actor.enemy_pose(ms,physical_note,air,compression,ascent)
 		if berth and ms < contact - 300.:
 			actor.chase_run(ms, 1. - smoothstep(contact - 730., contact - 300., ms))
-		if landed or (chapter in [1,2,3] and air<.001): actor.settle_on_roof(world.find_world_3d().direct_space_state,actor.stockade_guard and air<.001)
+		if (not placed and (landed or (chapter in [1,2,3] and air<.001))) or (bridge_placed and air < .001):
+			actor.settle_on_roof(world.find_world_3d().direct_space_state,actor.stockade_guard and air<.001)
 		if cast_visible and chapter==3: actor.light_from_lantern(night_lamps[0],night_lamps[1])
 		if cast_visible and actor.form in ["knife","captain"] and data["type"]=="hold" and data["state"]=="active":
 			# A moving bind has one point on both blades, including while retreating uphill.
@@ -1447,8 +1630,10 @@ func update_note(note: NoteObject,ms: float) -> void:
 						world.add_child(pebble)
 						projectiles[key]=pebble
 						projectile_origins[key]=actor.bridge_figure.stone_release_position() if actor.form=="thrower" else actor.rig["WristR"].global_position
-					var landing := stage.terrain.curve.sample_baked(stage.terrain.sample_distance(float(shot["time_ms"])))
-					var aim := point(landing)+forward_at(landing.x)*.28+Vector3.UP*1.14
+					var shot_ms := float(shot["time_ms"])
+					var landing := stage.terrain.curve.sample_baked(stage.terrain.sample_distance(shot_ms))
+					var authored_landing := _bridge_runner_position(shot_ms, landing)
+					var aim := (authored_landing if authored_landing.is_finite() else point(landing))+forward_at(landing.x)*.28+Vector3.UP*1.14
 					var guard := stage.player.two_hand_guard()*smoothstep(.58,1.,t)*cast_mix
 					if guard>.002:
 						var edge := hero.traveler.edge_at(.35)
@@ -1475,8 +1660,8 @@ func update_note(note: NoteObject,ms: float) -> void:
 	if note.fighter.painted: note.fighter.paper_root+=original-note.position
 	note.projected_cue=Vector2.INF
 	var badge := note.cue_center()
-	var stamp := point(original+badge)
-	var stamp_screen := area.position+project_actor(original+badge)
+	var stamp := bridge_foot + Vector3.UP * 2. if bridge_placed else point(original+badge)
+	var stamp_screen := project_point(stamp) if bridge_placed else area.position+project_actor(original+badge)
 	if stage.endless_range==Vector2.ZERO and not berth and cast_visible and data["type"]!="parry":
 		var head: Node3D
 		if note.fighter.horse and mounted and mounted.visible and not mounted.paper.visible:

@@ -56,6 +56,8 @@ var saluting: bool:
 	get: return salute_step>=1.
 var stage_fx := false
 
+@export var runner_pose_revision := true
+
 var _state_timer: float = 0.0
 var _slash_dir: String = "right"
 var _slash_alpha: float = 0.0
@@ -69,12 +71,17 @@ var _cut_pose := Vector4.ZERO
 var _cut_weight := 0.
 var _cut_turn := 1.
 var _free_swing := false
+var stroke_id := 0
+var _judged_slash := false
 var _parry_flash: float = 0.0
 var _hurt_flash: float = 0.0
 var _defeat_progress: float = 0.0
 var _defeat_emitted: bool = false
 var stride_phase := 0.0
 var run_drive := .72
+var _runner_motion := false
+var _paint_cycles := 0.
+var _paint_feet := PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
 var run_feet := PackedVector2Array([InkRun.sole(0.),InkRun.sole(.5)])
 var jump_feet := PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
 var ground_angle := 0.0
@@ -88,6 +95,7 @@ var _bamboo_drill := InkRun.Drill.NONE
 
 
 func set_watch_stance(ms: float) -> void:
+	_runner_motion = false
 	stride_phase = .28 + .045*sin(ms*.0024)
 	run_drive = 0.
 	jump_phase = -1.
@@ -129,6 +137,7 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 	var dist := route.sample_distance(ms)
 	footwork_phase=fposmod(dist/InkRun.ADVANCE_CYCLE,1.)
 	run_drive = _drive_at(ms, tempo, rate, route)
+	_runner_motion = runner_pose_revision and salute_step == 0. and _bamboo_drill == InkRun.Drill.NONE and run_drive >= .45 and tempo >= 75. and not GameManager.endless
 	if salute_step>0.:
 		var approach := smoothstep(0.,.55,salute_step)
 		var last_cycle := beat_ms*4./3.
@@ -138,6 +147,7 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 	for i in 2:
 		var phase := fposmod(stride_phase*.25+.5*i,1.)
 		var outline := InkRun.sole(phase,run_drive)
+		var advance_foot := InkRun.advance_sole(fposmod(footwork_phase+.5*i,1.))
 		# In stance the time of the planted sole stays constant as the body passes.
 		var mark_ms := ms+outline.x*cycle_ms/InkRun.CYCLE
 		if is_zero_approx(outline.y) and salute_step == 0.:
@@ -149,8 +159,7 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 				landing_cycle = Conductor.beat_grid.time_at(landing_beat+cycle_beats)-landing
 			var drive := _drive_at(landing,60000.*rate*cycle_beats/landing_cycle,rate,route)
 			mark_ms = landing+InkRun.sole(0.,drive).x*landing_cycle/InkRun.CYCLE
-		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y).lerp(
-			InkRun.advance_sole(fposmod(footwork_phase+.5*i,1.)),footwork_weight)
+		run_feet[i] = Vector2(route.sample_distance(mark_ms)-dist,outline.y).lerp(advance_foot,footwork_weight)
 	if salute_step>0.:
 		# The trailing foot lands first. Its ground mark stays fixed as the hip advances.
 		var to_stop := route.sample_distance(route.song_at_cue(SALUTE_STOP_MS))-dist
@@ -158,6 +167,13 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 		run_feet[1]=run_feet[1].lerp(Vector2(58.+minf(to_stop,14.),0.),smoothstep(.25,.91,salute_step))
 
 	jump_phase=route.jump_phase_at(ms)
+	if _runner_motion:
+		_paint_cycles = dist/InkRun.CYCLE
+		var origin := route.curve.sample_baked(dist)
+		var slope := clampf((route.curve.sample_baked(dist+5.)-route.curve.sample_baked(maxf(0.,dist-5.))).angle(),-.55,.55) if jump_phase < 0. else 0.
+		for i in 2:
+			var sole := InkRun.sole(fposmod(_paint_cycles+.5*i,1.))
+			_paint_feet[i] = (route.curve.sample_baked(dist+sole.x)-origin).rotated(-slope)+Vector2.DOWN*sole.y
 	if jump_phase>=0.:
 		var keys := InkRun.leap_key(jump_phase,InkRun.LEAP_FEET)
 		var span := route._span_at(ms)
@@ -172,8 +188,14 @@ func set_running_motion(ms: float, beat_ms: float, rate: float, route: RouteTerr
 				foot.x=lerpf(foot.x,mark-now_x+(25. if i==0 else -19.),lock)
 				foot.y+=lock*(route.ground_at(plant_ms)-route.ground_at(ms))
 			jump_feet[i]=run_feet[i].lerp(foot,InkRun.leap_weight(jump_phase))
+			if _runner_motion:
+				var airborne := smoothstep(.08,.24,jump_phase)*(1.-smoothstep(.75,.92,jump_phase))
+				var cycling := InkRun.sole(fposmod(_paint_cycles+.5*i,1.))
+				foot += Vector2(cycling.x*.34,cycling.y*.32)*airborne
+				_paint_feet[i] = _paint_feet[i].lerp(foot,InkRun.leap_weight(jump_phase))
 
 func reset() -> void:
+	_runner_motion = false
 	state = ActionState.RUN
 	is_fever = false
 	jump_phase = -1.0
@@ -214,6 +236,13 @@ func set_guard(held: bool) -> void:
 func play_slash(dir: String, free_swing: bool = false) -> void:
 	if state == ActionState.DEFEAT or not CUT_POSES.has(dir):
 		return
+	# 判定回调先于空挥回调时，保留同一次输入已经触发的命中姿势。
+	if free_swing and state==ActionState.SLASH and _slash_dir==dir and _slash_alpha==1. and _judged_slash:
+		return
+	if free_swing and state==ActionState.PARRY and _parry_flash==1.:
+		return
+	stroke_id += 1
+	_judged_slash = not free_swing
 	_free_swing = free_swing or _ready_dir != dir or _cut_weight<.15
 	state = ActionState.SLASH
 	_slash_dir = dir
@@ -249,6 +278,7 @@ func play_frenzy() -> void:
 	if state == ActionState.DEFEAT:
 		return
 	state = ActionState.FRENZY
+	stroke_id += 1
 	_free_swing = false
 	_state_timer = 0.20
 	_slash_alpha = 1.0
@@ -310,7 +340,7 @@ func advance_motion(delta: float) -> void:
 	queue_redraw()
 
 
-func combat_body_pose() -> Vector4:
+func combat_body_pose(painted_run := false) -> Vector4:
 	var pose := InkRun.action_pose(&"guard",.38)*(.40*guard_weight)
 	var shift := 0.
 	if state==ActionState.DEFEAT:
@@ -333,13 +363,18 @@ func combat_body_pose() -> Vector4:
 		var contact := FREE_SWING_CONTACT if _free_swing else PREPARED_SWING_CONTACT
 		var drive := smoothstep(0.,contact,age)*(1.-smoothstep(.28,.79,age))
 		var launch := (1.-smoothstep(0.,contact,age))*(.32 if state==ActionState.FRENZY or _free_swing else 1.)
-		if launch>coil:
-			coil=launch
-			coil_dir=_slash_dir
-		var slash := InkRun.action_pose(&"slash",age)
-		pose+=Vector3(1.03*slash.x-.045*drive,1.10*slash.y-.16*drive,
-			(1.12*slash.z+.20*drive)*_cut_turn)
-		shift+=(.145 if state==ActionState.FRENZY else .19)*drive
+		if painted_run:
+			coil = 0.
+			pose.z += .16*drive*_cut_turn
+			shift += (.038 if jump_phase>=0. else .068)*drive
+		else:
+			if launch>coil:
+				coil=launch
+				coil_dir=_slash_dir
+			var slash := InkRun.action_pose(&"slash",age)
+			pose+=Vector3(1.03*slash.x-.045*drive,1.10*slash.y-.16*drive,
+				(1.12*slash.z+.20*drive)*_cut_turn)
+			shift+=(.145 if state==ActionState.FRENZY else .19)*drive
 	if coil>0.:
 		var turn := -1. if coil_dir=="left" else 1.
 		pose+=Vector3(-.050*coil,.08*coil,-.22*turn*coil)
@@ -365,7 +400,7 @@ func _animate_cut(delta: float) -> void:
 		weight = 1.-smoothstep(.45,.88,age)
 	elif state == ActionState.PARRY:
 		var guard := Vector4(55,143.+rad_to_deg(InkRun.sword_breath(stride_phase*.125)),-75,11)
-		_cut_pose = _cut_pose.lerp(guard,1.-exp(-delta*35.))
+		_cut_pose = InkRun.blend_cut(_cut_pose,guard,1.-exp(-delta*35.))
 		_cut_weight = lerpf(_cut_weight,1.,1.-exp(-delta*37.))
 		return
 	elif state == ActionState.RUN and not dir.is_empty():
@@ -377,11 +412,7 @@ func _animate_cut(delta: float) -> void:
 			target.y+=rad_to_deg(InkRun.sword_breath(stride_phase*.125))*(1.-smoothstep(.70,1.60,swing))
 		var follow := 1.-exp(-delta*63.)
 		if _cut_weight<.012: _cut_pose = target
-		else:
-			_cut_pose.x = lerpf(_cut_pose.x,target.x,follow)
-			_cut_pose.y = lerpf(_cut_pose.y,target.y,follow)
-			_cut_pose.z += rad_to_deg(angle_difference(deg_to_rad(_cut_pose.z),deg_to_rad(target.z)))*follow
-			_cut_pose.w = lerpf(_cut_pose.w,target.w,follow)
+		else: _cut_pose = InkRun.blend_cut(_cut_pose,target,follow)
 		_cut_turn = lerpf(_cut_turn,-1. if dir=="left" else 1.,follow)
 	_cut_weight = lerpf(_cut_weight,weight,1.-exp(-delta*40.))
 
@@ -464,16 +495,22 @@ func _draw() -> void:
 	else:
 		var kneel := smoothstep(.10,.78,_defeat_progress) if state==ActionState.DEFEAT else 0.
 		var recoil := (1.-smoothstep(.02,.48,_defeat_progress)) if state==ActionState.DEFEAT else _hurt_flash
+		var running := _runner_motion and state in [ActionState.RUN,ActionState.SLASH,ActionState.FRENZY]
+		var cycles := _paint_cycles if running else stride_phase*.25
+		var advance := 0. if running else footwork_weight
+		var feet := _paint_feet if running else (jump_feet if leaping else run_feet)
 		var travel := Vector3.ZERO
 		if _bamboo_drill == InkRun.Drill.NONE:
-			travel = InkRun.travel_pose(stride_phase*.25,jump_phase if leaping else -1.,run_drive)*(1.-footwork_weight)
+			travel = InkRun.travel_pose(cycles,jump_phase if leaping else -1.,run_drive)*(1.-advance)
+			if running and not leaping:
+				travel *= 1.-smoothstep(.20,.72,run_drive)*.85
 		var settle := smoothstep(.06,.96,salute_step) if state==ActionState.RUN else 0.
 		var cut := _cut_pose
 		var turn := _cut_turn
 		if settle>0.:
 			cut=cut.lerp(Vector4(-49,26,13,6),maxf(settle,1.-_cut_weight))
 			turn=lerpf(lerpf(1.,_cut_turn,_cut_weight),-1.,settle)
-		var body := combat_body_pose()
+		var body := combat_body_pose(running)
 		var cut_weight := lerpf(_cut_weight,.92,settle)
 		var impact := 0.
 		if _bamboo_drill == InkRun.Drill.LEAF:
@@ -483,10 +520,17 @@ func _draw() -> void:
 			cut_weight = 0.
 		elif _bamboo_drill == InkRun.Drill.CUT:
 			body.w *= .58
-		InkRun.paint(self,stride_phase*.25,ground_angle*(1.-settle) if not leaping else 0.,tint,run_drive,jump_feet if leaping else run_feet,
+		var running_sweep := 0.
+		if running and state in [ActionState.SLASH,ActionState.FRENZY]:
+			running_sweep = cut_weight
+			if _slash_dir == "right":
+				cut = InkRun.runner_sweep(1.-_slash_alpha,FREE_SWING_CONTACT if _free_swing else PREPARED_SWING_CONTACT)
+		elif running and state == ActionState.RUN and _ready_dir == "right":
+			cut = InkRun.RUNNER_SWEEP_COIL
+		InkRun.paint(self,cycles,ground_angle*(1.-settle) if not leaping else 0.,tint,run_drive,feet,
 			cut,cut_weight,turn,jump_phase if leaping else -1.,
-			lerpf(footwork_weight,1.,settle),push_weight,recoil,kneel,
-			Vector4(travel.x,travel.y,travel.z,0.)*(1.-settle)+body,two_hand_guard(),_bamboo_drill,impact)
+			lerpf(advance,1.,settle),push_weight,recoil,kneel,
+			Vector4(travel.x,travel.y,travel.z,0.)*(1.-settle)+body,two_hand_guard(),_bamboo_drill,impact,running,running_sweep)
 	draw_set_transform(Vector2.ZERO)
 	# 挥击刀光
 	if _slash_alpha > .24 and not stage_fx:

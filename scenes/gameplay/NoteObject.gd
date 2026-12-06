@@ -108,6 +108,9 @@ func prepare_archer(shots: Array, route: RouteTerrain) -> void:
 	var right := route.archer_perch(at,(archer.anchor[ValleyPuppet.FOOT_R].x-181.)*.47).y
 	planted_at.y = (left+right)*.5
 	archer.sole_heights = (Vector2(left,right)-Vector2.ONE*planted_at.y)/.47
+	if note_data.has("route_offset"):
+		planted_at = route_point
+		archer.sole_heights = Vector2.ZERO
 	for shot: Dictionary in shots:
 		var launch := float(shot["time_ms"])-ARROW_FLIGHT_MS
 		launches.append(launch)
@@ -156,8 +159,24 @@ func _process(delta: float) -> void:
 			_ring_ink.set_shader_parameter("progress", 0.26 + 0.74*(1.0 - _approach))
 	queue_redraw()
 
+var editor_static := false
+
 func _draw() -> void:
 	if note_data.is_empty() or not visible:
+		return
+	if editor_static:
+		var enemy := str(note_data["enemy_type"])
+		if enemy in ["bamboo", "chase_mark", "farewell"]: return
+		var saved_state: Variant = note_data["state"]
+		var saved_ink := _ink
+		var saved_spatial := spatial_world
+		note_data["state"] = "pending"
+		_ink = 1.0
+		spatial_world = false
+		_enemy(enemy)
+		spatial_world = saved_spatial
+		_ink = saved_ink
+		note_data["state"] = saved_state
 		return
 	var center := cue_center()
 	var kind := str(note_data["type"])

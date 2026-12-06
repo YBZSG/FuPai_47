@@ -124,6 +124,20 @@ func playback_time_ms() -> float:
 	) * 1000.0 + audio_offset_ms
 
 
+func input_time_ms() -> float:
+	# Sample at event delivery, rather than borrowing the previous render frame.
+	# Manual clock/replay and paused transports intentionally keep their exact time.
+	if not is_processing() or not is_playing or is_paused or not _audio_player.playing:
+		return song_time_ms
+	if _endless:
+		var elapsed := _endless.heard_ms() + minf(AudioServer.get_time_since_last_mix(), (Time.get_ticks_usec()-_transport_start_usec)*.000001)*1000. + audio_offset_ms
+		var local_ms := fmod(elapsed, EndlessScore.LENGTH_MS)
+		# The section owner changes on the process tick, not inside an input callback.
+		return maxf(song_time_ms, local_ms) if floori(elapsed/EndlessScore.LENGTH_MS) == _section_index else song_time_ms
+	var sampled := maxf(song_time_ms, maxf(_seek_floor, playback_time_ms()))
+	return minf(sampled, song_length_ms + audio_offset_ms) if song_length_ms > 0 else sampled
+
+
 func _process(delta: float) -> void:
 	if not is_playing or is_paused or not _audio_player.playing:
 		if _beat_pulse > 0.001:

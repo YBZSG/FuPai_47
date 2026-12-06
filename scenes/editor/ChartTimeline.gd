@@ -18,6 +18,23 @@ var selected := -1
 var selected_event := false
 var dragging := false
 var press_x := 0.
+var panning := false
+var pan_start_scroll := 0
+var pan_scroll := 0.
+@onready var scroller := get_parent() as ScrollContainer
+
+func _ready() -> void:
+	focus_mode = Control.FOCUS_CLICK
+
+func shortcut_cancel() -> bool:
+	if dragging:
+		dragging = false
+		return true
+	if panning:
+		panning = false
+		scroller.scroll_horizontal = pan_start_scroll
+		return true
+	return false
 
 func refresh(source: Dictionary) -> void:
 	data = source
@@ -86,7 +103,29 @@ func _draw() -> void:
 	draw_line(Vector2(cursor_x,32),Vector2(cursor_x,430),Color("a03228"),2)
 
 func _gui_input(input: InputEvent) -> void:
+	if input is InputEventKey and input.pressed and not input.echo and input.keycode == KEY_ESCAPE:
+		if shortcut_cancel(): accept_event()
+		return
+	if input is InputEventMouseButton and input.button_index == MOUSE_BUTTON_MIDDLE:
+		if not input.pressed:
+			panning = false
+		elif scroller != null and not dragging:
+			grab_focus()
+			pan_start_scroll = scroller.scroll_horizontal
+			pan_scroll = pan_start_scroll
+			panning = true
+		accept_event()
+		return
+	if input is InputEventMouseMotion and panning:
+		var scrollbar := scroller.get_h_scroll_bar()
+		pan_scroll = clampf(pan_scroll - input.relative.x, 0., maxf(0., scrollbar.max_value - scrollbar.page))
+		scroller.scroll_horizontal = roundi(pan_scroll)
+		accept_event()
+		return
 	if input is InputEventMouseButton and input.button_index == MOUSE_BUTTON_LEFT:
+		if panning:
+			accept_event()
+			return
 		if not input.pressed:
 			if dragging and absf(input.position.x-press_x) > 3.: move_item.emit(selected,selected_event,snap_time(input.position.x))
 			dragging = false

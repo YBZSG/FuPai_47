@@ -15,8 +15,8 @@ config/description="明代抗倭水墨风 2D 节奏动作游戏"
 config/version="0.5.4"
 run/main_scene="res://scenes/loading/Boot.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
-boot_splash/show_image=false
 boot_splash/bg_color=Color(0.9333, 0.902, 0.8392, 1)
+boot_splash/show_image=false
 config/icon="res://assets/art/icon.png"
 
 [autoload]

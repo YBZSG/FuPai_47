@@ -58,6 +58,87 @@ var sun_washes: Array[ShaderMaterial] = []
 var mist_inks: Array[ShaderMaterial] = []
 
 var clip_window := Vector2(-INF, INF)
+var _overview_landscape: Node3D
+var _overview: SceneOverview
+
+
+# Share only the World3D, not the gameplay viewport's active camera or output.
+class SceneOverview extends SubViewport:
+	var _camera := Camera3D.new()
+	var _extent: Vector3
+	var _origin: Vector3
+
+	func _init(shared_world: World3D, bounds: AABB, direction: Vector3, layers: int = 0xFFFFF) -> void:
+		world_3d = shared_world
+		gui_disable_input = true
+		render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var center := bounds.get_center()
+		var basis := Basis.looking_at(direction)
+		var inverse := basis.transposed()
+		for i in 8:
+			_extent = _extent.max((inverse * (bounds.get_endpoint(i) - center)).abs())
+		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		_camera.cull_mask = layers
+		var overview_environment := Environment.new()
+		overview_environment.background_mode = Environment.BG_COLOR
+		overview_environment.background_color = Color("adc8ca")
+		overview_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		overview_environment.ambient_light_color = Color("d2e4e2")
+		overview_environment.ambient_light_energy = 0.42
+		_camera.environment = overview_environment
+		_origin = center + basis.z * (_extent.z + 10.)
+		_camera.transform = Transform3D(basis, _origin)
+		_camera.far = 2. * _extent.z + bounds.size.length() + 10.
+		_camera.current = true
+		add_child(_camera)
+
+	func frame(panel_size: Vector2, zoom: float, pan: Vector2) -> Texture2D:
+		var resolution := panel_size * minf(1., 1600. / maxf(panel_size.x, panel_size.y))
+		size = Vector2i(resolution.round()).max(Vector2i(2, 2))
+		var aspect := float(size.x) / size.y
+		var magnification := clampf(zoom, .25, 4.) if is_finite(zoom) else 1.
+		_camera.size = maxf(1., 2. * maxf(_extent.y, _extent.x / aspect)) * 1.12 / magnification
+		_camera.position = _origin + _camera.basis * Vector3(pan.x, -pan.y, 0.0) * _camera.size
+		render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		return get_texture()
+
+	func ray_at(pixel: Vector2, panel_size: Vector2) -> PackedVector3Array:
+		var at := pixel * Vector2(size) / panel_size
+		var origin := _camera.project_ray_origin(at)
+		return PackedVector3Array([origin, origin + _camera.project_ray_normal(at) * _camera.far])
+
+	func project_to_panel(at: Vector3, panel_size: Vector2) -> Vector2:
+		if _camera.is_position_behind(at): return Vector2.INF
+		return _camera.unproject_position(at) * panel_size / Vector2(size)
+
+	static func scenery_bounds(root: Node3D, exclude: Array[StringName]) -> AABB:
+		var bounds := AABB(root.global_position, Vector3.ZERO)
+		for part: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			if part.mesh == null or not part.visible:
+				continue
+			if exclude.has(part.name) or exclude.has(StringName(str(part.name).get_slice("__", 1))):
+				continue
+			bounds = bounds.merge(part.global_transform * part.get_aabb())
+		return bounds
+
+
+func editor_scene_overview(size: Vector2, camera_zoom: float, pan: Vector2) -> Texture2D:
+	if not is_instance_valid(_overview_landscape) or not size.is_finite() or size.x <= 0.0 or size.y <= 0.0:
+		return null
+	if _overview == null:
+		var bounds := SceneOverview.scenery_bounds(_overview_landscape, [&"InkMountain"])
+		for stone: Vector3 in stones:
+			bounds = bounds.expand(stone)
+		_overview = SceneOverview.new(view.find_world_3d(), bounds, Vector3(-.65,-1.,.15))
+		add_child(_overview)
+	return _overview.frame(size, camera_zoom, pan)
+
+
+func editor_leave_scene_overview() -> void:
+	if _overview != null:
+		_overview.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
 
 func configure(route: RouteTerrain, notes: Array, timeline: PerformanceTimeline = null) -> void:
 	terrain = route
@@ -196,7 +277,7 @@ func configure(route: RouteTerrain, notes: Array, timeline: PerformanceTimeline 
 		planted.z = z0-(landings[i].x-landings[0].x)*.01
 		rock.global_position = planted
 		stones.append(planted)
-	for key: String in ["FarSpur","PavilionIsle","FordPavilion"]:
+	for key: String in ["FarSpur","PavilionIsle","FordPavilion","PavilionRafters","PavilionBank"]:
 		var prop := world.find_child(key,true,false) as Node3D
 		if prop:
 			prop.global_position += Vector3(0.,0.,far_station_shift_z)
@@ -271,6 +352,7 @@ func configure(route: RouteTerrain, notes: Array, timeline: PerformanceTimeline 
 		else:
 			part.material_override = stone_ink
 	world.add_child(slopes)
+	(slopes.get_node("PavilionFootings") as Node3D).global_position += Vector3(0.,0.,far_station_shift_z)
 	var trace := MeshInstance3D.new()
 	trace.mesh = blade
 	var liquid := ShaderMaterial.new()
@@ -340,6 +422,7 @@ func configure(route: RouteTerrain, notes: Array, timeline: PerformanceTimeline 
 	painted_bank.material = paper_ink
 	painted_bank.hide()
 	add_child(painted_bank)
+	_overview_landscape = world.get_node("Landscape")
 
 func _update_water_quality() -> void:
 	_water_surface.set_geometric(GameManager.uses_geometric_water())

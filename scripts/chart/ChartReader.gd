@@ -17,6 +17,19 @@ static func parse(text: String) -> Dictionary:
 	if not errors.is_empty(): return {"errors": errors}
 	return {"errors": [], "document": ChartDocument.new(source)}
 
+static func load_recording(path: String) -> AudioStream:
+	if path.begins_with("res://"):
+		return load(path) as AudioStream if ResourceLoader.exists(path) else null
+	if not FileAccess.file_exists(path): return null
+	match path.get_extension().to_lower():
+		"ogg": return AudioStreamOggVorbis.load_from_file(path)
+		"mp3": return AudioStreamMP3.load_from_file(path)
+		"wav": return AudioStreamWAV.load_from_file(path)
+	return null
+
+static func _valid_bridge_offset(value: Variant) -> bool:
+	return value is Array and value.size() == 2 and number(value[0]) and number(value[1])
+
 static func number(value: Variant) -> bool:
 	return (value is float or value is int) and is_finite(float(value))
 
@@ -31,7 +44,7 @@ static func validate(data: Dictionary) -> Array[String]:
 	if not data.get("song_id") is String or str(data.get("song_id", "")).is_empty(): errors.append("song_id 必填")
 	if not data.get("audio_path") is String:
 		errors.append("audio_path 必填")
-	elif not str(data["audio_path"]).begins_with("procedural:") and (not ResourceLoader.exists(data["audio_path"]) or not load(data["audio_path"]) is AudioStream):
+	elif not str(data["audio_path"]).begins_with("procedural:") and load_recording(str(data["audio_path"])) == null:
 		errors.append("音频资源不存在")
 	if data.has("bar_starts_ms"):
 		var bars: Variant = data["bar_starts_ms"]
@@ -79,6 +92,18 @@ static func validate(data: Dictionary) -> Array[String]:
 				song = float(m[1])
 	if data.has("motion_path"):
 		errors.append_array(ChartMotionPath.validate(data["motion_path"], end))
+	if data.has("bridge_steps"):
+		if data.get("song_id") != "bridge": errors.append("桥面落脚点仅用于桥头行")
+		var steps: Variant = data["bridge_steps"]
+		if not steps is Array:
+			errors.append("桥面落脚点必须为数组")
+		else:
+			var last_step := -1.0
+			for step: Variant in steps:
+				if not step is Dictionary or not number(step.get("time_ms")) or float(step["time_ms"]) <= last_step or float(step["time_ms"]) < 0.0 or float(step["time_ms"]) >= end or not _valid_bridge_offset(step.get("bridge_offset")):
+					errors.append("桥面落脚点需要递增拍点和有效桥面偏移")
+					break
+				last_step = float(step["time_ms"])
 	var previous := -1.0
 	for segment: Variant in data["speed_segments"]:
 		if not segment is Dictionary or not number(segment.get("start_ms")) or not number(segment.get("move_speed")) or not number(segment.get("camera_anchor_x")):
@@ -102,6 +127,9 @@ static func validate(data: Dictionary) -> Array[String]:
 			if errors.is_empty() and float(data["route"][0][0]) != 0: errors.append("路线必须从 0 开始")
 	if not errors.is_empty(): return errors
 	if float(data["speed_segments"][0].get("start_ms", -1)) != 0: errors.append("首速度段必须从 0 开始")
+	if data.has("runner_motion"):
+		errors.append_array(RunnerMotionTrack.validate(data["runner_motion"],data["speed_segments"],end))
+		if data.has("motion_path"): errors.append("空间跑酷路径与旧时间路径只能启用一种")
 	var ids: Dictionary = {}
 	for raw: Variant in data["notes"]:
 		if not raw is Dictionary:
@@ -117,6 +145,12 @@ static func validate(data: Dictionary) -> Array[String]:
 		if kind not in ChartNote.TYPES: errors.append("音符 %d 类型无效" % id)
 		if not number(raw.get("time_ms")) or float(raw.get("time_ms", -1)) < 0: errors.append("音符 %d 时间无效" % id)
 		if not number(raw.get("duration_ms", 0)) or float(raw.get("duration_ms", 0)) < 0: errors.append("音符 %d 时值无效" % id)
+		if raw.has("bridge_offset") and (data.get("song_id") != "bridge" or kind != "note" or not _valid_bridge_offset(raw["bridge_offset"]) or raw.has("route_offset")):
+			errors.append("音符 %d 的桥面偏移无效，不能与二维路线偏移并用" % id)
+		if raw.has("route_offset"):
+			var offset: Variant = raw["route_offset"]
+			if not offset is Array or offset.size() != 2 or not number(offset[0]) or not number(offset[1]):
+				errors.append("音符 %d 的路线偏移需为两个有限数值" % id)
 		if kind in ["note", "hold"] and raw.get("dir") not in ChartNote.DIRECTIONS: errors.append("音符 %d 方向无效" % id)
 		if raw.get("end_note_dir", "") != "" and raw.get("end_note_dir") not in ChartNote.DIRECTIONS: errors.append("音符 %d 尾斩方向无效" % id)
 		if kind == "hold" and float(raw.get("duration_ms", 0)) <= 0: errors.append("长按 %d 需要正时值" % id)
@@ -155,7 +189,7 @@ static func validate(data: Dictionary) -> Array[String]:
 			if not binding is Dictionary:
 				errors.append("演出绑定必须是对象")
 			else:
-				for field: String in ["id", "type", "dir", "time_ms", "duration_ms", "end_note_dir", "sub_hits", "roll_offsets_ms", "volley_offsets_ms", "fever_max_taps", "keep_silver"]:
+				for field: String in ["id", "type", "dir", "time_ms", "duration_ms", "end_note_dir", "sub_hits", "roll_offsets_ms", "volley_offsets_ms", "fever_max_taps", "keep_silver", "route_offset", "bridge_offset"]:
 					if binding.has(field): errors.append("请在音符属性中修改 %s，演出绑定仅设置角色与镜头" % field)
 				if binding.has("portrait_path") and not _portrait_valid(binding["portrait_path"]):
 					errors.append("立绘资源不存在 %s" % binding["portrait_path"])

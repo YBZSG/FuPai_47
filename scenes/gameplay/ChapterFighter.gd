@@ -41,7 +41,7 @@ func _init(chapter: int,data: Dictionary,launch: Vector2,last: bool, encounter_m
 		2: form="thrower" if kind=="archer_volley" else "captain"
 		3: form="knife"
 		4,5:
-			horse=float(data["time_ms"])>=encounter_ms and data["type"]!="parry"
+			horse=not data.has("route_offset") and float(data["time_ms"])>=encounter_ms and data["type"]!="parry"
 			if horse: form="general"
 			elif kind in ["pole","elite"]: form="pole"
 	finale=last and horse

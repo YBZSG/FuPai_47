@@ -47,6 +47,7 @@ const Wayside := preload("res://scenes/gameplay/RouteScenery.gd")
 var scenery: Wayside
 
 var motion_path: ChartMotionPath
+var runner_track: RunnerMotionTrack
 var sample_times := PackedFloat64Array()
 var cue_marks := PackedFloat64Array()
 var song_marks := PackedFloat64Array()
@@ -68,6 +69,8 @@ static func chart_layout(chart: Dictionary, chapter: int) -> Array:
 	return chart.get("route", routes[mini(chapter, 4)])
 
 func build_chart(chart: Dictionary, chapter: int, endless_section := false, scenery_enabled := true) -> void:
+	if chart.has("runner_motion") and not chart.has("motion_path"):
+		runner_track = RunnerMotionTrack.new(chart["runner_motion"],chart["speed_segments"],float(chart["phrases"][-1]["end_ms"]))
 	for mark: Array in chart.get("stage_cues_ms", []):
 		cue_marks.append(mark[0])
 		song_marks.append(mark[1])
@@ -75,7 +78,7 @@ func build_chart(chart: Dictionary, chapter: int, endless_section := false, scen
 	ink_valley = chart.get("stage_profile", chart["song_id"]) == "valley"
 	chapter_style = chapter if not endless_section and Campaign.IDS.find(chart["song_id"]) > 0 else -1
 	var duration := float(chart["phrases"][-1]["end_ms"])
-	build(layout, duration, horizontal_at.bind(chart["speed_segments"]), chart.get("motion_path", []), scenery_enabled)
+	build(layout, duration, horizontal_at.bind(chart["speed_segments"]), chart.get("motion_path", []), scenery_enabled and runner_track == null)
 
 static func horizontal_at(ms: float, segments: Array) -> float:
 	var distance := 0.0
@@ -140,6 +143,11 @@ func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], 
 		sample_times = PackedFloat64Array(motion_path.bake_times(duration_ms, STEP))
 	else:
 		for i in range(ceili(duration_ms/STEP)+1): sample_times.append(minf(i*STEP, duration_ms))
+		if runner_track:
+			for jump: Dictionary in runner_track.jumps:
+				for mark: float in [float(jump["time_ms"]),float(jump["time_ms"])+float(jump["duration_ms"])]:
+					if not sample_times.has(mark): sample_times.append(mark)
+			sample_times.sort()
 		# Keep exact takeoffs and landings when the recording places them between samples.
 		for span: Dictionary in spans:
 			var t := float(span["a"])
@@ -153,6 +161,7 @@ func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], 
 		var u := _ratio(span,time)
 		var ground := lerpf(float(span["y0"]),float(span["y1"]),u)
 		var pos := motion_path.position_at(time) if motion_path else Vector2(float(x_at.call(time)),ground-_arch(u)*float(span["lift"]))
+		if runner_track: pos = runner_track.position_at(time)
 		if not samples.is_empty():
 			length += samples[-1].distance_to(pos)
 		samples.append(pos)
@@ -172,14 +181,17 @@ func sample_distance(ms: float) -> float:
 	return lerpf(distances[next-1], distances[next], weight)
 
 func position_at_time(ms: float) -> Vector2:
+	if runner_track: return runner_track.position_at(ms)
 	return motion_path.position_at(ms) if motion_path else curve.sample_baked(sample_distance(ms))
 
 func _span_at(ms: float) -> Dictionary:
+	if runner_track: return runner_track.span_at(ms)
 	for span: Dictionary in spans:
 		if ms < float(span["b"]): return span
 	return spans.back()
 
 func ground_at(ms: float) -> float:
+	if runner_track: return runner_track.ground_at(ms).y
 	var span := _span_at(ms)
 	if motion_path: return motion_path.position_at(ms).y + _arch(_ratio(span, ms)) * float(span["lift"])
 	return lerpf(float(span["y0"]),float(span["y1"]),_ratio(span,ms))
@@ -196,6 +208,7 @@ func flight_at(ms: float) -> float:
 	return _arch(phase) if phase >= 0 else 0.0
 
 func jump_phase_at(ms: float) -> float:
+	if runner_track: return runner_track.jump_phase_at(ms)
 	var span := _span_at(ms)
 	return _ratio(span,ms) if float(span["lift"]) > 0 else -1.0
 
@@ -396,10 +409,12 @@ func _draw_bamboo(plant: Dictionary, id: int) -> void:
 
 
 
+var editor_overview := false
+
 func _draw() -> void:
 	if samples.is_empty(): return
 	var cam := get_viewport().get_camera_2d()
-	var viewport_size := get_viewport_rect().size
+	var viewport_size := get_viewport_rect().size / cam.zoom
 	var left := cam.get_screen_center_position().x - viewport_size.x*0.5 - 420
 	var right := left + viewport_size.x + 840
 	var bottom := cam.get_screen_center_position().y + viewport_size.y*0.5 + 260
@@ -432,6 +447,8 @@ func _draw() -> void:
 		var b := soil[i+1]
 		if b.x<left or a.x>right: continue
 		if a.x>=quay_end.x: continue
+		if editor_overview and cam.zoom.x < 0.3:
+			bottom = maxf(a.y, b.y) + 150.0
 		if bridge_water.has(a.x):
 			# Leave the painted river visible through the arches. The bank falls away at either abutment.
 			var first := i==0 or not bridge_water.has(soil[i-1].x)

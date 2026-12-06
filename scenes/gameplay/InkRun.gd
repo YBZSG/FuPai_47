@@ -30,6 +30,14 @@ const UNDERPAINT_OFFSET := {"coat": Vector2(-172,65), "thigh": Vector2(119,0)}
 # Sixteen evenly spaced poses. Columns are toe x/y, shoe pitch (radians),
 # pelvis y, upper arm and forearm angle away from vertical (degrees).
 const CYCLE_DATA := preload("res://assets/art/traveler_run_cycle.json")
+# 落脚、承重、蹬离和腾空共用步态相位；另一侧相隔半周期。
+# 各列为髋高、躯干前倾弧度，以及上臂和前臂角度。
+const RUNNER_STEP_KEYS: Array[Vector4] = [
+	Vector4(-76,.30,-29,22), Vector4(-72,.31,-20,36), Vector4(-71,.34,-8,55),
+	Vector4(-76,.39,9,75), Vector4(-80,.37,21,82), Vector4(-78,.32,25,78),
+	Vector4(-74,.31,8,58), Vector4(-76,.32,-21,32), Vector4(-80,.38,-35,14),
+]
+const RUNNER_STEP_PHASES: Array[float] = [0.,.065,.13,STANCE,.34,.5,.63,.5+STANCE,.84]
 static var pieces: Dictionary[String,ArrayMesh] = {}
 
 static func _prepare() -> void:
@@ -171,6 +179,11 @@ static func cut_angles(dir: String, swing: float) -> Vector4:
 	var index := mini(2,floori(swing))
 	return Vector4(keys[index]).lerp(keys[index+1],smoothstep(0.,1.,swing-index))
 
+static func blend_cut(from: Vector4, to: Vector4, weight: float) -> Vector4:
+	var pose := from.lerp(to,weight)
+	pose.z = from.z + wrapf(to.z-from.z,-180.,180.)*weight
+	return pose
+
 
 static func torso_lean(phase: float,slope: float,drive: float) -> float:
 	var extension := .5+.5*cos((phase-.345)*TAU*2.)
@@ -227,9 +240,28 @@ static func leap_key(p: float, keys: Array[Vector4]) -> Vector4:
 	var m1 := (keys[ahead]-keys[i])*(width/float(LEAP_PHASE[ahead]-LEAP_PHASE[i]))
 	return keys[i].lerp(keys[i+1],u*u*(3.-2.*u))+m0*(u*(1.-u)*(1.-u))-m1*(u*u*(1.-u))
 
+# 横斩四元组：上臂、前臂、刀身、躯干角度。先定接触剪影，再安排前后帧。
+const RUNNER_SWEEP_COIL := Vector4(-35,65,-150,14)
+const RUNNER_SWEEP_CONTACT := Vector4(71,95,-8,26)
+const RUNNER_SWEEP_FOLLOW := Vector4(54,72,28,30)
+
+static func runner_sweep(age: float, contact: float) -> Vector4:
+	if age <= contact:
+		return RUNNER_SWEEP_COIL.lerp(RUNNER_SWEEP_CONTACT,smoothstep(0.,contact,age))
+	return RUNNER_SWEEP_CONTACT.lerp(RUNNER_SWEEP_FOLLOW,smoothstep(contact,.51,age))
+
+
+static func runner_step(phase: float) -> Vector4:
+	phase = fposmod(phase,1.)
+	var index := clampi(RUNNER_STEP_PHASES.bsearch(phase)-1,0,RUNNER_STEP_KEYS.size()-1)
+	var next := (index+1)%RUNNER_STEP_KEYS.size()
+	var t := smoothstep(RUNNER_STEP_PHASES[index],1. if next==0 else RUNNER_STEP_PHASES[next],phase)
+	return RUNNER_STEP_KEYS[index].lerp(RUNNER_STEP_KEYS[next],t)
+
+
 static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, drive: float, feet: PackedVector2Array,
 		cut: Vector4 = Vector4.ZERO, weight: float = 0., turn: float = 0., air: float = -1., advance: float = 0., push: float = 0.,
-		recoil: float = 0., kneel: float = 0., action: Vector4 = Vector4.ZERO, guard: float = 0., drill: Drill = Drill.NONE, impact := 0.) -> void:
+		recoil: float = 0., kneel: float = 0., action: Vector4 = Vector4.ZERO, guard: float = 0., drill: Drill = Drill.NONE, impact := 0., runner := false, running_sweep := 0.) -> void:
 	if pieces.is_empty(): _prepare()
 	var phase := fposmod(cycles,1.)
 	var other := fposmod(phase+.5,1.)
@@ -243,6 +275,15 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	var far_pitch := shoe_pitch(other,drive)*(1.-advance)
 	var arm := arm_angles(phase,drive)
 	var off_arm := arm_angles(other,drive)
+	if runner:
+		var step := runner_step(phase)
+		var opposite := runner_step(other)
+		var blend := smoothstep(.20,.72,drive)*(1.-advance)
+		hip.y = lerpf(hip.y,step.x,blend)
+		lean = lerp_angle(lean,step.y-slope*.78,blend)
+		# 持刀侧少摆，腾出前膝和衣摆之间的空间。
+		arm = arm.lerp(Vector2(deg_to_rad(step.z*.52-7.),deg_to_rad(46.+(step.w-46.)*.46)),blend)
+		off_arm = off_arm.lerp(Vector2(deg_to_rad(opposite.z),deg_to_rad(opposite.w)),blend)
 	var in_flight := 0.
 	if air>=0.:
 		in_flight = leap_weight(air)
@@ -254,6 +295,15 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 		lean=lerp_angle(lean,body_key.y,in_flight)
 		arm=arm.lerp(Vector2(arms.x,arms.y),in_flight)
 		off_arm=off_arm.lerp(Vector2(arms.z,arms.w),in_flight)
+	var running_brace := 0.
+	if running_sweep>0.:
+		var near_support := (1.-smoothstep(STANCE*.62,STANCE,phase))*smoothstep(0.,.045,phase)
+		var far_support := (1.-smoothstep(STANCE*.62,STANCE,other))*smoothstep(0.,.045,other)
+		var support_weight := (1.-in_flight)*running_sweep
+		running_brace = (near_support-far_support)*support_weight
+		hip.x += clampf(near_foot.x,-22.,22.)*near_support*support_weight*.22
+		hip.x += clampf(far_foot.x,-22.,22.)*far_support*support_weight*.22
+		hip.y += 3.*(near_support+far_support)*support_weight
 	var planted := drill != Drill.NONE
 	if planted:
 		near_pitch = 0.
@@ -262,7 +312,8 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 		lean = .055
 		arm = Vector2(-.35,.60)
 		off_arm = Vector2(.26,.46)
-	lean = lerp_angle(lean,deg_to_rad(cut.w)*(.62 if planted else 1.),weight)
+	var cut_lean := deg_to_rad(cut.w)*(.62 if planted else 1.)
+	lean = lerp_angle(lean,cut_lean,weight*(.45 if runner else 1.))
 	var pressure := sin(TAU*(phase*2.-.12))
 	lean=lerp_angle(lean,.39+.035*pressure,push)
 	# Recoil travels through the planted pelvis and rib cage. Both shoes keep
@@ -285,7 +336,8 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	var neck := body*NECK
 	var far := tint*Color(.68,.70,.68)
 	canvas.draw_set_transform(Vector2.ZERO,slope)
-	off_arm=off_arm.lerp(Vector2(-turn*.83,-turn*.37),weight)+Vector2(-.44,-.20)*action.z
+	off_arm=off_arm.lerp(Vector2(-turn*.83,-turn*.37),maxf(0.,weight-running_sweep))+Vector2(-.44,-.20)*action.z
+	off_arm=off_arm.lerp(Vector2(-.40+.22*running_brace,.48-.18*running_brace),running_sweep*.65)
 	off_arm=off_arm.lerp(Vector2(.67+.05*pressure,1.53),push)
 	off_arm=off_arm.lerp(Vector2(-.43,.60),recoil).lerp(Vector2(.27,.42),kneel)
 	arm = Vector2(lerp_angle(arm.x,deg_to_rad(cut.x),weight),lerp_angle(arm.y,deg_to_rad(cut.y),weight))

@@ -26,13 +26,7 @@ func _ready() -> void:
 	var automatic := _fever_button("自动", true)
 	fever_choice.add_child(manual)
 	fever_choice.add_child(automatic)
-	var update_fever := func(enabled: bool) -> void:
-		manual.set_pressed_no_signal(not enabled)
-		automatic.set_pressed_no_signal(enabled)
-		manual.add_theme_color_override("font_color", Layout.TEXT if enabled else Layout.PAPER)
-		automatic.add_theme_color_override("font_color", Layout.PAPER if enabled else Layout.TEXT)
-		manual.add_theme_color_override("font_focus_color", Layout.TEXT if enabled else Layout.PAPER)
-		automatic.add_theme_color_override("font_focus_color", Layout.PAPER if enabled else Layout.TEXT)
+	var update_fever := _update_fever.bind(manual, automatic)
 	GameManager.auto_fever_changed.connect(update_fever)
 	update_fever.call(GameManager.auto_fever)
 	_add_row(left, "斩意", fever_choice)
@@ -58,6 +52,15 @@ func _ready() -> void:
 
 	_add_audio(right)
 	difficulty.grab_focus()
+
+
+func _update_fever(enabled: bool, manual: Button, automatic: Button) -> void:
+	manual.set_pressed_no_signal(not enabled)
+	automatic.set_pressed_no_signal(enabled)
+	manual.add_theme_color_override("font_color", Layout.TEXT if enabled else Layout.PAPER)
+	automatic.add_theme_color_override("font_color", Layout.PAPER if enabled else Layout.TEXT)
+	manual.add_theme_color_override("font_focus_color", Layout.TEXT if enabled else Layout.PAPER)
+	automatic.add_theme_color_override("font_focus_color", Layout.PAPER if enabled else Layout.TEXT)
 
 
 func _add_audio(right: VBoxContainer) -> void:

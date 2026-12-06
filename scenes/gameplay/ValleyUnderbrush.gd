@@ -16,11 +16,14 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var cam := get_viewport().get_camera_2d()
-	var vp := get_viewport_rect().size
-	var bottom_left := cam.get_screen_center_position() + Vector2(-vp.x, vp.y) * 0.5
+	if not cam: return
+	var vp := get_viewport_rect().size / cam.zoom
+	var center := cam.get_screen_center_position()
+	var bottom_left := center + Vector2(-vp.x, vp.y) * 0.5
 	var band_height := lerpf(345.0,285.0,creek)
 	var dip := smoothstep(110.0, 610.0, clearance) * 300.0
-	wind.set_shader_parameter("field_start", travel * 1.49 / FIELD_WIDTH)
+	var origin := (center.x-cam.offset.x)*(1.-1.49)
+	wind.set_shader_parameter("field_start", (bottom_left.x-origin) / FIELD_WIDTH)
 	wind.set_shader_parameter("field_width", vp.x / FIELD_WIDTH)
 	wind.set_shader_parameter("wind_phase", clock_ms * 0.0013)
 	var band := Rect2(bottom_left + Vector2(0, 32.0 + dip - band_height), Vector2(vp.x, band_height))

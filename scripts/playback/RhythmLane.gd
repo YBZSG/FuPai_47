@@ -29,7 +29,7 @@ func set_time(ms: float, performer_position: Vector2, lead_ms: float = 900.0) ->
 	queue_redraw()
 
 func target_position() -> Vector2:
-	return layout.target(performer)
+	return layout.target(performer,JudgementLayout.direction_at(route,now_ms))
 
 func position_for_time(event_ms: float) -> Vector2:
 	return layout.note_position(event_ms,now_ms,route,performer)

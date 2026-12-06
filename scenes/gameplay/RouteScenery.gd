@@ -119,9 +119,15 @@ func populate(route: RouteTerrain, style: int) -> void:
 func _bank_height(x: float) -> float:
 	return terrain.soil_height(x)-68.+11.*sin(x*.0031)+4.*sin(x*.011)
 
+func _plane_origin(view: Rect2, rate: float) -> float:
+	var camera := get_viewport().get_camera_2d()
+	return (view.get_center().x-camera.offset.x)*(1.-rate)
+
 func _draw() -> void:
-	var size := get_viewport_rect().size
-	var center := get_viewport().get_camera_2d().get_screen_center_position()
+	var camera := get_viewport().get_camera_2d()
+	if not camera: return
+	var size := get_viewport_rect().size / camera.zoom
+	var center := camera.get_screen_center_position()
 	var view := Rect2(center-size*.5,size)
 	draw_sites(self,view,false)
 	draw_banks(view)
@@ -129,7 +135,7 @@ func _draw() -> void:
 # The long bank and the buildings share a depth plane. Its crest covers their footings.
 func draw_banks(view: Rect2) -> void:
 	var row := mini(chapter-1,3)*.25+.003
-	var origin := view.get_center().x*(1.-MID_RATE)
+	var origin := _plane_origin(view,MID_RATE)
 	var tint: Color = MID_INKS[chapter]
 	var shades := PackedColorArray([tint,tint,tint.darkened(.16),tint.darkened(.16)])
 	for bank in banks:
@@ -157,10 +163,10 @@ func draw_banks(view: Rect2) -> void:
 				Vector2(ua,row+.23)]),RouteTerrain.ROAD_SURFACES)
 
 func draw_sites(canvas: CanvasItem, view: Rect2, foreground: bool) -> void:
-	var center := view.get_center()
 	var rate := NEAR_RATE if foreground else MID_RATE
+	var origin := _plane_origin(view,rate)
 	for site: Dictionary in (near if foreground else middle):
-		var x := center.x+(float(site["x"])-center.x)*rate
+		var x := origin+float(site["x"])*rate
 		var width := float(site["width"])
 		if x + width*.83 < view.position.x or x - width*.83 > view.end.x: continue
 		var motif := int(site["motif"])
@@ -191,16 +197,16 @@ func draw_near_bank(route: RouteTerrain, view: Rect2) -> void:
 	var height := width*source.size.y/source.size.x * 1.38
 	var overlap := 110.
 	var repeat_width := width-overlap
-	var center_x := view.get_center().x
-	var first := floori((center_x*BANK_RATE-view.size.x*.5-overlap)/repeat_width)
-	var last := floori((center_x*BANK_RATE+view.size.x*.5)/repeat_width)
+	var origin := _plane_origin(view,BANK_RATE)
+	var first := floori((view.position.x-origin-overlap)/repeat_width)
+	var last := floori((view.end.x-origin)/repeat_width)
 	var y := view.end.y+16.
 	var tex_size := BANKS.get_size()
 	var uv := Rect2(source.position/tex_size,source.size/tex_size)
 	var seam_u := uv.position.x+uv.size.x*overlap/width
 	var ink: Color = NEAR_INKS[chapter]
 	for tile in range(first,last+1):
-		var x := center_x+tile*repeat_width-center_x*BANK_RATE
+		var x := origin+tile*repeat_width
 		var top := Vector2(x,y-height)
 		route.draw_primitive(PackedVector2Array([top,top+Vector2(overlap,0.),Vector2(x+overlap,y),Vector2(x,y)]),
 			PackedColorArray([Color(ink,0.),ink,ink,Color(ink,0.)]),PackedVector2Array([uv.position,

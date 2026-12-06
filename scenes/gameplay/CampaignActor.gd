@@ -40,6 +40,7 @@ var pigment := ShaderMaterial.new()
 var inks: Array[ShaderMaterial] = []
 var blade := ImmediateMesh.new()
 var strokes: Array[Dictionary] = []
+var _hero_stroke_id := -1
 var tailored_cloth: CreekCloth
 var leg_skin: FigureSkin
 var sole_samples: Dictionary[String,PackedVector4Array] = {}
@@ -171,6 +172,9 @@ func hero_pose(ms: float, actor: Player) -> void:
 
 func finish_hero_pose(ms: float,actor: Player) -> void:
 	traveler.follow_pose(ms)
+	if actor.stroke_id != _hero_stroke_id:
+		strokes.clear()
+		_hero_stroke_id = actor.stroke_id
 	trail(ms,rig["Dao"].visible and actor._cut_weight>.45 and actor.state in [Player.ActionState.SLASH,Player.ActionState.FRENZY],actor.is_fever)
 
 func finish_dressed_pose(ms: float) -> void:
@@ -724,8 +728,9 @@ func place_hand(suffix: String,target: Vector3,bend_hint: Vector3=Vector3.ZERO) 
 	FigureSkin.place_hand(self,rig,suffix,target,bend)
 
 func trail(ms: float,active: bool,gold: bool) -> void:
+	if not strokes.is_empty() and ms<float(strokes[-1]["ms"]): strokes.clear()
 	while not strokes.is_empty() and (ms<float(strokes[0]["ms"]) or ms-float(strokes[0]["ms"])>100.): strokes.pop_front()
-	if active:
+	if active and (strokes.is_empty() or ms>float(strokes[-1]["ms"])):
 		var sword := rig["SwordGrip"]
 		var tip := traveler.cutting_edge[-1] if traveler else Vector3(.025,0,-(.64 if form=="knife" else .98))
 		var base := traveler.edge_at(.20) if traveler else Vector3(0,0,-.20)

@@ -237,10 +237,12 @@ func play_chapter(index: int, infinite: bool = false, with_story: bool = false) 
 	reset_endless_runtime()
 	practice_phrase = -1
 	furthest_phrase = 0
-	current_chart_path = "res://data/charts/endless_chasing_boat.json" if infinite else Campaign.path_for(chapter)
+	current_chart_path = "res://data/charts/endless_chasing_boat.json" if infinite else Campaign.playable_path_for(chapter)
 	SceneLoader.open("res://scenes/gameplay/EndlessStage.tscn" if infinite else "res://scenes/gameplay/GameStage.tscn", Campaign.landscape_path(chapter))
 
 func preview_chart(session: Dictionary) -> void:
+	practice_phrase = -1
+	endless = false
 	editor_session = session
 	editor_session["previous_chapter"] = chapter
 	chapter = maxi(0, Campaign.IDS.find(session["chart"]["song_id"]))

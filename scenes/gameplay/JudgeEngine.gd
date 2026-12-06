@@ -17,6 +17,7 @@ signal parry_deflected(note_id: int, shot_index: int)
 signal boat_position_changed(tier: int, max_tier: int, rope_charges: int, rope_qte_left_ms: float)
 signal villager_rescued(total_rescued: int, label: String, is_optional: bool)
 signal chase_moved(action: String, direction: String, time_ms: float)
+signal timing_judged(note_id: int, offset_ms: float, result: String)
 
 const MAX_HP: float = 100.0
 const MAX_FEVER: float = 100.0
@@ -57,6 +58,11 @@ var rope_qte_end_ms: float = 0.0
 var rope_beat_ms: float = 0.0
 var rescued_count: int = 0
 var last_missed_rescue_hint: String = ""
+var last_timing_note_id := -1
+var last_timing_offset_ms := 0.0
+var assisted_count := 0
+var allow_fever_assist := false
+var training_mode := false
 var chase_returning := false
 var _regained_lead := false
 var _tier_invuln_until_ms: float = -1.0
@@ -96,6 +102,9 @@ func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> vo
 	endless_pier_changed()
 	rescued_count = 0
 	last_missed_rescue_hint = ""
+	last_timing_note_id = -1
+	last_timing_offset_ms = 0.
+	assisted_count = 0
 	_tier_invuln_until_ms = -1.0
 	if GameManager.endless:
 		hp = float(boat_tier) / float(MAX_BOAT_TIER) * MAX_HP
@@ -256,6 +265,7 @@ func _build_runtime_note(raw: Dictionary) -> Dictionary:
 	}
 
 	if raw.has("portrait_path"): item["portrait_path"] = raw["portrait_path"]
+	if raw.has("route_offset"): item["route_offset"] = raw["route_offset"]
 
 	# Parry 弹列：将 duration_ms 均分为 4 发来弹
 	if note_type == "parry":
@@ -347,7 +357,7 @@ func _update_notes(now_ms: float) -> void:
 		var ntype: String = str(note["type"])
 
 		# Fever 期间将尚未结束的 Slash 自动转化为金色狂斩 (frenzy)
-		if is_fever_active and ntype == "slash" and not note["keep_silver"]:
+		if is_fever_active and ntype == "slash" and not note["keep_silver"] and (allow_fever_assist or not note["roll_offsets_ms"].is_empty()):
 			var start_t: float = float(note["time_ms"])
 			if now_ms >= start_t - 1200.0:
 				note["type"] = "frenzy"
@@ -374,7 +384,7 @@ func _update_notes(now_ms: float) -> void:
 					good_count += 1
 					judgement_made.emit(int(note["id"]), "parry", "架住 · 保位", "parry", str(note["dir"]))
 					note_updated.emit(note)
-				elif is_fever_active and rescue_role.is_empty() and action.is_empty() and now_ms > t + good_win:
+				elif allow_fever_assist and is_fever_active and rescue_role.is_empty() and action.is_empty() and now_ms > t + good_win:
 					note["state"] = "completed"
 					_fever_assist(note, 500., "斩意代击")
 				elif now_ms > t + good_win:
@@ -400,6 +410,7 @@ func _update_notes(now_ms: float) -> void:
 
 
 func _fever_assist(note: Dictionary, points: float, caption: String) -> void:
+	assisted_count += 1
 	if GameManager.endless:
 		good_count += 1
 		if GameManager.has_endless_mod("strict_combo"): combo = 0
@@ -416,7 +427,7 @@ func _update_hold_note(note: Dictionary, now_ms: float, good_win: float) -> void
 	var nid: int = int(note["id"])
 
 	if state == "pending":
-		if is_fever_active and now_ms > start_t + good_win:
+		if allow_fever_assist and is_fever_active and now_ms > start_t + good_win:
 			note["state"] = "completed"
 			_fever_assist(note, 500.0 + float(note["duration_ms"]) * 0.25, "斩意代推")
 		elif now_ms > start_t + good_win:
@@ -478,38 +489,28 @@ func _update_parry_note(note: Dictionary, now_ms: float, good_win: float) -> voi
 			continue
 
 		var shot_t: float = float(shot["time_ms"])
-		if now_ms < shot_t - 45.0:
+		if now_ms < shot_t:
 			all_done = false
 			continue
 
 		# Fever 期间刀光自动承接
-		if is_fever_active and not GameManager.endless:
+		if allow_fever_assist and is_fever_active and not GameManager.endless:
 			shot["state"] = "parried"
+			assisted_count += 1
 			_on_parry_shot_success(note, i, now_ms)
 			continue
 
-		var p_tid: int = int(note["parry_touch_id"])
-		var holding_ok: bool = false
-
-		if p_tid != -1:
-			if _touch_input.is_pointer_down(p_tid):
-				holding_ok = true
-			else:
-				# 中途松手
-				note["parry_touch_id"] = -1
-				p_tid = -1
-
-		if not holding_ok:
-			var valid_tid: int = _touch_input.has_valid_parry_hold(now_ms)
-			if valid_tid != -1:
-				note["parry_touch_id"] = valid_tid
-				_touch_input.mark_parry_engaged(valid_tid)
-				holding_ok = true
+		var deadline := shot_t + minf(good_win * .65, 80.)
+		var valid_tid := _touch_input.parry_pointer_between(shot_t, minf(now_ms, deadline))
+		var holding_ok := valid_tid != -1
+		if holding_ok:
+			note["parry_touch_id"] = valid_tid
+			_touch_input.mark_parry_engaged(valid_tid)
 
 		if holding_ok:
 			shot["state"] = "parried"
 			_on_parry_shot_success(note, i, now_ms)
-		elif is_fever_active:
+		elif allow_fever_assist and is_fever_active:
 			shot["state"] = "parried"
 			_fever_assist(note, 175., "斩意代挡")
 			parry_deflected.emit(nid, i)
@@ -611,70 +612,22 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 			note_updated.emit(note)
 			return
 
-	# 1. 优先检查 Hold 尾判（支持续滑或抬手重滑）
-	for note: Dictionary in notes:
-		if str(note["type"]) != "hold":
-			continue
-		if str(note["state"]) != "active":
-			continue
-		var end_dir: String = str(note["end_note_dir"])
-		if end_dir == "" or str(note["end_note_state"]) != "pending":
-			continue
-		var end_t: float = float(note["time_ms"]) + float(note["duration_ms"])
-		var diff: float = absf(now_ms - end_t)
-		if diff <= good_win:
-			var nid: int = int(note["id"])
-			note["hold_body_done"] = true
-			hold_state_changed.emit(false, "")
-			_touch_input.release_hold_owner(nid)
-			_active_hold_note_id = -1
-			if dir == end_dir:
-				note["end_note_state"] = "hit"
-				note["state"] = "completed"
-				_apply_hit(nid, diff, 500.0, "hold", dir, "收刀斩", now_ms)
-			else:
-				note["end_note_state"] = "missed"
-				note["state"] = "completed"
-				_apply_miss(nid, "方向错误", "hold", end_dir, 10.0, now_ms)
-			note_updated.emit(note)
-			return
-
-	# 如果是 Hold 续滑但未命中尾判，不误触发其他音符
-	if is_continue_swipe:
-		return
-
-	# 2. 查找时间窗内最近的待判定目标（note / hold 起点 / slash 子拍）
-	var best_kind: String = ""
-	var best_note: Dictionary = {}
-	var best_sub: Dictionary = {}
-	var best_diff: float = good_win + 1.0
-
-	for note: Dictionary in notes:
-		var state: String = str(note["state"])
-		if state == "completed" or state == "missed":
-			continue
-		var ntype: String = str(note["type"])
-
-		if (ntype == "note" or ntype == "hold") and state == "pending":
-			var diff: float = absf(now_ms - float(note["time_ms"]))
-			if diff <= good_win and diff < best_diff:
-				best_diff = diff
-				best_kind = ntype
-				best_note = note
-		elif ntype == "slash":
-			var subs: Array = note["sub_hits"] as Array
-			for sub_var: Variant in subs:
-				var sub: Dictionary = sub_var as Dictionary
-				if str(sub["state"]) != "pending":
-					continue
-				var s_diff: float = absf(now_ms - float(sub["time_ms"]))
-				if s_diff <= good_win and s_diff < best_diff:
-					best_diff = s_diff
-					best_kind = "slash"
-					best_note = note
-					best_sub = sub
-
-	if best_kind == "":
+	var selected := RhythmJudgeRules.select(notes, dir, now_ms, good_win, is_continue_swipe)
+	if selected.is_empty(): return
+	var best_kind: String = selected["kind"]
+	var best_note: Dictionary = selected["note"]
+	var best_sub: Dictionary = selected["sub"]
+	var best_diff: float = selected["error_ms"]
+	if best_kind == "tail":
+		var nid := int(best_note["id"])
+		best_note["hold_body_done"] = true
+		best_note["end_note_state"] = "hit"
+		best_note["state"] = "completed"
+		hold_state_changed.emit(false, "")
+		_touch_input.release_hold_owner(nid)
+		_active_hold_note_id = -1
+		_apply_hit(nid, best_diff, 500., "hold", dir, "收刀斩", now_ms)
+		note_updated.emit(best_note)
 		return
 
 	var target_id: int = int(best_note["id"])
@@ -695,7 +648,7 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 			elif action in ["vault", "board"]:
 				chase_moved.emit(action, dir, now_ms)
 				detail_text = "跃栏" if action == "vault" else "上船"
-			elif action == "counter" and best_diff <= GameManager.get_perfect_window_ms():
+			elif action == "counter" and absf(best_diff) <= GameManager.get_perfect_window_ms():
 				_shift_boat_position(1)
 				chase_moved.emit(action, dir, now_ms)
 			_apply_hit(target_id, best_diff, 1000.0, "note", dir, detail_text, now_ms)
@@ -834,14 +787,17 @@ func _apply_hit(
 	detail: String,
 	now_ms: float
 ) -> void:
-	var perfect := is_fever_active or error_ms <= GameManager.get_perfect_window_ms()
+	last_timing_note_id = note_id
+	last_timing_offset_ms = error_ms
+	var perfect := absf(error_ms) <= GameManager.get_perfect_window_ms()
+	timing_judged.emit(note_id, error_ms, "perfect" if perfect else "good")
 	if not perfect and GameManager.has_endless_mod("strict_combo"):
 		combo = 0
 	else:
 		combo += 1
 		max_combo = maxi(max_combo, combo)
 	if perfect:
-		var has_wind_help := not is_fever_active and error_ms > GameManager.get_base_perfect_window_ms()
+		var has_wind_help := absf(error_ms) > GameManager.get_base_perfect_window_ms()
 		perfect_count += 1
 		_add_score(base_score, 1.0)
 		_add_fever(5.0, now_ms)
@@ -900,7 +856,7 @@ func _apply_miss(
 			player_defeated.emit()
 		return
 
-	if base_damage > 0.0 and (bypass_invuln or now_ms >= _invincible_until_ms):
+	if not training_mode and base_damage > 0.0 and (bypass_invuln or now_ms >= _invincible_until_ms):
 		var actual_dmg: float = base_damage * GameManager.get_damage_multiplier()
 		if GameManager.has_art(2) and not shield_used:
 			shield_used = true

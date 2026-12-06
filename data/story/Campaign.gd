@@ -51,6 +51,21 @@ static func chart(path: String) -> Dictionary:
 static func path_for(chapter: int) -> String:
 	return "res://data/charts/%s.json" % IDS[chapter]
 
+static func arranged_path_for(chapter: int) -> String:
+	return "user://chapter_charts/%s.json" % IDS[chapter]
+
+static func playable_path_for(chapter: int) -> String:
+	var path := arranged_path_for(chapter)
+	if FileAccess.file_exists(path):
+		var result := ChartReader.read(path)
+		if result["errors"].is_empty() and accepts_arrangement(result["document"].data, chapter):
+			return path
+		push_warning("第 %d 关的本机谱面不可用，已载入内置谱面。" % (chapter + 1))
+	return path_for(chapter)
+
+static func accepts_arrangement(data: Dictionary, chapter: int) -> bool:
+	return data.get("song_id") == IDS[chapter] and data.get("stage_profile", IDS[chapter]) == IDS[chapter] and not data.has("runner_motion")
+
 static func landscape_path(chapter: int) -> String:
 	if chapter == 0:
 		return "res://assets/art/story/bamboo_path.png"
