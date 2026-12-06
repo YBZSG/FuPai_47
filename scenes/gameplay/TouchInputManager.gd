@@ -41,6 +41,7 @@ func _process(_delta: float) -> void:
 	if not input_enabled or not Conductor.is_playing or Conductor.is_paused:
 		return
 	flush_releases()
+	if not GameManager.assist_mode and _guard_down: _sync_guard()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -75,7 +76,7 @@ func _input(event: InputEvent) -> void:
 	if key.echo: return
 	if key.pressed and not _pointers.has(id):
 		var event_ms := Conductor.input_time_ms()
-		_press(id, Vector2.ZERO, true, code != KEY_SPACE, event_ms)
+		_press(id, Vector2.ZERO, GameManager.assist_mode or code == KEY_SPACE, code != KEY_SPACE, event_ms)
 		if code != KEY_SPACE: swipe_detected.emit(id,direction,false,event_ms)
 		_sync_guard()
 	elif not key.pressed and _pointers.has(id):
@@ -181,8 +182,13 @@ func has_valid_parry_hold(now_ms: float) -> int:
 	for key: Variant in _pointers.keys():
 		var tid: int = int(key)
 		var ptr: Dictionary = _pointers[tid] as Dictionary
-		if bool(ptr["can_parry"]) and float(ptr["press_time_ms"]) <= now_ms:
-			return tid
+		if not ptr.can_parry or float(ptr.press_time_ms) > now_ms: continue
+		if not GameManager.assist_mode:
+			if int(ptr.hold_owner_id) != -1: continue
+			if not ptr.parry_engaged and now_ms - float(ptr.press_time_ms) > PARRY_PREHOLD_MAX_MS:
+				ptr.parry_expired = true
+				continue
+		return tid
 	return -1
 
 

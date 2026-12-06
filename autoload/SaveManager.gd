@@ -68,6 +68,8 @@ func load_data() -> void:
 		return
 	var data: Dictionary = parsed as Dictionary
 	has_story = bool(data.get("has_story", false))
+	GameManager.assist_mode = bool(data.get("assist_mode", false))
+	GameManager.miss_in_corner = bool(data.get("miss_in_corner", false))
 	village_learned = bool(data.get("village_learned", has_story))
 	var seen: Variant = data.get("seen_cutscenes", {})
 	seen_cutscenes = seen if seen is Dictionary else {}
@@ -104,6 +106,8 @@ func save_data() -> void:
 		"reached": reached,
 		"difficulty": int(GameManager.difficulty),
 		"auto_fever": GameManager.auto_fever,
+		"miss_in_corner": GameManager.miss_in_corner,
+		"assist_mode": GameManager.assist_mode,
 		"water_quality": int(GameManager.water_quality),
 		"audio_offset_ms": GameManager.audio_offset_ms,
 		"best_scores": best_scores,

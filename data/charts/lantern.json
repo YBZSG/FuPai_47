@@ -112,7 +112,7 @@
   ],
   "rhythm_lesson": {
     "name": "半拍双击",
-    "count": "第二拍连打两下，下一小节用同一对短音回应"
+    "count": "听两小节。一拍横斩，二拍挑、落两刀；下一小节隔拍回应。"
   },
   "phrases": [
     {
@@ -311,1253 +311,1518 @@
       "type": "note",
       "time_ms": 3053,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "right",
+      "route_offset": [
+        112.002,
+        0.003
+      ]
     },
     {
       "id": 2,
-      "type": "note",
+      "type": "slash",
       "time_ms": 3428,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220,
+      "keep_silver": true
     },
     {
       "id": 3,
       "type": "note",
-      "time_ms": 3616,
+      "time_ms": 4553,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "left",
+      "route_offset": [
+        112.002,
+        -0.001
+      ]
     },
     {
       "id": 4,
       "type": "note",
-      "time_ms": 4178,
+      "time_ms": 5303,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        112.002,
+        0.0
+      ]
     },
     {
       "id": 5,
       "type": "note",
-      "time_ms": 4928,
+      "time_ms": 6053,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "right",
+      "route_offset": [
+        112.017,
+        1.516
+      ]
     },
     {
       "id": 6,
-      "type": "note",
-      "time_ms": 5116,
-      "enemy_type": "archer_body",
-      "dir": "down"
+      "type": "slash",
+      "time_ms": 6428,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220,
+      "keep_silver": true
     },
     {
       "id": 7,
       "type": "note",
-      "time_ms": 5678,
+      "time_ms": 7553,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "left",
+      "route_offset": [
+        112.027,
+        0.001
+      ]
     },
     {
       "id": 8,
       "type": "note",
-      "time_ms": 6053,
+      "time_ms": 8303,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        112.027,
+        0.004
+      ]
     },
     {
       "id": 9,
-      "type": "note",
-      "time_ms": 6803,
-      "enemy_type": "archer_body",
-      "dir": "down"
+      "type": "slash",
+      "time_ms": 9803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595
     },
     {
       "id": 10,
       "type": "note",
-      "time_ms": 8303,
+      "time_ms": 10553,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "down",
+      "route_offset": [
+        126.008,
+        -0.002
+      ]
     },
     {
       "id": 11,
       "type": "note",
-      "time_ms": 9053,
+      "time_ms": 12053,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "right",
+      "route_offset": [
+        113.111,
+        -7.92
+      ]
     },
     {
       "id": 12,
       "type": "note",
-      "time_ms": 10553,
+      "time_ms": 12803,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "up",
+      "route_offset": [
+        113.388,
+        0.001
+      ]
     },
     {
       "id": 13,
       "type": "note",
-      "time_ms": 11303,
+      "time_ms": 13553,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "down",
+      "route_offset": [
+        113.388,
+        0.001
+      ]
     },
     {
       "id": 14,
       "type": "note",
-      "time_ms": 12053,
+      "time_ms": 15053,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "right",
+      "route_offset": [
+        109.669,
+        8.528
+      ]
     },
     {
       "id": 15,
-      "type": "note",
-      "time_ms": 12803,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "parry",
+      "time_ms": 15803,
+      "enemy_type": "archer_volley",
+      "duration_ms": 375,
+      "volley_offsets_ms": [
+        0,
+        375
+      ],
+      "route_offset": [
+        817.001,
+        379.101
+      ]
     },
     {
       "id": 16,
       "type": "note",
-      "time_ms": 13740,
+      "time_ms": 18053,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "down",
+      "route_offset": [
+        110.0,
+        0.0
+      ]
     },
     {
       "id": 17,
-      "type": "note",
-      "time_ms": 14678,
-      "enemy_type": "archer_body",
-      "dir": "left"
+      "type": "parry",
+      "time_ms": 20303,
+      "enemy_type": "archer_volley",
+      "duration_ms": 375,
+      "volley_offsets_ms": [
+        0,
+        375
+      ],
+      "route_offset": [
+        622.652,
+        60.769
+      ]
     },
     {
       "id": 18,
       "type": "note",
-      "time_ms": 15053,
+      "time_ms": 21803,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "up",
+      "route_offset": [
+        110.0,
+        0.0
+      ]
     },
     {
       "id": 19,
       "type": "note",
-      "time_ms": 15428,
+      "time_ms": 24053,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        113.048,
+        8.776
+      ]
     },
     {
       "id": 20,
       "type": "note",
-      "time_ms": 15616,
+      "time_ms": 24803,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "left",
+      "route_offset": [
+        113.391,
+        0.018
+      ]
     },
     {
       "id": 21,
-      "type": "note",
-      "time_ms": 16178,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "slash",
+      "time_ms": 25928,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
       "id": 22,
-      "type": "note",
-      "time_ms": 16553,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "slash",
+      "time_ms": 27053,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 750,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 1125,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        750,
+        1125
+      ],
+      "fever_max_taps": 4,
+      "duration_ms": 1157,
+      "keep_silver": true
     },
     {
       "id": 23,
-      "type": "hold",
-      "time_ms": 18053,
-      "enemy_type": "pole",
-      "dir": "right",
-      "end_note_dir": "up",
-      "duration_ms": 563
+      "type": "slash",
+      "time_ms": 28553,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "down"
+        },
+        {
+          "offset_ms": 750,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 1125,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        750,
+        1125
+      ],
+      "fever_max_taps": 4,
+      "duration_ms": 1157,
+      "keep_silver": true
     },
     {
       "id": 24,
       "type": "note",
-      "time_ms": 19178,
+      "time_ms": 30803,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 25,
       "type": "note",
-      "time_ms": 19553,
+      "time_ms": 31553,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 26,
-      "type": "note",
-      "time_ms": 19928,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "slash",
+      "time_ms": 33616,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 187,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        187
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 219
     },
     {
       "id": 27,
-      "type": "note",
-      "time_ms": 20303,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "slash",
+      "time_ms": 34553,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 750,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 1125,
+          "dir": "left"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        750,
+        1125
+      ],
+      "fever_max_taps": 4,
+      "duration_ms": 1157
     },
     {
       "id": 28,
-      "type": "note",
-      "time_ms": 20678,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "hold",
+      "time_ms": 36053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
       "id": 29,
-      "type": "note",
-      "time_ms": 21428,
-      "enemy_type": "archer_body",
-      "dir": "left"
+      "type": "slash",
+      "time_ms": 37928,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "down"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188,
+        375
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 407,
+      "keep_silver": true,
+      "duel_camera": true
     },
     {
       "id": 30,
-      "type": "note",
-      "time_ms": 21616,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "hold",
+      "time_ms": 39053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
       "id": 31,
       "type": "note",
-      "time_ms": 22178,
+      "time_ms": 40553,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 32,
       "type": "note",
-      "time_ms": 22928,
+      "time_ms": 41303,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 33,
-      "type": "note",
-      "time_ms": 23678,
-      "enemy_type": "archer_body",
-      "dir": "left"
+      "type": "hold",
+      "time_ms": 42053,
+      "enemy_type": "pole",
+      "dir": "left",
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
       "id": 34,
-      "type": "note",
-      "time_ms": 24053,
-      "enemy_type": "archer_body",
-      "dir": "down"
+      "type": "slash",
+      "time_ms": 43928,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "down"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "left"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
       "id": 35,
-      "type": "note",
-      "time_ms": 24803,
-      "enemy_type": "archer_body",
-      "dir": "left"
+      "type": "hold",
+      "time_ms": 45053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
       "id": 36,
       "type": "note",
-      "time_ms": 25553,
+      "time_ms": 46928,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 37,
-      "type": "note",
-      "time_ms": 26303,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "slash",
+      "time_ms": 48803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "down"
+        },
+        {
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595
     },
     {
       "id": 38,
       "type": "note",
-      "time_ms": 27053,
+      "time_ms": 49553,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 39,
       "type": "note",
-      "time_ms": 27616,
+      "time_ms": 50303,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 40,
       "type": "note",
-      "time_ms": 27803,
+      "time_ms": 51053,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 41,
       "type": "note",
-      "time_ms": 28553,
+      "time_ms": 53303,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 42,
-      "type": "note",
-      "time_ms": 29303,
-      "enemy_type": "archer_body",
-      "dir": "down"
+      "type": "slash",
+      "time_ms": 54053,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595,
+      "keep_silver": true
     },
     {
       "id": 43,
-      "type": "parry",
-      "time_ms": 30053,
-      "enemy_type": "archer_volley",
-      "duration_ms": 750,
-      "volley_offsets_ms": [
-        0,
-        187,
-        563,
-        750
+      "type": "note",
+      "time_ms": 55928,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
       ]
     },
     {
       "id": 44,
       "type": "note",
-      "time_ms": 31178,
+      "time_ms": 56678,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 45,
       "type": "note",
-      "time_ms": 31553,
+      "time_ms": 57053,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 46,
-      "type": "note",
-      "time_ms": 32303,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "slash",
+      "time_ms": 57803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
       "id": 47,
       "type": "note",
-      "time_ms": 32490,
+      "time_ms": 58553,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 48,
       "type": "note",
-      "time_ms": 33053,
+      "time_ms": 59303,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 49,
-      "type": "note",
-      "time_ms": 33428,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "slash",
+      "time_ms": 60053,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595,
+      "keep_silver": true
     },
     {
       "id": 50,
       "type": "note",
-      "time_ms": 33616,
+      "time_ms": 61928,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 51,
       "type": "note",
-      "time_ms": 34178,
+      "time_ms": 62678,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 52,
       "type": "note",
-      "time_ms": 34553,
+      "time_ms": 63053,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 53,
-      "type": "note",
-      "time_ms": 36428,
-      "enemy_type": "archer_body",
-      "dir": "down"
+      "type": "slash",
+      "time_ms": 63803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
       "id": 54,
-      "type": "note",
-      "time_ms": 36616,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "hold",
+      "time_ms": 64553,
+      "enemy_type": "pole",
+      "dir": "left",
+      "end_note_dir": "up",
+      "duration_ms": 750
     },
     {
       "id": 55,
-      "type": "note",
-      "time_ms": 37178,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 56,
       "type": "slash",
-      "time_ms": 37928,
-      "enemy_type": "archer_body",
+      "time_ms": 66053,
+      "enemy_type": "elite",
       "sub_hits": [
         {
           "offset_ms": 0,
           "dir": "right"
         },
         {
-          "offset_ms": 188,
+          "offset_ms": 375,
           "dir": "up"
         },
         {
-          "offset_ms": 750,
-          "dir": "right"
+          "offset_ms": 563,
+          "dir": "up"
         }
       ],
       "roll_offsets_ms": [
         0,
-        188,
-        750
+        375,
+        563
       ],
       "fever_max_taps": 3,
-      "duration_ms": 797,
+      "duration_ms": 595,
+      "keep_silver": true,
       "duel_camera": true
+    },
+    {
+      "id": 56,
+      "type": "note",
+      "time_ms": 67178,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 57,
       "type": "note",
-      "time_ms": 39053,
+      "time_ms": 67928,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 58,
       "type": "note",
-      "time_ms": 39428,
+      "time_ms": 68678,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 59,
       "type": "note",
-      "time_ms": 39803,
+      "time_ms": 69053,
       "enemy_type": "archer_body",
-      "dir": "right"
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 60,
-      "type": "note",
-      "time_ms": 40178,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "slash",
+      "time_ms": 69803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
       "id": 61,
-      "type": "hold",
-      "time_ms": 40553,
-      "enemy_type": "pole",
-      "dir": "down",
-      "end_note_dir": "left",
-      "duration_ms": 750
+      "type": "note",
+      "time_ms": 70553,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 62,
       "type": "note",
-      "time_ms": 41678,
+      "time_ms": 71303,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 63,
-      "type": "note",
-      "time_ms": 42053,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "type": "hold",
+      "time_ms": 72053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
       "id": 64,
       "type": "note",
-      "time_ms": 42428,
+      "time_ms": 73928,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 65,
       "type": "note",
-      "time_ms": 42803,
+      "time_ms": 75053,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 66,
       "type": "note",
-      "time_ms": 43178,
+      "time_ms": 75803,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 67,
       "type": "note",
-      "time_ms": 43553,
+      "time_ms": 76553,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 68,
-      "type": "note",
-      "time_ms": 43928,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "slash",
+      "time_ms": 78803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595
     },
     {
       "id": 69,
       "type": "note",
-      "time_ms": 44303,
+      "time_ms": 79553,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 70,
-      "type": "note",
-      "time_ms": 44678,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "hold",
+      "time_ms": 81053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
       "id": 71,
-      "type": "parry",
-      "time_ms": 45053,
-      "enemy_type": "archer_volley",
-      "duration_ms": 750,
-      "volley_offsets_ms": [
+      "type": "slash",
+      "time_ms": 82928,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
         0,
-        187,
-        563,
-        750
-      ]
+        188,
+        375
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 407
     },
     {
       "id": 72,
       "type": "note",
-      "time_ms": 46178,
+      "time_ms": 84053,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 73,
       "type": "note",
-      "time_ms": 46928,
+      "time_ms": 84803,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "left",
+      "route_offset": [
+        112.002,
+        0.0
+      ]
     },
     {
       "id": 74,
       "type": "note",
-      "time_ms": 47678,
+      "time_ms": 86303,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 75,
-      "type": "note",
-      "time_ms": 48053,
-      "enemy_type": "archer_body",
-      "dir": "down"
+      "type": "hold",
+      "time_ms": 87053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
       "id": 76,
-      "type": "note",
-      "time_ms": 51053,
-      "enemy_type": "archer_body",
-      "dir": "right"
+      "type": "slash",
+      "time_ms": 88928,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188,
+        375
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 407
     },
     {
       "id": 77,
       "type": "note",
-      "time_ms": 54053,
+      "time_ms": 90053,
       "enemy_type": "archer_body",
-      "dir": "left"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
       "id": 78,
-      "type": "note",
-      "time_ms": 54428,
-      "enemy_type": "archer_body",
-      "dir": "down"
+      "type": "slash",
+      "time_ms": 90991,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 187,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        187
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 219
     },
     {
       "id": 79,
-      "type": "note",
-      "time_ms": 54803,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 80,
-      "type": "note",
-      "time_ms": 55178,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 81,
-      "type": "slash",
-      "time_ms": 55928,
-      "enemy_type": "archer_body",
-      "sub_hits": [
-        {
-          "offset_ms": 0,
-          "dir": "left"
-        },
-        {
-          "offset_ms": 188,
-          "dir": "right"
-        },
-        {
-          "offset_ms": 750,
-          "dir": "up"
-        }
-      ],
-      "roll_offsets_ms": [
-        0,
-        188,
-        750
-      ],
-      "fever_max_taps": 3,
-      "duration_ms": 797
-    },
-    {
-      "id": 82,
-      "type": "note",
-      "time_ms": 57053,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 83,
-      "type": "note",
-      "time_ms": 57616,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 84,
-      "type": "note",
-      "time_ms": 57803,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 85,
-      "type": "note",
-      "time_ms": 58553,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 86,
-      "type": "note",
-      "time_ms": 59303,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 87,
-      "type": "slash",
-      "time_ms": 60053,
-      "enemy_type": "archer_body",
-      "sub_hits": [
-        {
-          "offset_ms": 0,
-          "dir": "right"
-        },
-        {
-          "offset_ms": 375,
-          "dir": "up"
-        },
-        {
-          "offset_ms": 563,
-          "dir": "right"
-        },
-        {
-          "offset_ms": 1125,
-          "dir": "left"
-        }
-      ],
-      "roll_offsets_ms": [
-        0,
-        375,
-        563,
-        1125
-      ],
-      "fever_max_taps": 4,
-      "duration_ms": 1172
-    },
-    {
-      "id": 88,
-      "type": "note",
-      "time_ms": 61928,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 89,
-      "type": "note",
-      "time_ms": 62678,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 90,
-      "type": "note",
-      "time_ms": 63240,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 91,
-      "type": "note",
-      "time_ms": 63990,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 92,
-      "type": "note",
-      "time_ms": 64553,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 93,
-      "type": "note",
-      "time_ms": 65303,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 94,
-      "type": "note",
-      "time_ms": 65678,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 95,
-      "type": "note",
-      "time_ms": 66053,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 96,
-      "type": "note",
-      "time_ms": 66803,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 97,
-      "type": "note",
-      "time_ms": 66990,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 98,
-      "type": "note",
-      "time_ms": 67553,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 99,
-      "type": "note",
-      "time_ms": 67928,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 100,
-      "type": "note",
-      "time_ms": 68303,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 101,
-      "type": "note",
-      "time_ms": 68678,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 102,
-      "type": "slash",
-      "time_ms": 69053,
-      "enemy_type": "archer_body",
-      "sub_hits": [
-        {
-          "offset_ms": 0,
-          "dir": "down"
-        },
-        {
-          "offset_ms": 375,
-          "dir": "up"
-        },
-        {
-          "offset_ms": 563,
-          "dir": "down"
-        },
-        {
-          "offset_ms": 1125,
-          "dir": "left"
-        }
-      ],
-      "roll_offsets_ms": [
-        0,
-        375,
-        563,
-        1125
-      ],
-      "fever_max_taps": 4,
-      "duration_ms": 1172,
-      "duel_camera": true
-    },
-    {
-      "id": 103,
       "type": "hold",
-      "time_ms": 70553,
+      "time_ms": 91553,
       "enemy_type": "pole",
-      "dir": "down",
-      "end_note_dir": "up",
-      "duration_ms": 750
-    },
-    {
-      "id": 104,
-      "type": "note",
-      "time_ms": 71678,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 105,
-      "type": "note",
-      "time_ms": 72053,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 106,
-      "type": "note",
-      "time_ms": 72428,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 107,
-      "type": "note",
-      "time_ms": 72803,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 108,
-      "type": "note",
-      "time_ms": 73178,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 109,
-      "type": "note",
-      "time_ms": 73553,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 110,
-      "type": "note",
-      "time_ms": 75053,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 111,
-      "type": "note",
-      "time_ms": 75616,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 112,
-      "type": "note",
-      "time_ms": 75990,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 113,
-      "type": "note",
-      "time_ms": 76553,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 114,
-      "type": "note",
-      "time_ms": 77116,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 115,
-      "type": "note",
-      "time_ms": 78053,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 116,
-      "type": "hold",
-      "time_ms": 79553,
-      "enemy_type": "pole",
-      "dir": "left",
+      "dir": "up",
       "end_note_dir": "down",
       "duration_ms": 750
     },
     {
-      "id": 117,
-      "type": "parry",
-      "time_ms": 81053,
-      "enemy_type": "archer_volley",
-      "duration_ms": 750,
-      "volley_offsets_ms": [
-        0,
-        187,
-        563,
-        750
+      "id": 80,
+      "type": "note",
+      "time_ms": 93053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
       ]
     },
     {
-      "id": 118,
-      "type": "note",
-      "time_ms": 82178,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 119,
-      "type": "note",
-      "time_ms": 82553,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 120,
-      "type": "note",
-      "time_ms": 83303,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 121,
-      "type": "note",
-      "time_ms": 84428,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 122,
-      "type": "note",
-      "time_ms": 84616,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 123,
-      "type": "note",
-      "time_ms": 84990,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 124,
-      "type": "note",
-      "time_ms": 85928,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 125,
-      "type": "note",
-      "time_ms": 86678,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 126,
+      "id": 81,
       "type": "slash",
-      "time_ms": 87053,
-      "enemy_type": "archer_body",
+      "time_ms": 93991,
+      "enemy_type": "elite",
       "sub_hits": [
         {
           "offset_ms": 0,
           "dir": "left"
         },
         {
-          "offset_ms": 375,
+          "offset_ms": 187,
           "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        187
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 219
+    },
+    {
+      "id": 82,
+      "type": "note",
+      "time_ms": 94553,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 83,
+      "type": "slash",
+      "time_ms": 95491,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
         },
         {
-          "offset_ms": 563,
+          "offset_ms": 187,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        187
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 219
+    },
+    {
+      "id": 84,
+      "type": "note",
+      "time_ms": 96053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 85,
+      "type": "slash",
+      "time_ms": 96991,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 187,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        187
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 219
+    },
+    {
+      "id": 86,
+      "type": "note",
+      "time_ms": 97553,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 87,
+      "type": "note",
+      "time_ms": 98303,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 88,
+      "type": "slash",
+      "time_ms": 99053,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
           "dir": "up"
         },
         {
-          "offset_ms": 1125,
+          "offset_ms": 563,
           "dir": "down"
         }
       ],
       "roll_offsets_ms": [
         0,
         375,
-        563,
-        1125
+        563
       ],
-      "fever_max_taps": 4,
-      "duration_ms": 1172
+      "fever_max_taps": 3,
+      "duration_ms": 595
     },
     {
-      "id": 127,
+      "id": 89,
       "type": "note",
-      "time_ms": 88928,
+      "time_ms": 100928,
       "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 128,
+      "id": 90,
       "type": "note",
-      "time_ms": 89678,
+      "time_ms": 101303,
       "enemy_type": "archer_body",
-      "dir": "down"
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 129,
-      "type": "note",
-      "time_ms": 90053,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "id": 91,
+      "type": "hold",
+      "time_ms": 102428,
+      "enemy_type": "pole",
+      "dir": "left",
+      "end_note_dir": "up",
+      "duration_ms": 750
     },
     {
-      "id": 130,
-      "type": "note",
-      "time_ms": 90616,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 131,
-      "type": "note",
-      "time_ms": 90803,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 132,
-      "type": "note",
-      "time_ms": 91553,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 133,
-      "type": "note",
-      "time_ms": 91928,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 134,
-      "type": "note",
-      "time_ms": 92116,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 135,
-      "type": "note",
-      "time_ms": 92678,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 136,
-      "type": "note",
-      "time_ms": 93053,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 137,
-      "type": "note",
-      "time_ms": 93428,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 138,
-      "type": "note",
-      "time_ms": 93616,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 139,
-      "type": "note",
-      "time_ms": 94178,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 140,
+      "id": 92,
       "type": "slash",
-      "time_ms": 94928,
+      "time_ms": 104303,
       "enemy_type": "elite",
       "sub_hits": [
         {
           "offset_ms": 0,
-          "dir": "down"
+          "dir": "right"
         },
         {
           "offset_ms": 188,
           "dir": "up"
         },
         {
-          "offset_ms": 750,
-          "dir": "down"
+          "offset_ms": 375,
+          "dir": "left"
         }
       ],
       "roll_offsets_ms": [
         0,
         188,
-        750
+        375
       ],
       "fever_max_taps": 3,
-      "duration_ms": 797,
-      "duel_camera": true
+      "duration_ms": 407
     },
     {
-      "id": 141,
+      "id": 93,
+      "type": "hold",
+      "time_ms": 105053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1129
+    },
+    {
+      "id": 94,
       "type": "note",
-      "time_ms": 96053,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 142,
-      "type": "note",
-      "time_ms": 96803,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 143,
-      "type": "note",
-      "time_ms": 96990,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 144,
-      "type": "note",
-      "time_ms": 97553,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 145,
-      "type": "note",
-      "time_ms": 97928,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 146,
-      "type": "note",
-      "time_ms": 98116,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 147,
-      "type": "note",
-      "time_ms": 98678,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 148,
-      "type": "note",
-      "time_ms": 99428,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 149,
-      "type": "note",
-      "time_ms": 99616,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 150,
-      "type": "note",
-      "time_ms": 99990,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 151,
-      "type": "note",
-      "time_ms": 100928,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 152,
-      "type": "note",
-      "time_ms": 101678,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 153,
-      "type": "parry",
-      "time_ms": 102053,
-      "enemy_type": "archer_volley",
-      "duration_ms": 750,
-      "volley_offsets_ms": [
-        0,
-        187,
-        563,
-        750
+      "time_ms": 106933,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
       ]
     },
     {
-      "id": 154,
-      "type": "note",
-      "time_ms": 103178,
-      "enemy_type": "elite",
-      "dir": "left"
+      "id": 95,
+      "type": "hold",
+      "time_ms": 108058,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1129
     },
     {
-      "id": 155,
+      "id": 96,
+      "type": "note",
+      "time_ms": 110313,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 97,
+      "type": "note",
+      "time_ms": 111063,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 98,
+      "type": "note",
+      "time_ms": 112558,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 99,
+      "type": "hold",
+      "time_ms": 114053,
+      "enemy_type": "pole",
+      "dir": "right",
+      "end_note_dir": "down",
+      "duration_ms": 1125
+    },
+    {
+      "id": 100,
       "type": "slash",
-      "time_ms": 103928,
+      "time_ms": 117053,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595,
+      "keep_silver": true
+    },
+    {
+      "id": 101,
+      "type": "note",
+      "time_ms": 118928,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 102,
+      "type": "note",
+      "time_ms": 119678,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 103,
+      "type": "note",
+      "time_ms": 120053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 104,
+      "type": "slash",
+      "time_ms": 120803,
       "enemy_type": "elite",
       "sub_hits": [
         {
@@ -1566,319 +1831,207 @@
         },
         {
           "offset_ms": 188,
-          "dir": "right"
-        },
-        {
-          "offset_ms": 750,
-          "dir": "up"
+          "dir": "down"
         }
       ],
       "roll_offsets_ms": [
         0,
-        188,
-        750
+        188
       ],
-      "fever_max_taps": 3,
-      "duration_ms": 797
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
-      "id": 156,
+      "id": 105,
       "type": "note",
-      "time_ms": 105053,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 157,
-      "type": "note",
-      "time_ms": 108058,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 158,
-      "type": "note",
-      "time_ms": 108810,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 159,
-      "type": "hold",
-      "time_ms": 111063,
-      "enemy_type": "pole",
+      "time_ms": 121553,
+      "enemy_type": "archer_body",
       "dir": "left",
-      "end_note_dir": "right",
-      "duration_ms": 561
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 160,
+      "id": 106,
       "type": "note",
-      "time_ms": 112558,
-      "enemy_type": "elite",
-      "dir": "up"
+      "time_ms": 122303,
+      "enemy_type": "archer_body",
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 161,
-      "type": "note",
-      "time_ms": 114803,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 162,
-      "type": "note",
-      "time_ms": 115553,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 163,
-      "type": "note",
-      "time_ms": 117053,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 164,
-      "type": "note",
-      "time_ms": 117428,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 165,
-      "type": "note",
-      "time_ms": 117803,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 166,
-      "type": "note",
-      "time_ms": 118178,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 167,
+      "id": 107,
       "type": "slash",
-      "time_ms": 118928,
+      "time_ms": 123053,
       "enemy_type": "elite",
       "sub_hits": [
         {
           "offset_ms": 0,
-          "dir": "down"
+          "dir": "right"
         },
         {
-          "offset_ms": 188,
+          "offset_ms": 375,
           "dir": "up"
         },
         {
-          "offset_ms": 750,
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595,
+      "keep_silver": true
+    },
+    {
+      "id": 108,
+      "type": "note",
+      "time_ms": 124928,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 109,
+      "type": "note",
+      "time_ms": 125678,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 110,
+      "type": "note",
+      "time_ms": 126053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 111,
+      "type": "slash",
+      "time_ms": 126803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 188,
           "dir": "down"
         }
       ],
       "roll_offsets_ms": [
         0,
-        188,
-        750
+        188
       ],
-      "fever_max_taps": 3,
-      "duration_ms": 797,
-      "duel_camera": true
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
-      "id": 168,
-      "type": "note",
-      "time_ms": 120053,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 169,
-      "type": "note",
-      "time_ms": 120616,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 170,
-      "type": "note",
-      "time_ms": 120803,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 171,
-      "type": "note",
-      "time_ms": 121553,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 172,
-      "type": "note",
-      "time_ms": 122116,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 173,
-      "type": "parry",
-      "time_ms": 123053,
-      "enemy_type": "archer_volley",
-      "duration_ms": 750,
-      "volley_offsets_ms": [
-        0,
-        187,
-        563,
-        750
-      ]
-    },
-    {
-      "id": 174,
-      "type": "note",
-      "time_ms": 124178,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 175,
-      "type": "note",
-      "time_ms": 124928,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 176,
-      "type": "note",
-      "time_ms": 125678,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 177,
+      "id": 112,
       "type": "hold",
-      "time_ms": 126053,
+      "time_ms": 127553,
       "enemy_type": "pole",
-      "dir": "right",
+      "dir": "left",
       "end_note_dir": "up",
-      "duration_ms": 563
+      "duration_ms": 750
     },
     {
-      "id": 178,
-      "type": "note",
-      "time_ms": 127178,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 179,
-      "type": "note",
-      "time_ms": 127928,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 180,
-      "type": "note",
-      "time_ms": 128116,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 181,
-      "type": "note",
-      "time_ms": 128678,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 182,
+      "id": 113,
       "type": "slash",
       "time_ms": 129053,
       "enemy_type": "elite",
       "sub_hits": [
         {
           "offset_ms": 0,
-          "dir": "down"
+          "dir": "right"
         },
         {
           "offset_ms": 375,
-          "dir": "left"
+          "dir": "up"
         },
         {
           "offset_ms": 563,
-          "dir": "down"
-        },
-        {
-          "offset_ms": 1125,
           "dir": "up"
         }
       ],
       "roll_offsets_ms": [
         0,
         375,
-        563,
-        1125
+        563
       ],
-      "fever_max_taps": 4,
-      "duration_ms": 1172
+      "fever_max_taps": 3,
+      "duration_ms": 595,
+      "keep_silver": true,
+      "duel_camera": true
     },
     {
-      "id": 183,
+      "id": 114,
       "type": "note",
-      "time_ms": 130553,
-      "enemy_type": "elite",
-      "dir": "down"
+      "time_ms": 130178,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 184,
+      "id": 115,
       "type": "note",
-      "time_ms": 131303,
-      "enemy_type": "elite",
-      "dir": "up"
+      "time_ms": 130928,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 185,
+      "id": 116,
       "type": "note",
-      "time_ms": 132428,
-      "enemy_type": "elite",
-      "dir": "down"
+      "time_ms": 131678,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 186,
+      "id": 117,
       "type": "note",
-      "time_ms": 132616,
-      "enemy_type": "elite",
-      "dir": "up"
+      "time_ms": 132053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 187,
-      "type": "note",
-      "time_ms": 133178,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 188,
-      "type": "note",
-      "time_ms": 133928,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 189,
-      "type": "note",
-      "time_ms": 134678,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 190,
+      "id": 118,
       "type": "slash",
-      "time_ms": 135053,
+      "time_ms": 132803,
       "enemy_type": "elite",
       "sub_hits": [
         {
@@ -1886,133 +2039,328 @@
           "dir": "left"
         },
         {
-          "offset_ms": 375,
-          "dir": "down"
-        },
-        {
-          "offset_ms": 563,
-          "dir": "up"
-        },
-        {
-          "offset_ms": 1125,
+          "offset_ms": 188,
           "dir": "down"
         }
       ],
       "roll_offsets_ms": [
         0,
-        375,
-        563,
-        1125
+        188
       ],
-      "fever_max_taps": 4,
-      "duration_ms": 1172
+      "fever_max_taps": 2,
+      "duration_ms": 220
     },
     {
-      "id": 191,
-      "type": "note",
-      "time_ms": 136553,
+      "id": 119,
+      "type": "slash",
+      "time_ms": 134116,
       "enemy_type": "elite",
-      "dir": "up"
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 187,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 562,
+          "dir": "right"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        187,
+        562
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 594
     },
     {
-      "id": 192,
-      "type": "note",
-      "time_ms": 138053,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 193,
-      "type": "note",
-      "time_ms": 138616,
-      "enemy_type": "elite",
-      "dir": "down"
-    },
-    {
-      "id": 194,
-      "type": "note",
-      "time_ms": 138803,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 195,
-      "type": "note",
-      "time_ms": 139553,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 196,
-      "type": "note",
-      "time_ms": 139928,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 197,
-      "type": "note",
-      "time_ms": 140116,
-      "enemy_type": "elite",
-      "dir": "up"
-    },
-    {
-      "id": 198,
-      "type": "note",
-      "time_ms": 140678,
-      "enemy_type": "elite",
-      "dir": "right"
-    },
-    {
-      "id": 199,
-      "type": "note",
-      "time_ms": 141803,
-      "enemy_type": "elite",
-      "dir": "left"
-    },
-    {
-      "id": 200,
+      "id": 120,
       "type": "hold",
-      "time_ms": 144053,
+      "time_ms": 135053,
       "enemy_type": "pole",
       "dir": "right",
-      "end_note_dir": "left",
-      "duration_ms": 563
+      "end_note_dir": "up",
+      "duration_ms": 1125
     },
     {
-      "id": 201,
+      "id": 121,
+      "type": "note",
+      "time_ms": 136928,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 122,
+      "type": "note",
+      "time_ms": 138053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 123,
+      "type": "note",
+      "time_ms": 138803,
+      "enemy_type": "archer_body",
+      "dir": "up",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 124,
+      "type": "note",
+      "time_ms": 139553,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 125,
+      "type": "note",
+      "time_ms": 141053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 126,
+      "type": "slash",
+      "time_ms": 141428,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220,
+      "keep_silver": true
+    },
+    {
+      "id": 127,
+      "type": "note",
+      "time_ms": 142553,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 128,
+      "type": "note",
+      "time_ms": 143303,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 129,
+      "type": "note",
+      "time_ms": 144053,
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 130,
+      "type": "slash",
+      "time_ms": 144428,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220,
+      "keep_silver": true
+    },
+    {
+      "id": 131,
+      "type": "note",
+      "time_ms": 145553,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 132,
       "type": "note",
       "time_ms": 146303,
-      "enemy_type": "elite",
-      "dir": "right"
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 202,
+      "id": 133,
       "type": "note",
       "time_ms": 147053,
-      "enemy_type": "elite",
-      "dir": "right"
+      "enemy_type": "archer_body",
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 203,
+      "id": 134,
+      "type": "slash",
+      "time_ms": 147428,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 188,
+          "dir": "down"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        188
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 220,
+      "keep_silver": true
+    },
+    {
+      "id": 135,
       "type": "note",
-      "time_ms": 147803,
-      "enemy_type": "elite",
-      "dir": "up"
+      "time_ms": 148553,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 204,
+      "id": 136,
       "type": "note",
-      "time_ms": 150053,
-      "enemy_type": "elite",
-      "dir": "left"
+      "time_ms": 149303,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     },
     {
-      "id": 205,
+      "id": 137,
+      "type": "slash",
+      "time_ms": 150803,
+      "enemy_type": "elite",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 375,
+          "dir": "up"
+        },
+        {
+          "offset_ms": 563,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        375,
+        563
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 595
+    },
+    {
+      "id": 138,
       "type": "note",
       "time_ms": 151553,
+      "enemy_type": "archer_body",
+      "dir": "down",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 139,
+      "type": "note",
+      "time_ms": 152303,
+      "enemy_type": "archer_body",
+      "dir": "left",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
+    },
+    {
+      "id": 140,
+      "type": "note",
+      "time_ms": 153053,
       "enemy_type": "elite",
-      "dir": "up"
+      "dir": "right",
+      "route_offset": [
+        112.0,
+        0.0
+      ]
     }
+  ],
+  "hit_point_offset": [
+    112,
+    -125
   ]
 }

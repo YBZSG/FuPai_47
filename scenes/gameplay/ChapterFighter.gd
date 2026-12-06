@@ -11,6 +11,8 @@ const STROKES := {
 const HANDS := preload("res://assets/art/campaign/stroke_hands.json")
 const CELL := Vector2(272,224)
 const SOLES := Vector2(136,214)
+const SHOE_X := 64.
+const PAPER_SCALE := .89
 var form := "thrower"
 var paper_role: String
 var horse := false
@@ -20,6 +22,7 @@ var hand := Vector2.ZERO
 var painted := false
 var paper_root := Vector2.ZERO
 var paper_scale := 1.
+var paper_sole_offsets := Vector2.ZERO
 var paper_opacity := 1.
 var air := 0.
 var ascent := 0.
@@ -137,6 +140,7 @@ func paper_pose(p: Vector2,weight: Vector2,reaching: float) -> Vector2:
 	var lead := 1.-smoothstep(-32.,26.,p.x)
 	var tuck := lerpf(18.+26.*reaching,43.-34.*reaching,lead)
 	var shift := weight*trunk
+	shift.y += lerpf(paper_sole_offsets.x, paper_sole_offsets.y, inverse_lerp(-SHOE_X, SHOE_X, p.x)) * boot
 	shift.y-=air*boot*tuck
 	shift.x+=air*boot*(-p.x*.27-13.*lead*reaching)
 	var ankle := Vector2(lerpf(61.,-54.,lead),-16.)

@@ -30,8 +30,14 @@ func _ready() -> void:
 	GameManager.auto_fever_changed.connect(update_fever)
 	update_fever.call(GameManager.auto_fever)
 	_add_row(left, "斩意", fever_choice)
+	var assist := _value_button("AssistMode", "开" if GameManager.assist_mode else "关")
+	assist.pressed.connect(func() -> void:
+		GameManager.assist_mode = not GameManager.assist_mode
+		assist.text = ("开" if GameManager.assist_mode else "关") + "  ›"
+		SaveManager.save_data())
+	_add_row(left, "辅助模式", assist)
 
-	Layout.space(left, 41)
+	Layout.space(left, 16)
 	left.add_child(Layout.label("画面", 50, Layout.TEXT, true))
 	Layout.space(left, 12)
 	Layout.rule(left)
@@ -40,8 +46,14 @@ func _ready() -> void:
 		GameManager.cycle_water_quality()
 		water.text = _water_value() + "  ›")
 	_add_row(left, "水面画质", water)
+	var miss_position := _value_button("MissPosition", "右上" if GameManager.miss_in_corner else "中央")
+	miss_position.pressed.connect(func() -> void:
+		GameManager.miss_in_corner = not GameManager.miss_in_corner
+		miss_position.text = ("右上" if GameManager.miss_in_corner else "中央") + "  ›"
+		SaveManager.save_data())
+	_add_row(left, "“失”字位置", miss_position)
 
-	Layout.space(left, 55)
+	Layout.space(left, 16)
 	var demo := _value_button("OriginalChart", "试演初版四拍鼓谱")
 	demo.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	demo.add_theme_font_size_override("font_size", 31)
@@ -125,7 +137,7 @@ func _add_audio(right: VBoxContainer) -> void:
 
 func _add_row(parent: VBoxContainer, title: String, control: Control) -> void:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = 94
+	row.custom_minimum_size.y = 82
 	parent.add_child(row)
 	var caption := Layout.label(title, 37)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL

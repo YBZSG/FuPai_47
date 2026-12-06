@@ -115,16 +115,31 @@ static func validate(data: Dictionary) -> Array[String]:
 		if not data["route"] is Array or data["route"].is_empty(): errors.append("路线必须为非空数组")
 		else:
 			previous = -1
-			for point: Variant in data["route"]:
-				if not point is Array or point.size() != 3:
-					errors.append("路线节点必须为 [时间, 地形, 高差]")
+			var route: Array = data["route"]
+			for point: Variant in route:
+				if not point is Array or point.size() not in [3, 4]:
+					errors.append("路线节点需要时间、地形、高差，屋顶可另附出檐和落地时间")
 					continue
 				if not number(point[0]) or not point[1] is String or not number(point[2]):
 					errors.append("路线字段无效")
 					continue
 				if float(point[0]) <= previous: errors.append("路线节点需递增")
 				previous = float(point[0])
-			if errors.is_empty() and float(data["route"][0][0]) != 0: errors.append("路线必须从 0 开始")
+			if errors.is_empty():
+				if float(route[0][0]) != 0: errors.append("路线必须从 0 开始")
+				var last_landing := -1.
+				for i in route.size():
+					var point: Array = route[i]
+					if point[1] == "roof" and float(point[0]) < last_landing:
+						errors.append("两段屋顶跳跃时间重叠")
+					if point.size() == 3: continue
+					var exit: Variant = point[3]
+					if data["song_id"] != "bridge" or point[1] != "roof" or not exit is Dictionary or not number(exit.get("leave_ms")) or not number(exit.get("land_ms")):
+						errors.append("桥头行的屋顶节点可附数值时间 leave_ms 和 land_ms")
+						continue
+					if i+1 == route.size() or float(route[i+1][0]) >= float(exit.leave_ms) or float(exit.leave_ms) >= float(exit.land_ms) or float(exit.land_ms) > end:
+						errors.append("屋顶需要依次到达下一节点、出檐、落地，落地时间不得晚于曲终")
+					last_landing = float(exit.land_ms)
 	if not errors.is_empty(): return errors
 	if float(data["speed_segments"][0].get("start_ms", -1)) != 0: errors.append("首速度段必须从 0 开始")
 	if data.has("runner_motion"):

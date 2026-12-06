@@ -30,6 +30,9 @@ var grove: Array[Dictionary] = []
 var understory: Array[Dictionary] = []
 var creek_floor: Dictionary[int, bool] = {}
 var bridge_water: Dictionary[float,float] = {}
+var village_roofs: Array[Dictionary] = []
+var roof_actions: Array[Dictionary] = []
+var rooftop_spans: Dictionary[float, bool] = {}
 var quay_end := Vector2.INF
 const QUAY_LENGTH := 2300.
 var moss_ledges: Array[ArrayMesh] = []
@@ -130,6 +133,11 @@ func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], 
 			n += 1
 		y += rise
 	footprints.append(Vector2(float(x_at.call(duration_ms)),y))
+	if chapter_style == 1:
+		for i in range(plan.size()-1):
+			var item: Array = plan[i]
+			if item[1] == "roof" and item.size() > 3 and float(item[3].land_ms) <= duration_ms:
+				_plan_village_roof(float(item[0]), float(plan[i+1][0]), item[3], x_at)
 	if chapter_style>=4 and spans[-1]["kind"]=="bridge":
 		quay_end=footprints[-1]
 	if scenery_enabled: _plant_landscape()
@@ -149,18 +157,19 @@ func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], 
 					if not sample_times.has(mark): sample_times.append(mark)
 			sample_times.sort()
 		# Keep exact takeoffs and landings when the recording places them between samples.
-		for span: Dictionary in spans:
-			var t := float(span["a"])
-			var j := sample_times.bsearch(t)
-			if absf(sample_times[j]-t) > .001 and (j == 0 or t-sample_times[j-1] > .001):
-				sample_times.insert(j, t)
+		for span: Dictionary in spans + roof_actions:
+			for t: float in [span.a, span.b] if span.has("rooftop") else [span.a]:
+				var j := sample_times.bsearch(t)
+				if absf(sample_times[j]-t) > .001 and (j == 0 or t-sample_times[j-1] > .001):
+					sample_times.insert(j, t)
 	for time: float in sample_times:
 		while which + 1 < spans.size() and time >= float(spans[which]["b"]):
 			which += 1
-		var span := spans[which]
+		var span := _roof_action_at(time, spans[which])
 		var u := _ratio(span,time)
 		var ground := lerpf(float(span["y0"]),float(span["y1"]),u)
-		var pos := motion_path.position_at(time) if motion_path else Vector2(float(x_at.call(time)),ground-_arch(u)*float(span["lift"]))
+		var arc := 4.*u*(1.-u) if span.has("rooftop") else _arch(u)
+		var pos := motion_path.position_at(time) if motion_path else Vector2(float(x_at.call(time)),ground-arc*float(span["lift"]))
 		if runner_track: pos = runner_track.position_at(time)
 		if not samples.is_empty():
 			length += samples[-1].distance_to(pos)
@@ -187,8 +196,14 @@ func position_at_time(ms: float) -> Vector2:
 func _span_at(ms: float) -> Dictionary:
 	if runner_track: return runner_track.span_at(ms)
 	for span: Dictionary in spans:
-		if ms < float(span["b"]): return span
+		if ms < float(span["b"]): return _roof_action_at(ms, span)
 	return spans.back()
+
+func _roof_action_at(ms: float, street: Dictionary) -> Dictionary:
+	for action: Dictionary in roof_actions:
+		if ms < float(action.a): break
+		if ms < float(action.b): return action
+	return street
 
 func ground_at(ms: float) -> float:
 	if runner_track: return runner_track.ground_at(ms).y
@@ -219,6 +234,27 @@ func soil_height(x: float) -> float:
 	var a := soil[i-1]
 	var b := soil[i]
 	return lerpf(a.y, b.y, clampf(inverse_lerp(a.x,b.x,x),0,1))
+
+func paper_floor_at(x: float) -> float:
+	for house: Dictionary in village_roofs:
+		var left: Vector2 = house.left
+		var right: Vector2 = house.right
+		if x >= left.x and x <= right.x:
+			var edge_distance := minf(x-left.x, right.x-x)
+			return left.y + 23.*(1.-smoothstep(10., 53., edge_distance))
+	var index := clampi(footprints.bsearch(Vector2(x, INF))-1, 0, spans.size()-1)
+	var a := footprints[index]
+	var b := footprints[index+1]
+	if spans[index].kind == "bridge" or soil.is_empty():
+		return lerpf(a.y, b.y, clampf(inverse_lerp(a.x, b.x, x), 0., 1.))
+	for i in range(maxi(0, index-1), mini(spans.size(), index+2)):
+		var kind: String = spans[i].kind
+		if kind != "scaffold" and (kind != "roof" or rooftop_spans.has(float(spans[i].a))): continue
+		var half := 195. if kind == "roof" else 171.5
+		if absf(x - footprints[i].x) < half: return footprints[i].y
+		if (i+1 == spans.size() or spans[i+1].kind != kind) and absf(x - footprints[i+1].x) < half:
+			return footprints[i+1].y
+	return soil_height(x)
 
 func landing_near(ms: float) -> Vector2:
 	var span := _span_at(ms)
@@ -338,6 +374,35 @@ func _plant_landscape() -> void:
 					understory.append({"root":Vector2(x,y), "slope":slope, "width":width,
 						"variant":variant, "flip":rng.randf() < 0.45})
 			x += rng.randf_range(300,690)
+
+func _street_grade(x: float) -> float:
+	var i := clampi(footprints.bsearch(Vector2(x, INF))-1, 0, spans.size()-1)
+	var a := footprints[i]
+	var b := footprints[i+1]
+	return lerpf(a.y, b.y, clampf(inverse_lerp(a.x, b.x, x), 0., 1.))
+
+func _plan_village_roof(up: float, arrive: float, exit: Dictionary, x_at: Callable) -> void:
+	var leave := float(exit.leave_ms)
+	var down := float(exit.land_ms)
+	var from_x := float(x_at.call(up))
+	var arrive_x := float(x_at.call(arrive))
+	var leave_x := float(x_at.call(leave))
+	var down_x := float(x_at.call(down))
+	var left := arrive_x - (arrive_x-from_x)*.29
+	var right := leave_x + minf((leave_x-arrive_x)*.165, (down_x-leave_x)*.74)
+	var ridge := _street_grade((left+right)*.5) - 218.
+	village_roofs.append({"left": Vector2(left, ridge), "right": Vector2(right, ridge),
+		"times": Vector4(up, arrive, leave, down)})
+	for span: Dictionary in spans:
+		if float(span.a) >= up and float(span.a) < arrive: rooftop_spans[float(span.a)] = true
+	var times := [up, arrive, leave, down]
+	var levels := [_street_grade(from_x), ridge, ridge, _street_grade(down_x)]
+	# Cross the far eave before falling through ridge height. A short house needs only a small hop.
+	var eave_phase := (right-leave_x)/(down_x-leave_x)
+	var lifts := [absf(levels[0]-ridge)*.55, 0., absf(levels[3]-ridge)*maxf(.43, .25/(1.-eave_phase))]
+	for i in 3:
+		roof_actions.append({"a": times[i], "b": times[i+1], "y0": levels[i], "y1": levels[i+1],
+			"lift": lifts[i], "kind": "roof", "rooftop": true})
 
 func _add_cliff_shelves(a: Vector2, b: Vector2, index: int) -> void:
 	var width := b.x-a.x
@@ -511,11 +576,15 @@ func _draw() -> void:
 		else:
 			draw_polygon(poly,PackedColorArray([Color("#dde2d6")]),uv,EARTH)
 			draw_line(a,b,Color("#6e806d7f"),2.6,true)
+	for house: Dictionary in village_roofs:
+		if house.right.x >= left and house.left.x <= right:
+			_draw_village_house(house)
 	for i in range(spans.size()):
 		var a := footprints[i]
 		var b := footprints[i+1]
 		if b.x < left or a.x > right: continue
 		var kind := str(spans[i]["kind"])
+		if rooftop_spans.has(float(spans[i].a)): continue
 		if chapter_style>0 and kind in ["bridge","roof","scaffold"]:
 			_draw_structure(a,b,kind)
 			if kind=="bridge":
@@ -581,6 +650,32 @@ func _draw() -> void:
 		scenery.draw_near_bank(self,view)
 	if not ink_valley:
 		draw_guide(self)
+
+func _draw_village_house(house: Dictionary) -> void:
+	var left: Vector2 = house.left
+	var right: Vector2 = house.right
+	var width := right.x-left.x
+	var short_house := width < 720.
+	var bays := [Vector2(115,265), Vector2(432,658), Vector2(822,972)] if short_house else [Vector2(115,432), Vector2(432,658), Vector2(658,972)]
+	var scale_x := (width-110.)/(526. if short_house else 857.)
+	var door_x := left.x + 55. + (213. if short_house else 380.)*scale_x
+	var threshold := _street_grade(door_x+53.*scale_x)
+	var door_height := (threshold-left.y)*.43
+	draw_texture_rect_region(STRUCTURES, Rect2(door_x-3., threshold-door_height, 110.*scale_x+6., door_height+2.),
+		Rect2(145., 568., 88., 111.), Color("#49443b"))
+	# The roof ridge is level; the feet of the painted posts and the threshold meet the original street.
+	var x := left.x
+	var atlas := STRUCTURES.get_size()
+	for panel: Vector2 in [Vector2(0,115)] + bays + [Vector2(972,1086)]:
+		var next := x+55. if panel.x in [0., 972.] else x+(panel.y-panel.x)*scale_x
+		var sy0 := (_street_grade(x)-left.y)/(338.-63.)
+		var sy1 := (_street_grade(next)-left.y)/(338.-63.)
+		var face := PackedVector2Array([Vector2(x,left.y-63.*sy0), Vector2(next,left.y-63.*sy1),
+			Vector2(next,left.y+279.*sy1), Vector2(x,left.y+279.*sy0)])
+		var uv := PackedVector2Array([Vector2(panel.x,362.)/atlas, Vector2(panel.y,362.)/atlas,
+			Vector2(panel.y,704.)/atlas, Vector2(panel.x,704.)/atlas])
+		draw_primitive(face, PackedColorArray([Color("#e2dfce")]), uv, STRUCTURES)
+		x = next
 
 func _draw_abutment(foot: Vector2, inward: float, waterline: float) -> void:
 	var depth := maxf(48.,waterline-foot.y)

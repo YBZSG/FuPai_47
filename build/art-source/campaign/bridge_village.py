@@ -49,13 +49,20 @@ class Village(DetailedGeometry):
         species='pine' if pine and seed%3 else 'willow' if seed%3==0 else 'hackberry'
         river_tree(self,x,y,z,seed,species)
 
-    def floor(self,a,b,near,far,color='a4aaa0'):
+    def floor(self,a,b,near,far,color='a4aaa0',sides=False):
         n=max(1,ceil((b-a)/.8));vs=[];fs=[]
         for i in range(n+1):
             x=a+(b-a)*i/n
             for y in (near,far):vs.append((x,y,height(x)))
             if i:fs.append((2*i-2,2*i,2*i+1,2*i-1))
         self.mesh('Floor',vs,fs,color)
+        if sides:
+            # Follow each paving row around bends. A single chord pokes through the verge.
+            count=len(vs)
+            walls=[(i,i+count,i+count+2,i+2) for i in range(0,count-2,2)]
+            walls.extend((i,i+2,i+count+2,i+count) for i in range(1,count-2,2))
+            walls.extend(((0,1,count+1,count),(count-2,2*count-2,2*count-1,count-1)))
+            self.mesh('Earth',vs+[(x,y,water-1) for x,y,z in vs],walls,'8c9a8b')
 
     def sacks(self,x,y,z,number):
         for k in range(number):
@@ -99,9 +106,7 @@ for i,s in enumerate(route):
         z=max(water+.12,min(-s['ay']*.01,-s['by']*.01)-4.8)
         g.box('Earth',((a+b)*.5,4.,z-.7),(b-a+.04,22.,1.4),'8c9a8b')
     else:
-        g.floor(a,b,-3.4,11.)
-        vertices=[(a,-3.4,height(a)),(b,-3.4,height(b)),(b,11,height(b)),(a,11,height(a)),(a,-3.4,water-1),(b,-3.4,water-1),(b,11,water-1),(a,11,water-1)]
-        g.mesh('Earth',vertices,[(0,4,5,1),(3,2,6,7),(0,3,7,4),(1,5,6,2)],'8c9a8b')
+        g.floor(a,b,-3.4,11.,sides=True)
         # Irregular bank shelves, grouped in threes rather than a row of identical stones.
         if i%3!=1:
             for k in range(3):

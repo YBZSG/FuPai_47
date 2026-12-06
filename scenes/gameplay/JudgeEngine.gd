@@ -69,6 +69,7 @@ var _tier_invuln_until_ms: float = -1.0
 
 
 func setup(touch_input: TouchInputManager, chart_notes: Array[Dictionary]) -> void:
+	allow_fever_assist = not GameManager.assist_mode
 	_touch_input = touch_input
 	if not _touch_input.swipe_detected.is_connected(_on_swipe_detected):
 		_touch_input.swipe_detected.connect(_on_swipe_detected)
@@ -489,7 +490,7 @@ func _update_parry_note(note: Dictionary, now_ms: float, good_win: float) -> voi
 			continue
 
 		var shot_t: float = float(shot["time_ms"])
-		if now_ms < shot_t:
+		if now_ms < shot_t - (0. if GameManager.assist_mode else 45.):
 			all_done = false
 			continue
 
@@ -501,7 +502,7 @@ func _update_parry_note(note: Dictionary, now_ms: float, good_win: float) -> voi
 			continue
 
 		var deadline := shot_t + minf(good_win * .65, 80.)
-		var valid_tid := _touch_input.parry_pointer_between(shot_t, minf(now_ms, deadline))
+		var valid_tid := _touch_input.parry_pointer_between(shot_t, minf(now_ms, deadline)) if GameManager.assist_mode else _touch_input.has_valid_parry_hold(now_ms)
 		var holding_ok := valid_tid != -1
 		if holding_ok:
 			note["parry_touch_id"] = valid_tid
@@ -612,7 +613,7 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 			note_updated.emit(note)
 			return
 
-	var selected := RhythmJudgeRules.select(notes, dir, now_ms, good_win, is_continue_swipe)
+	var selected := RhythmJudgeRules.select(notes, dir, now_ms, good_win, is_continue_swipe) if GameManager.assist_mode else RhythmJudgeRules.select_classic(notes, now_ms, good_win, is_continue_swipe)
 	if selected.is_empty(): return
 	var best_kind: String = selected["kind"]
 	var best_note: Dictionary = selected["note"]
@@ -621,12 +622,16 @@ func _on_swipe_detected(touch_id: int, dir: String, is_continue_swipe: bool, now
 	if best_kind == "tail":
 		var nid := int(best_note["id"])
 		best_note["hold_body_done"] = true
-		best_note["end_note_state"] = "hit"
 		best_note["state"] = "completed"
 		hold_state_changed.emit(false, "")
 		_touch_input.release_hold_owner(nid)
 		_active_hold_note_id = -1
-		_apply_hit(nid, best_diff, 500., "hold", dir, "收刀斩", now_ms)
+		if dir == best_note["end_note_dir"]:
+			best_note["end_note_state"] = "hit"
+			_apply_hit(nid, best_diff, 500., "hold", dir, "收刀斩", now_ms)
+		else:
+			best_note["end_note_state"] = "missed"
+			_apply_miss(nid, "方向错误", "hold", best_note["end_note_dir"], 10., now_ms)
 		note_updated.emit(best_note)
 		return
 
@@ -789,7 +794,7 @@ func _apply_hit(
 ) -> void:
 	last_timing_note_id = note_id
 	last_timing_offset_ms = error_ms
-	var perfect := absf(error_ms) <= GameManager.get_perfect_window_ms()
+	var perfect := (allow_fever_assist and is_fever_active) or absf(error_ms) <= GameManager.get_perfect_window_ms()
 	timing_judged.emit(note_id, error_ms, "perfect" if perfect else "good")
 	if not perfect and GameManager.has_endless_mod("strict_combo"):
 		combo = 0
@@ -797,7 +802,7 @@ func _apply_hit(
 		combo += 1
 		max_combo = maxi(max_combo, combo)
 	if perfect:
-		var has_wind_help := absf(error_ms) > GameManager.get_base_perfect_window_ms()
+		var has_wind_help := not (allow_fever_assist and is_fever_active) and absf(error_ms) > GameManager.get_base_perfect_window_ms()
 		perfect_count += 1
 		_add_score(base_score, 1.0)
 		_add_fever(5.0, now_ms)

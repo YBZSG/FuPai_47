@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 			var elapsed := .54-_judge_timer
 			_judge_ink.set_shader_parameter("written",lerpf(.24,1.08,smoothstep(0,.115,elapsed)))
 			var press := 1.0+.060*(1.0-smoothstep(0,.12,elapsed))
-			_judge_label.scale = Vector2.ONE*press
+			_judge_label.scale = Vector2.ONE * press * (.50 if GameManager.miss_in_corner and _judge_label.text == "失" else 1.)
 			_judge_label.modulate.a = smoothstep(0,.14,_judge_timer)
 			_judge_detail_label.modulate.a = _judge_label.modulate.a
 	_beat_dots.queue_redraw()
@@ -693,6 +693,15 @@ func protect_cue(viewport_point: Vector2, radius: float) -> void:
 func show_judgement(result: String, detail: String) -> void:
 	if _judge_label == null:
 		return
+	var corner := result == "miss" and GameManager.miss_in_corner
+	for label: Control in [_judge_label, _judge_detail_label]:
+		label.set_anchor(SIDE_LEFT, .89 if corner else .5, true)
+		label.set_anchor(SIDE_RIGHT, label.anchor_left, true)
+		label.set_anchor(SIDE_TOP, .19 if corner else .24, true)
+		label.set_anchor(SIDE_BOTTOM, label.anchor_top, true)
+	_judge_label.scale = Vector2.ONE * (.5 if corner else 1.)
+	_judge_detail_label.offset_top = 42. if corner else 87.
+	_judge_detail_label.offset_bottom = _judge_detail_label.offset_top + 48.
 	_judge_timer = .54
 	_judge_label.modulate.a = 1.0
 	_judge_ink.set_shader_parameter("written", .24)

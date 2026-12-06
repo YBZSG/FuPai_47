@@ -16,6 +16,8 @@ signal water_quality_changed
 var difficulty: Difficulty = Difficulty.STANDARD
 var auto_fever: bool = true
 var water_quality: WaterQuality = WaterQuality.AUTO
+var assist_mode := false
+var miss_in_corner := false
 var audio_offset_ms: float = 0.0
 var next_intro: int = -1
 var replay_story_once := false

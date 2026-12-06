@@ -9,6 +9,18 @@ STEP=.10
 TURNS=[(6,14,.65),(32,42,-.35),(64,76,.60),(80,90,1.10),(96,106,.15),(112,118,-.40)]
 
 def distance(seconds):
+    # Houses, bridgeheads and quays are authored in story time. The runner's
+    # speeds are measured on the song clock, including the longer R1 crossings.
+    cue=seconds*1000.
+    markers=CHART.get('stage_cues_ms',[])
+    for (start,a),(end,b) in zip(markers,markers[1:]):
+        if cue<=end:
+            seconds=(a+(cue-start)*(b-a)/(end-start))*.001
+            break
+    else:
+        if markers:
+            last,song=markers[-1]
+            seconds=(song+cue-last)*.001
     total=0.
     segments=CHART['speed_segments']
     for i,segment in enumerate(segments):

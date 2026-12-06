@@ -91,7 +91,6 @@ var _seek_target: int = -1
 var _phrase_score: int = 0
 var _phrase_perfects: int = 0
 var _phrase_goods: int = 0
-var _splash: bool = false
 var _laps: int = 0
 var _ink_material := ShaderMaterial.new()
 var _paper_ink := ShaderMaterial.new()
@@ -103,6 +102,7 @@ func _ready() -> void:
 	var editing := not editor_chart.is_empty()
 	var loading: bool = not editing and SceneLoader.begin_scene_setup()
 	if loading:
+		set_process(false)
 		notes_layer.process_mode = Node.PROCESS_MODE_DISABLED
 	terrain=RouteTerrain.new()
 	_bursts=CPUParticles2D.new()
@@ -132,7 +132,8 @@ func _ready() -> void:
 		_performance.z_index = 19
 		add_child(_performance)
 		_performance.configure(performance)
-	if _chart_data.has("hit_point_offset") or (not GameManager.endless and _chart_data["song_id"] in Campaign.IDS) or _chart_data.has("runner_motion"):
+	var has_lane: bool = _chart_data.has("hit_point_offset") or (not GameManager.endless and _chart_data["song_id"] in Campaign.IDS) or _chart_data.has("runner_motion")
+	if has_lane and (editing or GameManager.assist_mode):
 		_rhythm_lane = RhythmLane.new()
 		_rhythm_lane.z_index = 23
 		add_child(_rhythm_lane)
@@ -248,6 +249,7 @@ func _ready() -> void:
 		SceneLoader.finish_scene_setup()
 		await SceneLoader.scene_revealed
 		notes_layer.process_mode = Node.PROCESS_MODE_INHERIT
+		set_process(true)
 	if endless_range==Vector2.ZERO:
 		var campaign_stage: bool = not GameManager.editor_preview and _chart_data["song_id"] == Campaign.IDS[chapter_index]
 		var intro: bool = campaign_stage and GameManager.should_play_intro(chapter_index)
@@ -500,11 +502,15 @@ func _spawn_notes() -> void:
 		if str(note["type"]) == "hold":
 			var dur_ms: float = float(note["duration_ms"])
 			var steps: int = 12
+			var pushes_straw: bool = _valley and note["enemy_type"] == "straw"
+			var start_ground := terrain.soil_height(world_pos.x+NoteObject.STRAW_FOOT.x) if pushes_straw else 0.
 			for i in range(steps + 1):
 				var sample_t: float = t_ms + dur_ms * (float(i) / float(steps))
 				var sample_d: float = clampf(_time_ms_to_distance(sample_t), 0.0, max_len)
 				var sample_p: Vector2 = curve.sample_baked(sample_d)
 				if placed: sample_p = ChartNote.route_position(terrain.position_at_time, sample_t, note["route_offset"])
+				if pushes_straw:
+					sample_p.y = world_pos.y + terrain.soil_height(sample_p.x+NoteObject.STRAW_FOOT.x) - start_ground
 				local_trail.append(sample_p - world_pos)
 
 		var node: NoteObject = NOTE_SCENE.instantiate() as NoteObject
@@ -514,6 +520,7 @@ func _spawn_notes() -> void:
 			var kind := str(note["enemy_type"])
 			if kind == "bamboo":
 				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
+				node.planted_at = terrain.bamboo[nid]["cut"]
 		notes_layer.add_child(node)
 		if _chapter_paper:
 			node.visibility_layer=CampaignPassage.ACTORS
@@ -691,9 +698,8 @@ func _render_song_frame(now_ms: float, delta: float, snap_camera := false) -> vo
 		terrain.modulate.a = creek.bank_foreground
 		_underbrush.modulate.a = (1.0-creek.coverage)*creek.bank_foreground
 
-	if _rhythm_lane:
-		var lead := note_approach_ms * GameManager.get_approach_multiplier()
-		_rhythm_lane.set_time(now_ms, player.global_position, lead)
+	if _rhythm_lane and terrain.runner_track:
+		_rhythm_lane.set_time(now_ms, player.global_position, note_approach_ms * GameManager.get_approach_multiplier())
 	if _runner_back:
 		_runner_back.set_frame(now_ms,camera.global_position,vp_size)
 		_runner_front.set_frame(now_ms,camera.global_position,vp_size)
@@ -706,7 +712,9 @@ func _render_song_frame(now_ms: float, delta: float, snap_camera := false) -> vo
 	var cue_radius := 0.0
 	var cue_time := INF
 	var next_cut := INF
+	var late_cut_ms := GameManager.get_good_window_ms() if _valley else 65.0
 	var next_dir := ""
+	var sage_cue_claimed := false
 	for key: Variant in _note_nodes.keys():
 		var n_obj: NoteObject = _note_nodes[key] as NoteObject
 		n_obj.editor_static = editor_overview
@@ -718,6 +726,13 @@ func _render_song_frame(now_ms: float, delta: float, snap_camera := false) -> vo
 			n_obj.queue_redraw()
 			continue
 		if editor_view_ready: n_obj.set_process(true)
+		if _valley and not _rhythm_lane and n_obj.note_data["enemy_type"] in ["hermit","leaf_fan"]:
+			# Chart order is time order. The same sage changes cue after the current exchange resolves.
+			n_obj.shared_cue_visible = not sage_cue_claimed and n_obj.note_data["state"] not in ["completed","missed"]
+			if not n_obj.shared_cue_visible:
+				n_obj.hide()
+				continue
+			sage_cue_claimed = true
 		if _passage:
 			n_obj.position=n_obj.route_point
 			n_obj.projected_cue=Vector2.INF
@@ -729,33 +744,32 @@ func _render_song_frame(now_ms: float, delta: float, snap_camera := false) -> vo
 			n_obj.stone_turn = creek.coverage
 			n_obj.position = creek.project(n_obj.route_point)
 			n_obj.scale = Vector2.ONE*clampf(creek.depth_scale(n_obj.route_point.x),.76,1.2)
-			n_obj.cue_clearance = maxf(78.0,(player.global_position.x+142.0-n_obj.position.x)/n_obj.scale.x)*creek.coverage
-			n_obj.opponent_clearance = 0.
-			if creek.coverage>.001 and creek.duel.contacts.has(float(n_obj.note_data["time_ms"])):
-				# Either fighter can be higher on the approach. Leave a full brush circle
-				# above the nearest hat, then keep it inside the playable screen.
-				var crown := creek.duel.joints["CrownTop"].global_position+Vector3.UP*.10
+			if creek.coverage>.001 and absf(now_ms-float(n_obj.note_data["time_ms"]))<1200.:
+				# Keep the landing marker on its own stone and above the arriving traveler.
 				var hat := creek.joints["CrownTop"].global_position+Vector3.UP*.10
-				var head_y := minf(creek.camera.unproject_position(crown).y,creek.camera.unproject_position(hat).y)
-				var cap := creek.area.position.y+maxf(creek.area.size.y*.165,head_y/creek.view.size.y*creek.area.size.y-73.)
-				n_obj.opponent_clearance = maxf(0.,n_obj.cue_center().y+(n_obj.position.y-cap)/n_obj.scale.y)*creek.coverage
-				# Near the actual exchange, locate the cue above the visible fan master's head.
-				var beat := float(n_obj.note_data["time_ms"])
-				if creek.coverage > .72 and absf(now_ms-beat) < 600. and not creek.camera.is_position_behind(crown):
-					var head_xy := creek.camera.unproject_position(crown)/Vector2(creek.view.size)*creek.area.size+creek.area.position
-					var pad := creek.area.grow(-48.)
-					if pad.has_point(head_xy):
-						n_obj.projected_cue = n_obj.to_local(Vector2(head_xy.x,cap))
+				var center := n_obj.to_global(n_obj.cue_center())
+				var head := creek.camera.unproject_position(hat)/Vector2(creek.view.size)*creek.area.size+creek.area.position
+				var clearance := 1.-smoothstep(54.,148.,absf(center.x-head.x))
+				if creek.duel.contacts.has(float(n_obj.note_data["time_ms"])):
+					var crown := creek.duel.joints["CrownTop"].global_position+Vector3.UP*.10
+					head.y = minf(head.y,creek.camera.unproject_position(crown).y/creek.view.size.y*creek.area.size.y+creek.area.position.y)
+					center.x = creek.camera.unproject_position(creek.duel.impact).x/creek.view.size.x*creek.area.size.x+creek.area.position.x
+					clearance = 1.
+				var cap := maxf(creek.area.position.y+creek.area.size.y*.165,head.y-73.)
+				center.y = lerpf(center.y,minf(center.y,cap),clearance*creek.coverage)
+				n_obj.projected_cue = n_obj.to_local(center)
 		if n_obj.visible and not n_obj.note_data.has("route_offset") and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
 			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
 			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:
 				n_obj.position = (terrain.curve.sample_baked(dist) if endless_range!=Vector2.ZERO else path_follow.position) + Vector2(92 if _valley else 36,0)
-		if _valley and n_obj.note_data["enemy_type"] == "leaf_fan":
+		if _valley and n_obj.note_data["enemy_type"] in ["archer_volley","leaf_fan"]:
 			n_obj.guard_position = player.global_position+Vector2(43,-81)
-			var clear_x := maxf(player.global_position.x+146.,_sage.position.x+133.)
-			n_obj.cue_clearance = maxf(0.,clear_x-n_obj.position.x)
+			n_obj.projected_cue = n_obj.to_local(n_obj.guard_position+Vector2(0,-134))
+		if _valley and n_obj.note_data["enemy_type"] == "hermit" and _sage.visible:
+			var head := _sage.to_global(_sage.painted_joint(ValleyPuppet.HEAD))
+			n_obj.projected_cue = n_obj.to_local(head+Vector2(0,-72))
 		if _passage: _passage.update_note(n_obj,now_ms)
-		if terrain.runner_track and not n_obj.note_data.has("route_offset"):
+		if _rhythm_lane and terrain.runner_track and not n_obj.note_data.has("route_offset"):
 			var event_ms := float(n_obj.note_data["time_ms"])
 			if n_obj.note_data["type"] in ["hold","parry","slash","frenzy"] and now_ms > event_ms:
 				event_ms=minf(now_ms,event_ms+maxf(float(n_obj.note_data["duration_ms"]),1400.))
@@ -773,7 +787,7 @@ func _render_song_frame(now_ms: float, delta: float, snap_camera := false) -> vo
 						lead = float(sub["time_ms"])-now_ms
 						direction = sub["dir"]
 						break
-			if n_obj.note_data["enemy_type"] not in ["farewell", "chase_mark"] and n_obj.note_data["type"] in ["note","slash"] and lead >= -65. and lead < minf(next_cut,170.):
+			if n_obj.note_data["enemy_type"] not in ["farewell", "chase_mark"] and n_obj.note_data["type"] in ["note","slash"] and lead >= -late_cut_ms and lead < minf(next_cut,170.):
 				next_cut = lead
 				next_dir = direction
 		if not _rhythm_lane and n_obj.visible and n_obj.note_data["state"] not in ["completed","missed"] and eta<cue_time and eta<850:
@@ -786,6 +800,19 @@ func _render_song_frame(now_ms: float, delta: float, snap_camera := false) -> vo
 		if GameManager.endless: _passage.reach_chase_passenger(now_ms)
 	player.prepare_cut(next_dir,next_cut)
 	if _rhythm_lane:
+		if not terrain.runner_track:
+			var origin := player.global_position
+			var ring := _rhythm_lane.layout.target(origin, JudgementLayout.direction_at(_projected_route_at, now_ms))
+			if _valley and not editor_overview and creek.coverage > 0.:
+				for beat: float in creek.duel.contacts:
+					var weight := creek.coverage * (1. - smoothstep(180., 620., absf(beat - now_ms)))
+					if weight <= 0.: continue
+					var uv := creek.camera.unproject_position(creek.duel.impact) / Vector2(creek.view.size)
+					origin += (creek.area.position + uv * creek.area.size - ring) * weight
+					break
+			elif _passage and not editor_overview and not GameManager.endless:
+				origin += _passage.rhythm_target(now_ms, ring) - ring
+			_rhythm_lane.set_time(now_ms, origin, note_approach_ms * GameManager.get_approach_multiplier())
 		cue_at = get_canvas_transform() * _rhythm_lane.target_position()
 		cue_radius = 40.
 	hud.protect_cue(cue_at,cue_radius)
@@ -833,10 +860,6 @@ func _draw() -> void:
 				_draw_landscape(_previous_backdrop,paper_rect,Color(1,1,1,previous_alpha))
 		if _valley:
 			draw_rect(area,Color("#f7e8ce32"))
-	# 1. 水墨远山剪影（视差背景）
-	if _splash:
-		for radius in [36.0, 55.0, 80.0]:
-			draw_arc(player.global_position, radius, -PI, 0, 18, Color("#588f9b"), 4, true)
 
 func _draw_landscape(plate: AtlasTexture, rect: Rect2, tint: Color) -> void:
 	if plate.atlas == ValleyArt.DAWN:
@@ -903,12 +926,6 @@ func _update_active_phrase(now_ms: float) -> void:
 				hud.set_lesson_hint(hint, now_ms / 1000., answer_end / 1000.)
 			elif _valley:
 				var hint := str(p["hint"])
-				if OS.has_feature("pc"):
-					match i:
-						1: hint = "听竹声隔拍应答，第三拍顺箭出刀"
-						2: hint = "按住起始方向推敌，线尾按箭头收刀"
-						4: hint = "按住空格接竹叶，收扇后出刀"
-						6: hint = "跟金点连按 WASD 或方向键"
 				if not GameManager.endless: hud.set_lesson_hint(hint,(now_ms-float(p["start_ms"]))/1000.0)
 			if editor_chart.is_empty() and not GameManager.editor_preview and not GameManager.endless and GameManager.practice_phrase == -1:
 				GameManager.furthest_phrase = maxi(GameManager.furthest_phrase,i)
@@ -1018,8 +1035,8 @@ func _on_judgement_made(note_id: int, result: String, detail: String, note_type:
 			_bursts.position = path_follow.position + Vector2(24,-65)
 			_bursts.restart()
 			_bursts.emitting = true
-		elif str(n_obj.note_data["enemy_type"]) == "stone" and not _splash and not GameManager.endless and not GameManager.editor_preview:
-			_water_fall.call_deferred()
+		elif _valley and n_obj.note_data["enemy_type"] == "stone":
+			creek.splash(n_obj.route_point, .45)
 
 	match result:
 		"perfect":
@@ -1189,25 +1206,6 @@ func _practice_start(index: int, rate: float) -> void:
 	GameManager.practice_phrase = index
 	GameManager.practice_rate = rate
 	GameManager.restart_stage()
-
-func _water_fall() -> void:
-	if judge_engine.is_defeated or _splash or _active_phrase < 0:
-		return
-	_splash = true
-	if creek: creek.splash(path_follow.position,1.0)
-	Conductor.set_paused(true)
-	queue_redraw()
-	touch_input.input_enabled = false
-	hud.show_judgement("miss", "落水　·　重回踏石处")
-	var tween := create_tween()
-	tween.tween_property(player,"position:y",38.0,0.32).as_relative()
-	if creek and creek.coverage > 0:
-		tween.parallel().tween_method(creek.sink,0.0,.92,.32)
-	tween.tween_interval(0.32)
-	tween.tween_callback(func() -> void:
-		player.position.y = 0
-		_splash = false
-		_rewind(_active_phrase, GameManager.practice_phrase < 0))
 
 func _rewind(i: int, keep_damage: bool) -> void:
 	var hp := judge_engine.hp

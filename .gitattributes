@@ -1,3 +1,4 @@
 assets/world/campaign/bridge_village.glb filter=lfs diff=lfs merge=lfs -text
 build/previews/桥上的粮担-完整演出.mp4 filter=lfs diff=lfs merge=lfs -text
+build/评审/2026-12-06_六章新谱/[0-9][0-9]-*.mp4 filter=lfs diff=lfs merge=lfs -text
 build/角色建模/木寨普通刀兵_API八视图/高低模_分件与拓扑.blend filter=lfs diff=lfs merge=lfs -text

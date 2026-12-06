@@ -7,12 +7,14 @@ import sys
 import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import bridge_path
 from riverside import plant_clear_of_eaves,river_tree,market,mooring
 from build_sets import Geometry, PROJECT, route
+from bridge_figures.reduce_figures import accessor, load_glb
 
 spans = route(1)
 water = -10.6
@@ -35,6 +37,35 @@ def shelf_z(x):
     return height(x)
 
 
+def market_pavement():
+    # Fit the verge to the finished R1 street, including the extended roof exit.
+    # These slabs run continuously from the last roof to the end of the village.
+    slabs={f'Route_{i}__Floor' for i in range(57,61)}
+    vertices=[]
+    faces=[]
+    for pack in sorted((PROJECT/'assets/world/campaign/r1/bridge_village').glob('geometry_*.glb')):
+        doc,raw=load_glb(pack)
+        for node in doc['nodes']:
+            if node['name'] not in slabs: continue
+            for part in doc['meshes'][node['mesh']]['primitives']:
+                pos=accessor(doc,raw,part['attributes']['POSITION'])+node.get('translation',(0.,0.,0.))
+                idx=accessor(doc,raw,part['indices']).reshape(-1,3).astype('int32')+len(vertices)
+                vertices.extend((x,-z,y) for x,y,z in pos)
+                faces.extend(idx)
+            slabs.remove(node['name'])
+    if slabs: raise ValueError(f'Missing market pavement: {sorted(slabs)}')
+    return BVHTree.FromPolygons(vertices,faces,all_triangles=True)
+
+
+market_surface=market_pavement()
+
+
+def market_road_height(x,offset=0.):
+    xx,yy,_=bridge_path.at(x,offset)
+    hit=market_surface.ray_cast((xx,yy,0.),(0.,0.,-1.))[0]
+    return hit.z if hit is not None else None
+
+
 def bank(a,b,near,far,floor):
     # A high inner terrace, an uneven flood bench and a submerged toe. All
     # strips share their edge vertices; the last row wraps around each bridgehead.
@@ -53,6 +84,14 @@ def bank(a,b,near,far,floor):
         back=[(far-.12,z-.06),(far+1.7,z-.09),(right,z-.25),
               (right+3.9+.33*ebb,water+(z-water)*.73),(right+6.3+.48*ebb,water+(z-water)*.38),
               (right+8.5+.64*ebb,water+.13),(right+10.1,water-.85)]
+        pavement=market_road_height(x)
+        if pavement is not None:
+            # The inner lip tucks under the stone. Blend back into the existing
+            # terrace before its river slope so the outer bank and plantings keep their level.
+            for edge in (row,back):
+                edge[0]=(edge[0][0],pavement-.012)
+                edge[1]=(edge[1][0],pavement-.035)
+                edge[2]=(edge[2][0],edge[2][1]+.50*(pavement-z))
         sections.append((x,row,back))
     for which in (1,2):
         vs=[(entry[0],y,z) for entry in sections for y,z in entry[which]]
@@ -248,8 +287,11 @@ for number,(a_site,b_site,pa,pb,_) in enumerate(LINKS):
             u=[v[6],v[7],(v[7][0],v[7][1],v[7][2]+h),(v[6][0],v[6][1],v[6][2]+h)]
             g.mesh('Stone',u,[(0,1,2,3) if h<0 else (3,2,1,0)],'8b8773')
 from bridge_grain_layout import YARDS,rigid_anchor
+# Registered sill elevations of the two grain yards in the shipped R1 village.
+# The road rises and falls alongside the yards; it does not set their floor levels.
+grain_sills=(-5.8453,-6.6156)
 for block,yard in enumerate(YARDS):
-    x=yard.anchor;z=height(x)+yard.lift;cy=yard.centre_y
+    x=yard.anchor;z=grain_sills[block];cy=yard.centre_y
     g.group=f'GrainTerrace_{block}'
     # Single connected terrace: no four stacked earth plates in the same
     # place. The front wall seats start outside the route's lateral envelope.
@@ -490,6 +532,85 @@ def tea_goods(x,y,z,w):
 
 
 # The gate opens from a working market lane onto a quieter residential court.
+# Cloth is airing along the back of the street, with a loaded grain cart
+# by the bridge and winnowing trays on the low outer shoulder.
+g.group='MarketDyersRack'
+rack=gate-41.2
+rack_y=9.05
+rail=market_road_height(rack,rack_y)+2.06
+for xx in (rack-1.55,rack+1.55):
+    for yy in (rack_y-.48,rack_y+.48):
+        g.beam('Wood',(xx,yy,market_road_height(xx,yy)),(xx,rack_y,rail+.12),.050,'776047')
+g.beam('DarkWood',(rack-1.76,rack_y,rail),(rack+1.76,rack_y,rail),.056,'65543e')
+for dx,width,drop,dye in ((-1.25,.68,1.20,'637e80'),(-.44,.83,1.48,'ad785c'),(.57,.61,.96,'bfaa78')):
+    vertices=[]
+    for v in (0.,.40,1.):
+        for i in range(7):
+            u=i/6
+            vertices.append((rack+dx+width*u+.045*v,
+                             rack_y-.08-.15*v+.062*sin(3*pi*u+.8*v),
+                             rail+.045-drop*v-.065*sin(pi*u)+.055*v*cos(2*pi*u)))
+    faces=[(j+i,j+i+1,j+i+8,j+i+7) for j in (0,7) for i in range(6)]
+    g.mesh('DyedCloth',vertices,faces,dye)
+    for u in (.08,.92):
+        xx=rack+dx+width*u
+        g.beam('Rope',(xx,rack_y+.075,rail-.075),(xx,rack_y-.10,rail+.015),.018,'c7ae79')
+
+g.group='MarketGrainCart'
+cart=gate-24.8
+cart_y=4.75
+axle=market_road_height(cart,cart_y)+.47
+g.beam('DarkWood',(cart,cart_y-.84,axle),(cart,cart_y+.84,axle),.075,'69533c')
+for side in (-1,1):
+    yy=cart_y+.72*side
+    hoop=[(cart+.435*cos(i*pi/10),yy,axle+.435*sin(i*pi/10)) for i in range(20)]
+    for i,point in enumerate(hoop):
+        g.beam('DarkWood',point,hoop[(i+1)%len(hoop)],.038,'685841')
+        if i%2==0:
+            g.beam('Wood',(cart,yy,axle),point,.021,'9e8459')
+    yy=cart_y+.47*side
+    g.beam('Wood',(cart-2.48,yy,axle+.30),(cart+1.03,yy,axle+.12),.055,'886e49')
+    g.beam('Wood',(cart-.83,yy,axle+.16),(cart-.88,yy,market_road_height(cart-.88,yy)),.041,'746347')
+    g.beam('Wood',(cart-.95,yy,axle+.48),(cart+.95,yy,axle+.48),.047,'9a8059')
+    for xx in (cart-.88,cart+.86):
+        g.beam('Wood',(xx,yy,axle+.14),(xx,yy,axle+.55),.036,'866d4b')
+for i in range(6):
+    g.box('Wood',(cart-.78+.31*i,cart_y,axle+.16),(.29,1.07,.08),'987e59')
+for dx,dy,h in ((-.57,-.15,.52),(-.06,.16,.68),(.55,-.05,.54)):
+    rings=[(.17,0.),(.32,.11),(.35,h*.58),(.24,h*.80),(.083,h*.90),(.09,h*.95),(.14,h)]
+    turned('Sack',cart+dx,cart_y+dy,axle+.20,rings,
+           ['94825f','b8a274','ceba90','ae976d','716145','b6a17d'],depth=.83,sides=12)
+
+g.group='MarketWinnowing'
+mat=gate-37.6
+for i in range(7):
+    x0=mat-1.55+i*.45
+    corners=[(x0,-3.16),(x0+.45,-3.16),(x0+.50,-1.76),(x0+.05,-1.76)]
+    g.mesh('DyedCloth',[(x,y,market_road_height(x,y)+.018) for x,y in corners],
+           [(0,1,2,3)],'74827b' if i in (0,5) else '939084')
+for dx,yy,rad in ((-.26,-2.72,.53),(.87,-2.45,.40)):
+    xx=mat+dx
+    zz=market_road_height(xx,yy)+.018
+    turned('Wicker',xx,yy,zz-.012,
+           [(rad*.68,0.),(rad*.87,.07),(rad,.155),(rad,.19),(rad*.94,.20),(rad*.75,.074)],
+           ['956d43','b08953','84633f','dbc090','ad8c5e'],depth=.86,sides=18)
+    if dx<0:
+        turned('Sack',xx,yy,zz+.08,[(rad*.78,0.),(rad*.72,.07),(rad*.30,.135),(.035,.15)],
+               ['b5a379','cab389','c3a375'],depth=.82,sides=16)
+    else:
+        for ox,oy,size,rind in ((-.13,-.07,.125,'b07c55'),(.12,-.10,.11,'9c8252'),(.02,.12,.13,'ad825a')):
+            turned('Sack',xx+ox,yy+oy,zz+.076,
+                   [(size*.5,0.),(size,.60*size),(size*.8,1.3*size),(size*.32,1.55*size)],
+                   [rind]*3,depth=.90,sides=10)
+xx=mat-1.11
+yy=-2.25
+zz=market_road_height(xx,yy)+.018
+turned('Wicker',xx,yy,zz,[(.20,0.),(.28,.09),(.32,.34),(.31,.39),(.33,.43),(.29,.45),(.19,.06)],
+       ['7c644a','977950','a38a62','735b40','ba9c72','8a7352'],depth=.85,sides=16)
+handle=[(xx+.30*cos(i*pi/10),yy,zz+.41+.35*sin(i*pi/10)) for i in range(11)]
+for a,b in zip(handle,handle[1:]):
+    g.beam('Wicker',a,b,.022,'a68a61')
+
 g.group='GateMarket'
 for name,dx,dy,w,paint in [('Basket',-12.0,5.8,3.1,'99795b'),('Grain',-7.1,6.3,3.3,'667f78'),('Tea',-2.9,8.6,2.5,'a98d69')]:
     g.group='GateMarket_'+name

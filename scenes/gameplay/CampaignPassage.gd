@@ -3,6 +3,7 @@ extends Node2D
 
 const ACTORS := 2
 const GROUND := 4
+const STONE_BRIDGE_FLOOR := 8
 const METRE := .01
 const DEPTH_RENDER := preload("res://scenes/gameplay/DepthRendering.gd")
 const WATER_SURFACE := preload("res://scenes/gameplay/WaterSurface.gd")
@@ -49,6 +50,7 @@ var hero := CampaignActor.new()
 var opponents: Dictionary[int,CampaignActor] = {}
 var cast: Array[CampaignActor] = []
 var mounted: CampaignRider
+var rider_cue: NoteObject
 var berth: EndlessBoatLayer
 var ferry_marks: Array[Node3D] = []
 var upper_step: Node3D
@@ -599,6 +601,8 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 			var support := part.get_child(0) as StaticBody3D
 			support.collision_layer=GROUND
 			support.collision_mask=0
+			if chapter == 1 and stage.endless_range == Vector2.ZERO and kind == "Floor" and group_name.begins_with("Bridge1_"):
+				support.collision_layer |= STONE_BRIDGE_FLOOR
 			if chapter == 1 and stage.endless_range == Vector2.ZERO and kind == "Floor" and group_name.begins_with("Bridge0_"):
 				var bounds := part.global_transform * part.get_aabb()
 				_bridge_bounds = bounds if _bridge_faces.is_empty() else _bridge_bounds.merge(bounds)
@@ -699,6 +703,7 @@ func _attach_silk(support: MeshInstance3D, model: PackedScene, boat: bool) -> vo
 
 func reset_cast() -> void:
 	bridge_open_ms=INF
+	rider_cue=null
 	bind_glint.hide()
 	for actor in cast:
 		actor.hide()
@@ -724,6 +729,16 @@ func _end_ms(data: Dictionary) -> float:
 		"frenzy": return float(data["frenzy_end_ms"])
 		"parry": return float(data["volley"][-1]["time_ms"])
 	return float(data["time_ms"]) + maxf(float(data["duration_ms"]), 0.)
+
+func _next_rider_cue(ms: float) -> NoteObject:
+	var show_until := ms + 900. * GameManager.get_approach_multiplier()
+	var late := GameManager.get_good_window_ms()
+	for mark: NoteObject in mounted.marks:
+		var data := mark.note_data
+		if float(data.time_ms) > show_until: break
+		if data.state in ["pending", "active"] and ms <= _end_ms(data) + late:
+			return mark
+	return null
 
 func _follow_chase_route(actor: CampaignActor, data: Dictionary, ms: float, contact: float, ending: float, lead: float) -> void:
 	var approach := clampf(inverse_lerp(contact - lead, contact, ms), 0., 1.)
@@ -859,7 +874,7 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 	if cast_visible: hero.hero_body(ms,stage.player)
 	hero.set_page_opacity(cast_mix)
 	if not berth and hero.visible and stage.player.jump_phase<0.:
-		hero.settle_on_roof(world.find_world_3d().direct_space_state)
+		_settle_feet(hero)
 	# Choreography moves the actor, never the authored gameplay lens.
 	var camera_hero := hero.position
 	if not _bridge_steps.is_empty():
@@ -1017,7 +1032,12 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 			stage.player.position = project_point(hero.position)-foot
 	stage.player.scale=Vector2.ONE*lerpf(1.,project_point(hero.position).distance_to(project_point(hero.position+Vector3.UP))*METRE,orbit_mix)
 	if berth and stage.chase_turn > .55: stage.player.scale.x *= -1.
-	if mounted: mounted.pose(ms)
+	if mounted:
+		mounted.pose(ms)
+		if not GameManager.endless and mounted.visible and stage._rhythm_lane == null:
+			rider_cue = _next_rider_cue(ms)
+		else:
+			rider_cue = null
 	if not OS.has_feature("mobile"):
 		mirror.fov=lens.fov
 		var sight := -lens.basis.z
@@ -1067,6 +1087,10 @@ func pose_bridge_carriers(ms: float) -> void:
 		if printing.visible: porters[i].follow_pose(ms)
 
 func update_ferry(ms: float) -> void:
+	if chapter == 5 and stage.endless_range == Vector2.ZERO:
+		var last_strike: Dictionary = stage._chart_data["notes"][-1]
+		var fight_end := float(last_strike["time_ms"]) + float(last_strike.get("duration_ms", 0.)) + GameManager.get_good_window_ms()
+		porters[1].visible = ms >= 117900. and stage.terrain.song_at_cue(ms) >= fight_end
 	var dock := 0 if ms<38000. else 1 if ms<84000. else 2
 	var bank := ferry_marks[dock*3].global_position
 	var pier := ferry_marks[dock*3+1].global_position
@@ -1359,6 +1383,31 @@ func project_point(p: Vector3) -> Vector2:
 	return lens.unproject_position(p)*printing.scale+area.position
 
 
+func rhythm_target(ms: float, paper_target: Vector2) -> Vector2:
+	var layout := stage._rhythm_lane.layout
+	var tangent := JudgementLayout.direction_at(stage.terrain.position_at_time, ms)
+	var map_target := layout.target(stage.path_follow.position, tangent)
+	var target := project_point(point(map_target)) if not berth else paper_target
+	if not mounted or not mounted.visible or mounted.marks.is_empty(): return target
+	# The rider and the foot soldiers can alternate. Move the cue between their
+	# contact planes in the gap between actions, including hold and combo tails.
+	var notes := stage.judge_engine.notes
+	var next := notes.bsearch_custom({"time_ms": ms}, func(a: Dictionary, b: Dictionary) -> bool: return a.time_ms < b.time_ms)
+	var before: NoteObject = stage._note_nodes[notes[next-1].id] if next > 0 else null
+	var after: NoteObject = stage._note_nodes[notes[next].id] if next < notes.size() else null
+	var from_rider := before != null and before.fighter.horse
+	var to_rider := after != null and after.fighter.horse
+	if not from_rider and not to_rider: return target
+	var a := _end_ms(before.note_data) if before else -INF
+	var b := float(after.note_data.time_ms) if after else INF
+	if not from_rider: a = maxf(a, b - 450.)
+	if not to_rider: b = minf(b, a + 450.)
+	var blend := smoothstep(a, b, ms) if b > a else float(ms >= b)
+	var first := mounted.cue_position(before.note_data, ms) if from_rider else target
+	var second := mounted.cue_position(after.note_data, ms) if to_rider else target
+	return first.lerp(second, blend)
+
+
 func reach_chase_passenger(ms: float) -> void:
 	for note: Dictionary in berth._guest_notes:
 		var t := float(note["time_ms"])
@@ -1416,6 +1465,16 @@ func _stockade_near_support(origin: Vector3, along: Vector3) -> Vector3:
 			return support["position"]
 	return origin
 
+func _settle_feet(actor: CampaignActor, fit_stance := false) -> void:
+	var space := world.find_world_3d().direct_space_state
+	if chapter == 1 and stage.endless_range == Vector2.ZERO:
+		# Preserve the stride and its lifted foot relative to the actual stone paving.
+		var at := actor.global_position
+		var deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP, at + Vector3.DOWN, STONE_BRIDGE_FLOOR))
+		if not deck.is_empty():
+			actor.global_position.y = deck["position"].y
+	actor.settle_on_roof(space, fit_stance)
+
 func update_note(note: NoteObject,ms: float) -> void:
 	note.spatial_world=turning
 	if stage.endless_range==Vector2.ZERO:
@@ -1425,6 +1484,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 	# A missed fighter passes behind the runner. Its fading ink cannot paint
 	# a second silhouette over the hero's recoil on the paper view.
 	note.z_index=-3 if note.note_data["state"]=="missed" else 0
+	note.projected_trail.clear()
 	note.trail_scales.clear()
 	note.trail_opacities.clear()
 	note.fighter.painted=false
@@ -1582,7 +1642,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 		if berth and ms < contact - 300.:
 			actor.chase_run(ms, 1. - smoothstep(contact - 730., contact - 300., ms))
 		if (not placed and (landed or (chapter in [1,2,3] and air<.001))) or (bridge_placed and air < .001):
-			actor.settle_on_roof(world.find_world_3d().direct_space_state,actor.stockade_guard and air<.001)
+			_settle_feet(actor,actor.stockade_guard and air<.001)
 		if cast_visible and chapter==3: actor.light_from_lantern(night_lamps[0],night_lamps[1])
 		if cast_visible and actor.form in ["knife","captain"] and data["type"]=="hold" and data["state"]=="active":
 			# A moving bind has one point on both blades, including while retreating uphill.
@@ -1604,16 +1664,35 @@ func update_note(note: NoteObject,ms: float) -> void:
 			note.fighter.paper_role="stockade_guard" if actor.stockade_guard else actor.form
 			var on_paper := project_point(actor.position)
 			var projected_height := on_paper.distance_to(project_point(actor.position+Vector3.UP))
+			var paper_scale := projected_height * METRE
 			if berth:
 				var foot := stage.path_follow.position
 				var relative := berth.to_local(actor.position) - berth._foothold
 				var paper := foot + Vector2(relative.x / EndlessBoatLayer.ROUTE_METRE, (relative.z - relative.y) * 65.)
 				on_paper = paper.lerp(on_paper, orbit_mix)
+				paper_scale = lerpf(.94, paper_scale, orbit_mix)
+			elif stage.terrain.chapter_style == 1 and not data.has("route_offset") and stage.terrain.runner_track == null:
+				# Recover the movement along the drawn route, including the skid after a hit.
+				# The hidden 3D actor can stand on an entirely different building.
+				var route_x := at.x + (actor.position - point(at)).dot(forward_at(at.x)) / METRE
+				if bridge_exit:
+					for house: Dictionary in stage.terrain.village_roofs:
+						if at.x >= house.left.x and at.x <= house.right.x:
+							# Leave room for the outside toe at the end of a rooftop skid.
+							route_x = minf(route_x, maxf(at.x, house.right.x - 86. * ChapterFighter.PAPER_SCALE))
+							break
+				var floor_y := stage.terrain.paper_floor_at(route_x)
+				var paper_y := lerpf(floor_y, minf(floor_y, -actor.position.y / METRE), air)
+				on_paper = Vector2(route_x, paper_y).lerp(on_paper, orbit_mix)
+				paper_scale = lerpf(1., paper_scale, orbit_mix)
+				var stance := ChapterFighter.SHOE_X * ChapterFighter.PAPER_SCALE
+				var feet := Vector2(stage.terrain.paper_floor_at(route_x-stance), stage.terrain.paper_floor_at(route_x+stance))
+				note.fighter.paper_sole_offsets = (feet - Vector2.ONE * floor_y) * (1. - air) * (1. - orbit_mix) / ChapterFighter.PAPER_SCALE
 			note.fighter.paper_root=on_paper-note.position
 			note.fighter.air=air
 			note.fighter.ascent=ascent
 			note.fighter.load_weight=compression
-			note.fighter.paper_scale = .89 * (lerpf(.94, projected_height * METRE, orbit_mix) if berth else projected_height * METRE)
+			note.fighter.paper_scale = ChapterFighter.PAPER_SCALE * paper_scale
 			note.fighter.paper_opacity=1.-cast_mix
 			note.fighter.painted=physical_note==note and (anchor==note or ms<float(data["volley"][-1]["time_ms"])+200.)
 		if data["type"]=="parry":
@@ -1643,17 +1722,35 @@ func update_note(note: NoteObject,ms: float) -> void:
 					if cast_mix<.5:
 						if not note.arrow_origins[i].is_finite():
 							var frame := roundi(note.fighter.stroke_frame(float(shot["time_ms"])-NoteObject.ARROW_FLIGHT_MS))
-							note.arrow_origins[i]=project_point(actor.position)+note.fighter.palm_at(frame)*note.fighter.paper_scale
+							var release := note.position + note.fighter.paper_root if stage.terrain.chapter_style == 1 else project_point(actor.position)
+							note.arrow_origins[i]=release+note.fighter.palm_at(frame)*note.fighter.paper_scale
 						var ink := note.arrow_origins[i].lerp(landing+Vector2(28,-114),t)-Vector2(0,35.*sin(PI*t))
 						note.fighter.pebbles.append(ink.lerp(project_point(projectiles[key].position),smoothstep(0.,.5,cast_mix)))
 				elif projectiles.has(key): projectiles[key].hide()
+	# The mounted duel has one rider, even when the next two attacks are already in view.
+	if note.fighter.horse and not note.custom_lane and not GameManager.endless:
+		note.shared_cue_visible = note == rider_cue
+		note.visible = note.shared_cue_visible
+		if not note.shared_cue_visible: return
+		var crown := mounted.rider.rig["Head"].global_position + Vector3.UP * .45
+		var above_head := project_point(crown)
+		if mounted.paper.visible:
+			above_head = mounted.paper.head.global_position + Vector2.UP * 56. * mounted.paper.scale.y
+		note.projected_cue = above_head - note.position
+		note.cue_scale = cue_size(crown)
+		note.cue_opacity = cue_fade(note.cue_scale)
+		return
 	# Only visible cues need screen projection. Keep the longer encounter window
 	# above for actors who are already preparing a strike.
-	if not turning or ms<contact-maxf(1750.,900.*GameManager.get_approach_multiplier()) or ms>ending+1000.:
+	var cue_in_view := ms >= contact-maxf(1750.,900.*GameManager.get_approach_multiplier()) and ms <= ending+1000.
+	var moving_hold: bool = data["type"] == "hold" and not placed and not note.fighter.horse and not note.custom_lane and stage.endless_range == Vector2.ZERO and not note.trail_local_points.is_empty()
+	if not turning or not cue_in_view:
 		note.spatial_world=false
 		if not turning and stage.endless_range==Vector2.ZERO and note.fighter.painted and not note.fighter.horse and data["type"]!="parry":
 			var paper_crown := note.fighter.paper_root+Vector2(0.,-166.*note.fighter.paper_scale)
 			note.projected_cue=Vector2(paper_crown.x,maxf(paper_crown.y,note.cue_top_limit))
+			if moving_hold and cue_in_view:
+				_moving_hold_trail(note, ms, contact, ending, opponents[cast_id].position + Vector3.UP * 1.66)
 		return
 	var original := note.position
 	note.position=area.position+project_actor(original)
@@ -1662,6 +1759,10 @@ func update_note(note: NoteObject,ms: float) -> void:
 	var badge := note.cue_center()
 	var stamp := bridge_foot + Vector3.UP * 2. if bridge_placed else point(original+badge)
 	var stamp_screen := project_point(stamp) if bridge_placed else area.position+project_actor(original+badge)
+	if not note.custom_lane and stage.endless_range==Vector2.ZERO and note.fighter.painted and not note.fighter.horse and data["type"]!="parry":
+		var paper_crown := note.fighter.paper_root + Vector2.UP * 166. * note.fighter.paper_scale
+		stamp_screen = note.position + Vector2(paper_crown.x, maxf(paper_crown.y, note.cue_top_limit))
+		stamp = opponents[cast_id].position + Vector3.UP * 1.48
 	if stage.endless_range==Vector2.ZERO and not berth and cast_visible and data["type"]!="parry":
 		var head: Node3D
 		if note.fighter.horse and mounted and mounted.visible and not mounted.paper.visible:
@@ -1683,13 +1784,29 @@ func update_note(note: NoteObject,ms: float) -> void:
 	note.cue_opacity=cue_fade(note.cue_scale)
 	var cue_depth := -lens.to_local(stamp).z
 	if cue_depth>lens.near: note.z_index=clampi(roundi(32./cue_depth),0,8)
-	if data["type"]=="hold":
-		note.projected_trail.clear()
+	if moving_hold:
+		_moving_hold_trail(note, ms, contact, ending, stamp)
+	elif data["type"]=="hold":
 		for p: Vector2 in note.trail_local_points:
 			note.projected_trail.append(area.position+project_actor(note.route_point+p+badge)-note.position-note.projected_cue)
 			var size := cue_size(point(note.route_point+p+badge))
 			note.trail_scales.append(size)
 			note.trail_opacities.append(cue_fade(size))
+
+func _moving_hold_trail(note: NoteObject, ms: float, contact: float, ending: float, stamp: Vector3) -> void:
+	# The fighter carries the head of the bind. Only the route still to travel
+	# separates it from the release, in both the paper view and the close-up.
+	var from_ms := clampf(ms, contact, ending)
+	var start := point(stage.terrain.position_at_time(from_ms))
+	var origin := project_point(stamp)
+	var count := note.trail_local_points.size() if from_ms < ending else 1
+	for i in count:
+		var t := lerpf(from_ms, ending, float(i) / maxi(1, count - 1))
+		var at := stamp + (point(stage.terrain.position_at_time(t)) - start)
+		note.projected_trail.append(project_point(at) - origin)
+		var size := cue_size(at)
+		note.trail_scales.append(size)
+		note.trail_opacities.append(cue_fade(size))
 
 func cue_size(at: Vector3) -> float:
 	# A camera-facing half-metre ink seal, with a readable lower bound for distant arrows.
@@ -1721,14 +1838,13 @@ func strike(note: NoteObject,kind: String,dir: String,detail: String) -> bool:
 	if not cast_visible:
 		source=point(stage.player.global_position+Vector2(22,-83))
 		target=point(note.position+Vector2(40,-90))
+	if stage.terrain.chapter_style == 1 and note.fighter.painted and kind != "parry" and stage.terrain.runner_track == null:
+		var torso := note.position + note.fighter.paper_root + Vector2.UP * 100. * note.fighter.paper_scale
+		var contact := torso.lerp(project_point(target), cast_mix)
+		target = lens.project_position((contact-area.position)/printing.scale, -lens.to_local(target).z)
 	if mounted and note.fighter.horse:
 		var blade_contact := kind in ["hold","parry"] or (kind=="slash" and not final_hit)
-		target=mounted.rider.rig["SwordGrip"].to_global(Vector3.FORWARD*.38) if blade_contact else mounted.rider.rig["Torso"].to_global(Vector3(.13,.18,.04))
-		if mounted.paper.visible:
-			# Freeze the actual painted contact at impact. Subsequent frames can
-			# reproject it as the camera moves and the rider gallops away.
-			var on_page := (mounted.paper.contact(blade_contact)-area.position)/printing.scale
-			target=lens.project_position(on_page,-lens.to_local(target).z)
+		target=mounted.contact(blade_contact)
 	var steel := cast_visible and enemy != null and enemy.form in ["knife","captain"] and kind in ["hold","slash"]
 	if steel:
 		var enemy_sword := enemy.rig["SwordGrip"]

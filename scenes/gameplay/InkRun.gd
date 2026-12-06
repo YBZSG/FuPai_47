@@ -31,11 +31,11 @@ const UNDERPAINT_OFFSET := {"coat": Vector2(-172,65), "thigh": Vector2(119,0)}
 # pelvis y, upper arm and forearm angle away from vertical (degrees).
 const CYCLE_DATA := preload("res://assets/art/traveler_run_cycle.json")
 # 落脚、承重、蹬离和腾空共用步态相位；另一侧相隔半周期。
-# 各列为髋高、躯干前倾弧度，以及上臂和前臂角度。
-const RUNNER_STEP_KEYS: Array[Vector4] = [
-	Vector4(-76,.30,-29,22), Vector4(-72,.31,-20,36), Vector4(-71,.34,-8,55),
-	Vector4(-76,.39,9,75), Vector4(-80,.37,21,82), Vector4(-78,.32,25,78),
-	Vector4(-74,.31,8,58), Vector4(-76,.32,-21,32), Vector4(-80,.38,-35,14),
+# 各列为髋高、躯干前倾弧度。
+const RUNNER_STEP_KEYS: Array[Vector2] = [
+	Vector2(-76,.30), Vector2(-72,.31), Vector2(-71,.34),
+	Vector2(-76,.39), Vector2(-80,.37), Vector2(-78,.32),
+	Vector2(-74,.31), Vector2(-76,.32), Vector2(-80,.38),
 ]
 const RUNNER_STEP_PHASES: Array[float] = [0.,.065,.13,STANCE,.34,.5,.63,.5+STANCE,.84]
 static var pieces: Dictionary[String,ArrayMesh] = {}
@@ -251,12 +251,18 @@ static func runner_sweep(age: float, contact: float) -> Vector4:
 	return RUNNER_SWEEP_CONTACT.lerp(RUNNER_SWEEP_FOLLOW,smoothstep(contact,.51,age))
 
 
-static func runner_step(phase: float) -> Vector4:
+static func runner_step(phase: float) -> Vector2:
 	phase = fposmod(phase,1.)
 	var index := clampi(RUNNER_STEP_PHASES.bsearch(phase)-1,0,RUNNER_STEP_KEYS.size()-1)
 	var next := (index+1)%RUNNER_STEP_KEYS.size()
 	var t := smoothstep(RUNNER_STEP_PHASES[index],1. if next==0 else RUNNER_STEP_PHASES[next],phase)
 	return RUNNER_STEP_KEYS[index].lerp(RUNNER_STEP_KEYS[next],t)
+
+
+static func _running_arm(opposite_foot_lead: float) -> Vector2:
+	# 对侧脚前伸时送肘，同侧脚前伸时让手落回腰后。
+	var swing := clampf(.5+opposite_foot_lead/232.,0.,1.)
+	return Vector2(lerpf(-.90,.31,swing),lerpf(-.15,1.42,pow(swing,1.30)))
 
 
 static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, drive: float, feet: PackedVector2Array,
@@ -277,24 +283,24 @@ static func paint(canvas: CanvasItem, cycles: float, slope: float, tint: Color, 
 	var off_arm := arm_angles(other,drive)
 	if runner:
 		var step := runner_step(phase)
-		var opposite := runner_step(other)
 		var blend := smoothstep(.20,.72,drive)*(1.-advance)
 		hip.y = lerpf(hip.y,step.x,blend)
 		lean = lerp_angle(lean,step.y-slope*.78,blend)
-		# 持刀侧少摆，腾出前膝和衣摆之间的空间。
-		arm = arm.lerp(Vector2(deg_to_rad(step.z*.52-7.),deg_to_rad(46.+(step.w-46.)*.46)),blend)
-		off_arm = off_arm.lerp(Vector2(deg_to_rad(opposite.z),deg_to_rad(opposite.w)),blend)
+		var far_foot_lead := far_foot.x-near_foot.x
+		arm = arm.lerp(_running_arm(far_foot_lead),blend)
+		off_arm = off_arm.lerp(_running_arm(-far_foot_lead),blend)
 	var in_flight := 0.
 	if air>=0.:
 		in_flight = leap_weight(air)
 		var body_key := leap_key(air,LEAP_BODY)
-		var arms := leap_key(air,LEAP_ARMS)
 		near_pitch=lerpf(near_pitch,body_key.z,in_flight)
 		far_pitch=lerpf(far_pitch,body_key.w,in_flight)
 		hip.y=lerpf(hip.y,body_key.x,in_flight)
 		lean=lerp_angle(lean,body_key.y,in_flight)
-		arm=arm.lerp(Vector2(arms.x,arms.y),in_flight)
-		off_arm=off_arm.lerp(Vector2(arms.z,arms.w),in_flight)
+		if not runner:
+			var arms := leap_key(air,LEAP_ARMS)
+			arm=arm.lerp(Vector2(arms.x,arms.y),in_flight)
+			off_arm=off_arm.lerp(Vector2(arms.z,arms.w),in_flight)
 	var running_brace := 0.
 	if running_sweep>0.:
 		var near_support := (1.-smoothstep(STANCE*.62,STANCE,phase))*smoothstep(0.,.045,phase)

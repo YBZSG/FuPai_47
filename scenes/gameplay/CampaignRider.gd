@@ -167,6 +167,22 @@ func pose_tail(ms: float,cycle: float) -> void:
 		horse.rig[["HorseTail","HorseTailMid","HorseTailTip"][i]].quaternion=previous.inverse()*turn
 		previous=turn
 
+func contact(steel: bool) -> Vector3:
+	var at := rider.rig["SwordGrip"].to_global(Vector3.FORWARD * .38) if steel else rider.rig["Torso"].to_global(Vector3(.13,.18,.04))
+	if paper.visible:
+		var on_page := (paper.contact(steel) - passage.area.position) / passage.printing.scale
+		return passage.lens.project_position(on_page, -passage.lens.to_local(at).z)
+	return at
+
+func cue_position(data: Dictionary, ms: float) -> Vector2:
+	if data.type in ["hold","parry"]: return passage.project_point(contact(true))
+	var chest := passage.project_point(contact(false))
+	if data.type == "slash" and data.sub_hits.size() > 1:
+		var last := float(data.sub_hits[-1].time_ms)
+		var previous := float(data.sub_hits[-2].time_ms)
+		return passage.project_point(contact(true)).lerp(chest, smoothstep(previous, last, ms))
+	return chest
+
 func defeat_age(ms: float) -> float:
 	if marks.is_empty(): return -INF
 	var last := marks.back() as NoteObject

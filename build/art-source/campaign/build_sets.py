@@ -148,7 +148,8 @@ def route(chapter):
             if t<=end:break
         return out*.01
     spans=[];y=750.
-    for index,(start,kind,rise) in enumerate(plan):
+    for index,entry in enumerate(plan):
+        start,kind,rise=entry[:3]
         if start>=duration:break
         end=min(duration,plan[index+1][0]) if index+1<len(plan) else duration
         if chapter>=4 and kind=='roof':kind='quay'

@@ -694,6 +694,22 @@ func lowest_sole(side: String) -> Vector3:
 
 func settle_on_roof(space: PhysicsDirectSpaceState3D,fit_stance := false) -> void:
 	var correction := 0.
+	if bridge_figure:
+		# The thrower's soles span several tiles. Measure their actual contacts
+		# so a steep tile seam cannot tilt the support plane under the whole body.
+		var ray := PhysicsRayQueryParameters3D.new()
+		ray.collision_mask=CampaignPassage.GROUND
+		for side: String in boots:
+			var shoe := rig["Shoe"+side]
+			for vertex: Vector3 in boots[side]:
+				var sole := shoe.to_global(vertex)
+				ray.from=sole+Vector3.UP*.7
+				ray.to=sole-Vector3.UP*.7
+				var support := space.intersect_ray(ray)
+				if not support.is_empty():
+					correction=maxf(correction,support["position"].y-sole.y)
+		position.y+=correction
+		return
 	var targets: Dictionary[String,Vector3] = {}
 	for side: String in ["L","R"]:
 		var sole := lowest_sole(side)
