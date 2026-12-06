@@ -232,6 +232,7 @@ func _build_runtime_note(raw: Dictionary) -> Dictionary:
 		"dir": str(raw.get("dir", "right")),
 		"end_note_dir": str(raw.get("end_note_dir", "")),
 		"enemy_type": str(raw.get("enemy_type", "grunt")),
+		"actor_lead_units": clampf(float(raw.get("actor_lead_units", 112.0)), 80.0, 112.0),
 		"rescue_role": str(raw.get("rescue_role", "")),
 		"rescue_label": str(raw.get("rescue_label", "")),
 		"chase_action": str(raw.get("chase_action", "")),

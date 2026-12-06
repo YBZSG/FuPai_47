@@ -1,0 +1,32 @@
+{
+  "bridge_village": {
+    "nodes": 780,
+    "meshes": 780,
+    "chunks": 10,
+    "max_size": 9629384
+  },
+  "stockade_fort": {
+    "nodes": 650,
+    "meshes": 650,
+    "chunks": 3,
+    "max_size": 9624992
+  },
+  "night_feature": {
+    "nodes": 1183,
+    "meshes": 1183,
+    "chunks": 5,
+    "max_size": 9607040
+  },
+  "harbour_day_r1": {
+    "nodes": 1015,
+    "meshes": 1002,
+    "chunks": 5,
+    "max_size": 9562504
+  },
+  "beacons_harbour": {
+    "nodes": 1015,
+    "meshes": 1002,
+    "chunks": 4,
+    "max_size": 9528364
+  }
+}
