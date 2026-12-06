@@ -47,9 +47,17 @@ jobs:
           set -euo pipefail
           godot=Godot_v4.7.2-stable_linux.x86_64
           "$godot" --version | grep -F '4.7.2.stable'
-          "$godot" --headless --editor --import --path . --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          # Do not import the archived editor projects and high-poly art experiments.
+          # If any are explicitly referenced by game resources, leave those directories visible.
+          for source in build qa_temp music_source; do
+            if test -d "$source" && ! git grep -q -F "res://$source/" -- scenes autoload assets data scripts project.godot; then
+              touch "$source/.gdignore"
+              du -sh "$source"
+            fi
+          done
+          timeout 720 "$godot" --headless --editor --import --path . --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"
-          "$godot" --headless --path . --quit-after 150 2>&1 | tee "$RUNNER_TEMP/boot.log"
+          timeout 45 "$godot" --headless --path . --quit-after 150 2>&1 | tee "$RUNNER_TEMP/boot.log"
           ! grep -Eq 'SCRIPT ERROR:|Failed to load|Invalid access' "$RUNNER_TEMP/boot.log"
       - name: Export and verify a separately installable APK
         shell: bash
