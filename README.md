@@ -1,8 +1,79 @@
+<a href="https://2026gamejam.osgame.org/"><img src="https://atompie.osgame.org/api/v1/promotions/9/revisions/14/image?file_id=2963" alt="2026 开源游戏开发大赛" width="100%" /></a>
+
 # 符拍 · 守望
 
-![《符拍》游戏封面](assets/art/menu_cover.jpg)
+![Dora SSR 1.10.2](https://img.shields.io/badge/Dora%20SSR-1.10.2-526D82?style=for-the-badge)
+![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478CBF?style=for-the-badge)
+[![代码许可 MIT](https://img.shields.io/badge/License-MIT-527A35?style=for-the-badge)](LICENSE)
+[![原创资产 CC BY 4.0](https://img.shields.io/badge/Assets-CC%20BY%204.0-647B36?style=for-the-badge)](LICENSES/CC-BY-4.0.txt)
 
-《符拍》是一款以明代浙南沿海为背景的水墨节奏动作游戏。玩家从宁村的一堂拍子课出发，跟随戴斗笠的少年走过六章，在音乐中踏石、过桥、护粮与守舟。
+## 游戏介绍
+
+《符拍》是一款以明代浙南沿海为背景的单人水墨节奏动作游戏。玩家从宁村的一堂拍子课出发，跟随戴斗笠的少年走过六章，在音乐中踏石、过桥、护粮与守舟。
+
+本作以本届赛题「守·望」串起六段旅程。每章先听两小节，再跟着音乐和墨圈提示出刀、格挡或收刀。回到永昌水门时，开篇学过的拍子成为为乡邻护粮、守住归路的方法。
+
+[![《符拍》桌面主菜单实机画面](.dora/banner.jpg)](.dora/banner.jpg)
+
+| 剧情对白 · 桥头行 | 二维演奏 · 四拍连步 |
+| --- | --- |
+| [![少年与持杆人在桥头对话](docs/screenshots/bridge-dialogue.png)](docs/screenshots/bridge-dialogue.png) | [![少年在石桥上跟随墨圈提示出刀](docs/screenshots/bridge-2d.png)](docs/screenshots/bridge-2d.png) |
+| **入溪转场 · 竹溪试锋** | **三维演奏 · 踏石过溪** |
+| [![少年从二维岸边跑向三维溪谷](docs/screenshots/creek-transition.png)](docs/screenshots/creek-transition.png) | [![少年与隐士在溪中踏石对峙](docs/screenshots/creek-3d.png)](docs/screenshots/creek-3d.png) |
+
+## 操作说明
+
+1. **Windows 10/11 x64**。完整解压 `FuPai-0.5.5-Windows-x64.zip` 后双击 `符拍.exe`。在标题页选择「点击进入游戏」，首次游玩选「新游戏」。也可下载 GitHub 发行版的独立 EXE 直接运行。 [0.5.5 发行页](https://github.com/YBZSG/FuPai_47/releases/tag/v0.5.5)
+2. **Godot 源码**。克隆时安装 Git LFS，并在项目目录执行 `git lfs pull`。用 Godot 4.7 打开根目录的 `project.godot`，等待资源导入完成，按 `F5` 运行。
+3. **Dora SSR 源码**。Windows 可使用带 Godot 4.7.2 运行库的 Dora SSR 1.10.2 D3D12 版。将项目目录放进 Dora 工作区，用匹配的 Godot 4.7 编辑器在该目录完成资源导入，再在 Dora 桌面 Web IDE 选中项目目录并点击「运行」。根目录的 `init.lua` 通过 `GodotNode` 加载同目录的 `project.godot`。 [Dora SSR 安装指南](https://dora-ssr.net/zh-Hans/docs/tutorial/installation/) · [GodotNode 官方教程](https://dora-ssr.net/zh-Hans/docs/tutorial/Using%20Nodes/using-godot-node/)
+4. **正常退出**。Windows 独立版回到主菜单点「退出游戏」。Godot 和 Dora 中可用各自工具栏的「停止」。
+
+| 操作 | 键盘 | 鼠标或触屏 |
+| --- | --- | --- |
+| 菜单选项 | 方向键或 `WASD` 移动焦点，`Enter` 或空格确认 | 点击或轻触 |
+| 推进对白 | `Enter` 或空格推进，`Esc` 或退格跳过 | 点击推进，在屏幕上选择相应的跳过选项 |
+| 方向斩与踏步 | 按提示按方向键或 `WASD` | 按住鼠标左键向提示方向拖动，或沿方向滑动 |
+| 长按与连斩 | 保持提示方向键完成长拍，按谱面提示逐拍出手 | 按提示长按、连续划动或点按 |
+| 格挡 | 按住空格 | 按住左键或屏幕 |
+| 手动释放斩意 | 在可用时按 `F` | 点击斩意符纸 |
+| 暂停与返回 | `Esc` 或退格，按菜单选继续、重试或返回 | 点击「暂停」，按菜单选择 |
+
+## 开源协议
+
+| 范围 | 适用许可证 | 署名 |
+| --- | --- | --- |
+| 项目原创代码 | [MIT](LICENSE) | FuPai contributors（《符拍》项目贡献者），保留版权和许可声明 |
+| 团队有权授权的原创非代码资产，包括美术、关卡数据、剧情文本及七首团队自制配乐 | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) | 《符拍》项目贡献者，注明作品来源、许可证及所做修改 |
+| 第三方组件、素材和服务生成的合成音频 | 文件原有许可或相应服务条款 | 按下表所列来源保留声明 |
+
+## 第三方素材与组件
+
+- **赛前已有内容**。本作围绕「守·望」立项。最早的可核实工程提交为 2026 年 11 月 24 日，队伍未申报赛题公布前的项目专用玩法、代码或自制素材。复用的外部引擎、字体和基础网格列于下表。 [早期工程提交](https://github.com/YBZSG/FuPai_47/commit/4b05084)
+- **第三方素材比例**。按 `assets/` 内 435 个图像、音视频、字体和 GLB 文件计，即使把含队内原创模型的全部 80 个 GLB 与 3 个外部字体都按第三方算，文件数占比上限也约为 19.1%。引擎随附字体单列。七首现行章节与待机配乐由团队自制。 [主线录音与新谱](music_source/主线录音.md)
+
+| 素材或组件 | 来源与作者 | 许可证或授权依据 | 用途 |
+| --- | --- | --- | --- |
+| Godot Engine | [Godot Engine 及贡献者](https://github.com/godotengine/godot) | [MIT](LICENSES/Godot-LICENSE.txt) · [随附第三方声明](LICENSES/Godot-COPYRIGHT.txt) | 游戏逻辑、资源加载与独立版运行 |
+| Dora SSR | [Dora SSR 及贡献者](https://github.com/IppClub/Dora-SSR) | [MIT](https://github.com/IppClub/Dora-SSR/blob/v1.10.2/LICENSE) | 通过 GodotNode 加载工程 |
+| 马善政楷书 | [The MaShanZheng Project Authors](https://github.com/googlefonts/mashanzheng) | [SIL OFL 1.1](LICENSES/MaShanZheng-OFL-1.1.txt) | 标题与书法文字 |
+| 霞鹜文楷 Lite · Regular | [LXGW](https://github.com/lxgw/LxgwWenKai-Lite) · [Klee](https://github.com/fontworks-fonts/Klee) | [SIL OFL 1.1](LICENSES/LXGWWenKaiLite-OFL-1.1.txt) | 正文、菜单与对白 |
+| Noto Serif SC 符号子集 | [Adobe / 思源宋体](https://github.com/adobe-fonts/source-han-serif) | [SIL OFL 1.1](LICENSES/NotoSerifSC-Symbols-OFL-1.1.txt) | 补足书法字体的符号字形 |
+| Godot 内置 Open Sans Semibold | [The Open Sans Project Authors](https://github.com/googlefonts/opensans) | [SIL OFL 1.1](LICENSES/Godot-OpenSans-OFL-1.1.txt) | 引擎默认主题的后备字体 |
+| MPFB2 / MakeHuman 基础人体数据 | [MakeHuman Community](build/art-source/campaign/anatomy/SOURCE.md) | [CC0 1.0](LICENSES/MPFB2-CC0-1.0.md) | 部分角色的头部、手部及相关绑定权重，在 Blender 中按角色比例重塑 |
+
+## AIGC 声明
+
+| 工具或模型 | 使用范围 | 人工修改与核对 |
+| --- | --- | --- |
+| OpenAI Codex | 辅助编写 GDScript、谱面工具、导出流程和文档 | 按实机反馈修订玩法、键位、摄像机与资源路径，分章节验证 |
+| OpenAI ImageGen | 角色原画、场景、道具、纹样和部分序列帧 | 挑选画面后分件，整理构图、轮廓、动作接触点，并在引擎内检查合成效果 |
+| 腾讯混元 Hunyuan3D-2mv | 由三视图生成部分角色的三维基础网格 | 在 Blender 中清理网格、调整衣装与分指绑定，复核实际接触和姿势 |
+| Qwen3-TTS-Flash、Microsoft Edge TTS | 部分角色对白与旁白配音 | 按角色试听选声，修正读音、停顿、语速和音量，再和对白演出复核 |
+| YuE2 Studio | 早期配器、器乐生成与原型音乐 | 团队编写或修订乐谱，整理分轨并校对音画同步，相关记录保存在 `music_source/` |
+
+## 开发记录与历史版本
+
+0.5.5 重编六章谱面，修订判定提示、桥头街屋和角色站位，路径编排器可加载、试听和试玩六章。 [六章配乐与谱面](music_source/主线录音.md)
 
 0.5.4 更新六章的原创录音与谱面，并将待机曲接入主菜单和加载页。手机首页以题字和转动的墨环居中，战败后可直接重试。网页发行包及解压后的文件总量均须小于 1,000,000,000 字节。
 
@@ -10,7 +81,7 @@
 
 0.5.2 增加动态水墨开场。墨环在封面题字后旋转，两侧随机落墨。电脑端使用居中的竖排主菜单，手机端从底部进入新游戏或继续游戏，其余入口在右上角。选章页通过一笔墨痕呈现各卷场景，设置按演奏、画面和音频分组。待机、首页和关卡界面沿用对白的暖宣纸色，暂停菜单融入左侧山雾，首次通关时漆匣在场景里开盖显符。该版恢复二维主角原画分件，并精修对话立绘、剧情场景与短片。
 
-0.5.0「守望」为两幕序章与六章主线配上逐句人声。对白动作由 Godot 逐张播放整身原画。男孩踮脚指船，挑担人躬身道谢，少年告辞时直接面向画外，迈步后收脚站稳。溪上隐士的束发圈、木簪和浅色交领也已接入第一关。[少年告辞实机](build/previews/少年告辞-直接反向实机.mp4) · [完整桥头对话](build/previews/桥上的粮担-完整演出.mp4) · [溪上隐士近景](build/previews/02溪上隐士-束发圈与交领实机.jpg)
+0.5.0「守望」为两幕序章与六章主线配上逐句人声。对白动作由 Godot 逐张播放整身原画。男孩踮脚指船，挑担人躬身道谢，少年告辞时直接面向画外，迈步后收脚站稳。溪上隐士的束发圈、木簪和浅色交领也已接入第一关。[少年告辞实机](build/previews/少年告辞-直接反向实机.mp4) · [完整桥头对话](build/previews/桥上的粮担-完整演出.mp4)
 
 0.5.1 修订了《山径练拍》中原二维刀客的站姿、出刀和接叶动作。少年与人告辞时，等本句配音结束再迈步离场。成年少年和溪上隐士的剧情立绘也已更新。
 
@@ -47,7 +118,7 @@ git lfs pull
 
 0.5.4 发布后的[工作区迁移与界面验收记录](build/手机界面验收-20261206/迁移记录.md)保留了桌面包在两种手机横屏比例下的画面和败退后重试的复测结果。
 
-[追舟原型分支](https://github.com/YBZSG/FuPai_47/tree/cde/boat-chase-source-20261205)保存未发行的隐藏关、谱面和编曲源文件。[第三章二维动作实录](build/评审/2026-12-05_木寨小兵二维/小兵二维挥刀-第三章实录.mp4)与[原画对照](build/评审/2026-12-05_木寨小兵二维/小兵原画与关卡对照.jpg)随主线保存。
+[追舟原型分支](https://github.com/YBZSG/FuPai_47/tree/cde/boat-chase-source-20261205)保存未发行的隐藏关、谱面和编曲源文件。[第三章二维动作实录](build/评审/2026-12-05_木寨小兵二维/小兵二维挥刀-第三章实录.mp4)随主线保存。
 
 ## 项目内容
 
