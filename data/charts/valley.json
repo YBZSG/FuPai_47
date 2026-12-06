@@ -69,7 +69,7 @@
   ],
   "rhythm_lesson": {
     "name": "隔拍落脚",
-    "count": "先听两小节；在重音落刀。水上按落脚点，隐士亮扇的三拍才出刀。"
+    "count": "先听两小节。前两刀向右，第三刀向下；水上认落脚点，见隐士亮扇再出刀。"
   },
   "phrases": [
     {
@@ -77,21 +77,21 @@
       "name": "踏歌上山",
       "start_ms": 0,
       "end_ms": 17426,
-      "hint": "顺箭滑动斩竹，为符蓄墨。见黄月牙按住，弹列过完再松手。"
+      "hint": "先听两小节；前两刀向右。见黄月牙按住接箭，松手后再反击。"
     },
     {
       "id": "p2",
       "name": "松梢斩竹",
       "start_ms": 17426,
       "end_ms": 34569,
-      "hint": "听竹声隔拍应答。轮到三拍时，顺箭滑动。"
+      "hint": "先听一记落点，再接错开半拍的应答。空拍不出刀。"
     },
     {
       "id": "p3",
       "name": "稻草推手",
       "start_ms": 34569,
       "end_ms": 51717,
-      "hint": "顺箭头滑后按住推草人，长线尽头换向收刀。"
+      "hint": "顺箭滑后按住推草人，长线尽头换向收刀。临溪先走稳。"
     },
     {
       "id": "p4",
@@ -106,14 +106,14 @@
       "name": "竹叶来风",
       "start_ms": 68859,
       "end_ms": 86007,
-      "hint": "隐士扬扇，按住接竹叶；他收手后再滑击。"
+      "hint": "落地先站稳。隐士扬扇时按住接叶，他收手后走向下一刀。"
     },
     {
       "id": "p6",
       "name": "隐士试招",
       "start_ms": 86007,
       "end_ms": 103160,
-      "hint": "银三角跟弦声换向，按拍接住三刀。"
+      "hint": "先接两刀读懂银三角，再跟三刀应答。箭头之间留出的拍子不用补刀。"
     },
     {
       "id": "p7",
@@ -121,7 +121,7 @@
       "start_ms": 103160,
       "end_ms": 120343,
       "fill_fever": true,
-      "hint": "还是刚才那句。跟金点敲出轻重，亮点到圈时落指。"
+      "hint": "跟金点敲出轻重，亮点到圈时落指。没进入符拍时仍按箭头斩击。"
     },
     {
       "id": "p8",
@@ -345,250 +345,161 @@
   "notes": [
     {
       "id": 1,
-      "type": "note",
       "time_ms": 4569,
+      "type": "note",
       "enemy_type": "bamboo",
       "dir": "right"
     },
     {
       "id": 2,
-      "type": "note",
       "time_ms": 5638,
-      "enemy_type": "bamboo",
-      "dir": "down"
-    },
-    {
-      "id": 3,
       "type": "note",
-      "time_ms": 6707,
-      "enemy_type": "bamboo",
-      "dir": "left"
-    },
-    {
-      "id": 4,
-      "type": "note",
-      "time_ms": 7780,
       "enemy_type": "bamboo",
       "dir": "right"
     },
     {
-      "id": 5,
+      "id": 3,
+      "time_ms": 8049,
       "type": "note",
-      "time_ms": 8854,
       "enemy_type": "bamboo",
-      "dir": "left"
+      "dir": "down"
+    },
+    {
+      "id": 5,
+      "time_ms": 8854,
+      "type": "note",
+      "enemy_type": "bamboo",
+      "dir": "right"
     },
     {
       "id": 6,
-      "type": "parry",
       "time_ms": 10997,
+      "type": "parry",
       "enemy_type": "archer_volley",
       "duration_ms": 1071,
       "volley_offsets_ms": [
         0,
-        268,
         536,
         1071
       ]
     },
     {
       "id": 7,
+      "time_ms": 13140,
       "type": "note",
-      "time_ms": 12604,
       "enemy_type": "archer_body",
       "dir": "down"
     },
     {
-      "id": 8,
-      "type": "hold",
-      "time_ms": 13140,
-      "enemy_type": "straw",
-      "dir": "down",
-      "end_note_dir": "right",
-      "duration_ms": 1072
-    },
-    {
-      "id": 9,
-      "type": "note",
-      "time_ms": 15283,
-      "enemy_type": "bamboo",
-      "dir": "right"
-    },
-    {
       "id": 10,
-      "type": "note",
       "time_ms": 16622,
+      "type": "note",
       "enemy_type": "bamboo",
       "dir": "up"
     },
     {
       "id": 11,
+      "time_ms": 18230,
       "type": "note",
-      "time_ms": 17426,
       "enemy_type": "bamboo",
       "dir": "right"
     },
     {
-      "id": 12,
-      "type": "note",
-      "time_ms": 18230,
-      "enemy_type": "bamboo",
-      "dir": "up"
-    },
-    {
       "id": 13,
-      "type": "note",
       "time_ms": 19569,
-      "enemy_type": "archer_body",
+      "type": "note",
+      "enemy_type": "bamboo",
       "dir": "left"
     },
     {
       "id": 14,
-      "type": "note",
       "time_ms": 21712,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 15,
       "type": "note",
-      "time_ms": 22515,
-      "enemy_type": "archer_body",
-      "dir": "down"
-    },
-    {
-      "id": 16,
-      "type": "note",
-      "time_ms": 23854,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 17,
-      "type": "note",
-      "time_ms": 24660,
-      "enemy_type": "archer_body",
+      "enemy_type": "bamboo",
       "dir": "right"
     },
     {
-      "id": 18,
+      "id": 15,
+      "time_ms": 22515,
       "type": "note",
-      "time_ms": 26002,
       "enemy_type": "bamboo",
       "dir": "up"
     },
     {
-      "id": 19,
+      "id": 16,
+      "time_ms": 23854,
       "type": "note",
-      "time_ms": 28140,
       "enemy_type": "archer_body",
       "dir": "down"
+    },
+    {
+      "id": 18,
+      "time_ms": 26804,
+      "type": "note",
+      "enemy_type": "bamboo",
+      "dir": "up"
     },
     {
       "id": 20,
-      "type": "note",
       "time_ms": 30288,
-      "enemy_type": "bamboo",
-      "dir": "down"
-    },
-    {
-      "id": 21,
       "type": "note",
-      "time_ms": 32431,
-      "enemy_type": "archer_body",
+      "enemy_type": "bamboo",
       "dir": "right"
     },
     {
       "id": 22,
-      "type": "note",
       "time_ms": 33233,
-      "enemy_type": "archer_body",
-      "dir": "left"
+      "type": "note",
+      "enemy_type": "bamboo",
+      "dir": "down"
     },
     {
       "id": 23,
-      "type": "hold",
-      "time_ms": 34569,
-      "enemy_type": "straw",
-      "dir": "right",
-      "end_note_dir": "left",
-      "duration_ms": 1071
-    },
-    {
-      "id": 24,
-      "type": "note",
       "time_ms": 36712,
-      "enemy_type": "archer_body",
-      "dir": "up"
-    },
-    {
-      "id": 25,
       "type": "hold",
-      "time_ms": 38854,
-      "enemy_type": "straw",
-      "dir": "left",
-      "end_note_dir": "right",
-      "duration_ms": 1072
-    },
-    {
-      "id": 26,
-      "type": "note",
-      "time_ms": 41533,
-      "enemy_type": "archer_body",
-      "dir": "left"
-    },
-    {
-      "id": 27,
-      "type": "note",
-      "time_ms": 42336,
-      "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 28,
-      "type": "hold",
-      "time_ms": 43140,
       "enemy_type": "straw",
       "dir": "right",
       "end_note_dir": "up",
-      "duration_ms": 1072
+      "duration_ms": 803
     },
     {
-      "id": 29,
+      "id": 25,
+      "time_ms": 38854,
+      "type": "hold",
+      "enemy_type": "straw",
+      "dir": "left",
+      "end_note_dir": "right",
+      "duration_ms": 804
+    },
+    {
+      "id": 26,
+      "time_ms": 42336,
       "type": "note",
-      "time_ms": 45283,
       "enemy_type": "archer_body",
       "dir": "down"
     },
     {
+      "id": 28,
+      "time_ms": 43944,
+      "type": "hold",
+      "enemy_type": "straw",
+      "dir": "right",
+      "end_note_dir": "up",
+      "duration_ms": 1339
+    },
+    {
       "id": 30,
+      "time_ms": 46087,
       "type": "note",
-      "time_ms": 46354,
-      "enemy_type": "archer_body",
+      "enemy_type": "bamboo",
       "dir": "left"
     },
     {
-      "id": 31,
-      "type": "hold",
-      "time_ms": 47426,
-      "enemy_type": "straw",
-      "dir": "up",
-      "end_note_dir": "right",
-      "duration_ms": 1074
-    },
-    {
       "id": 32,
+      "time_ms": 47426,
       "type": "note",
-      "time_ms": 49574,
       "enemy_type": "archer_body",
-      "dir": "right"
-    },
-    {
-      "id": 33,
-      "type": "note",
-      "time_ms": 50646,
-      "enemy_type": "archer_body",
-      "dir": "up"
+      "dir": "down"
     },
     {
       "id": 34,
@@ -707,119 +618,65 @@
     },
     {
       "id": 50,
+      "time_ms": 69663,
       "type": "parry",
-      "time_ms": 68859,
       "enemy_type": "leaf_fan",
-      "duration_ms": 1071,
+      "duration_ms": 2143,
       "volley_offsets_ms": [
         0,
-        536,
-        1071
+        1071,
+        2143
       ]
-    },
-    {
-      "id": 51,
-      "type": "note",
-      "time_ms": 70734,
-      "enemy_type": "hermit",
-      "dir": "right"
     },
     {
       "id": 52,
-      "type": "note",
-      "time_ms": 71806,
-      "enemy_type": "hermit",
-      "dir": "up"
-    },
-    {
-      "id": 53,
-      "type": "parry",
       "time_ms": 73145,
-      "enemy_type": "leaf_fan",
-      "duration_ms": 1071,
-      "volley_offsets_ms": [
-        0,
-        536,
-        1071
-      ]
-    },
-    {
-      "id": 54,
       "type": "note",
-      "time_ms": 74752,
-      "enemy_type": "hermit",
-      "dir": "up"
-    },
-    {
-      "id": 55,
-      "type": "note",
-      "time_ms": 76092,
-      "enemy_type": "hermit",
-      "dir": "left"
-    },
-    {
-      "id": 56,
-      "type": "note",
-      "time_ms": 76895,
       "enemy_type": "hermit",
       "dir": "right"
     },
     {
-      "id": 57,
+      "id": 53,
+      "time_ms": 78233,
       "type": "parry",
-      "time_ms": 77431,
       "enemy_type": "leaf_fan",
-      "duration_ms": 1069,
+      "duration_ms": 1336,
       "volley_offsets_ms": [
         0,
-        535,
-        1069
+        534,
+        1336
       ]
     },
     {
       "id": 58,
+      "time_ms": 80374,
       "type": "note",
-      "time_ms": 79569,
       "enemy_type": "hermit",
       "dir": "down"
     },
     {
-      "id": 59,
-      "type": "note",
-      "time_ms": 80643,
-      "enemy_type": "hermit",
-      "dir": "left"
-    },
-    {
       "id": 60,
-      "type": "parry",
       "time_ms": 81717,
+      "type": "parry",
       "enemy_type": "leaf_fan",
-      "duration_ms": 1071,
+      "duration_ms": 1339,
       "volley_offsets_ms": [
         0,
-        535,
-        1071
+        803,
+        1339
       ]
     },
     {
       "id": 61,
-      "type": "note",
       "time_ms": 83859,
-      "enemy_type": "hermit",
-      "dir": "right"
-    },
-    {
-      "id": 62,
       "type": "note",
-      "time_ms": 84933,
       "enemy_type": "hermit",
       "dir": "up"
     },
     {
       "id": 63,
-      "type": "slash",
       "time_ms": 86007,
+      "type": "slash",
       "enemy_type": "hermit",
       "sub_hits": [
         {
@@ -827,29 +684,22 @@
           "dir": "right"
         },
         {
-          "offset_ms": 1071,
+          "offset_ms": 804,
           "dir": "up"
         }
       ],
       "roll_offsets_ms": [
         0,
-        1071
+        804
       ],
       "fever_max_taps": 2,
-      "duration_ms": 1138,
+      "duration_ms": 871,
       "keep_silver": true
-    },
-    {
-      "id": 64,
-      "type": "note",
-      "time_ms": 88150,
-      "enemy_type": "hermit",
-      "dir": "left"
     },
     {
       "id": 65,
-      "type": "slash",
       "time_ms": 90293,
+      "type": "slash",
       "enemy_type": "hermit",
       "sub_hits": [
         {
@@ -857,41 +707,27 @@
           "dir": "left"
         },
         {
-          "offset_ms": 537,
+          "offset_ms": 805,
           "dir": "down"
         },
         {
-          "offset_ms": 1611,
+          "offset_ms": 2148,
           "dir": "up"
         }
       ],
       "roll_offsets_ms": [
         0,
-        537,
-        1611
+        805,
+        2148
       ],
       "fever_max_taps": 3,
-      "duration_ms": 1678,
+      "duration_ms": 2215,
       "keep_silver": true
-    },
-    {
-      "id": 66,
-      "type": "note",
-      "time_ms": 92977,
-      "enemy_type": "hermit",
-      "dir": "up"
-    },
-    {
-      "id": 67,
-      "type": "note",
-      "time_ms": 94048,
-      "enemy_type": "hermit",
-      "dir": "right"
     },
     {
       "id": 68,
-      "type": "slash",
       "time_ms": 94584,
+      "type": "slash",
       "enemy_type": "hermit",
       "sub_hits": [
         {
@@ -899,41 +735,27 @@
           "dir": "up"
         },
         {
-          "offset_ms": 1072,
+          "offset_ms": 804,
           "dir": "right"
         },
         {
-          "offset_ms": 1607,
+          "offset_ms": 1875,
           "dir": "left"
         }
       ],
       "roll_offsets_ms": [
         0,
-        1072,
-        1607
+        804,
+        1875
       ],
       "fever_max_taps": 3,
-      "duration_ms": 1674,
+      "duration_ms": 1942,
       "keep_silver": true
-    },
-    {
-      "id": 69,
-      "type": "note",
-      "time_ms": 96727,
-      "enemy_type": "hermit",
-      "dir": "down"
-    },
-    {
-      "id": 70,
-      "type": "note",
-      "time_ms": 97530,
-      "enemy_type": "hermit",
-      "dir": "up"
     },
     {
       "id": 71,
+      "time_ms": 99674,
       "type": "slash",
-      "time_ms": 98869,
       "enemy_type": "hermit",
       "sub_hits": [
         {
@@ -941,231 +763,138 @@
           "dir": "down"
         },
         {
-          "offset_ms": 537,
+          "offset_ms": 1074,
           "dir": "up"
         },
         {
-          "offset_ms": 1074,
-          "dir": "down"
-        }
-      ],
-      "roll_offsets_ms": [
-        0,
-        537,
-        1074
-      ],
-      "fever_max_taps": 3,
-      "duration_ms": 1141,
-      "keep_silver": true
-    },
-    {
-      "id": 72,
-      "type": "parry",
-      "time_ms": 101017,
-      "enemy_type": "leaf_fan",
-      "duration_ms": 1071,
-      "volley_offsets_ms": [
-        0,
-        536,
-        1071
-      ]
-    },
-    {
-      "id": 73,
-      "type": "note",
-      "time_ms": 102624,
-      "enemy_type": "hermit",
-      "dir": "right"
-    },
-    {
-      "id": 74,
-      "type": "slash",
-      "time_ms": 103160,
-      "enemy_type": "hermit",
-      "sub_hits": [
-        {
-          "offset_ms": 0,
-          "dir": "right"
-        },
-        {
-          "offset_ms": 1074,
+          "offset_ms": 2147,
           "dir": "left"
         }
       ],
       "roll_offsets_ms": [
         0,
-        1074
+        1074,
+        2147
       ],
-      "fever_max_taps": 2,
-      "duration_ms": 1141
+      "fever_max_taps": 3,
+      "duration_ms": 2214,
+      "keep_silver": true
     },
     {
       "id": 75,
+      "time_ms": 104234,
       "type": "note",
-      "time_ms": 105308,
       "enemy_type": "hermit",
       "dir": "up"
     },
     {
       "id": 76,
-      "type": "note",
       "time_ms": 106380,
+      "type": "note",
       "enemy_type": "hermit",
       "dir": "down"
     },
     {
       "id": 77,
-      "type": "slash",
       "time_ms": 107451,
+      "type": "slash",
       "enemy_type": "hermit",
       "sub_hits": [
         {
           "offset_ms": 0,
           "dir": "up"
-        },
-        {
-          "offset_ms": 537,
-          "dir": "down"
-        },
-        {
-          "offset_ms": 1611,
-          "dir": "left"
-        }
-      ],
-      "roll_offsets_ms": [
-        0,
-        537,
-        1611
-      ],
-      "fever_max_taps": 3,
-      "duration_ms": 1678
-    },
-    {
-      "id": 78,
-      "type": "note",
-      "time_ms": 109599,
-      "enemy_type": "hermit",
-      "dir": "left"
-    },
-    {
-      "id": 79,
-      "type": "slash",
-      "time_ms": 111747,
-      "enemy_type": "hermit",
-      "sub_hits": [
-        {
-          "offset_ms": 0,
-          "dir": "left"
-        },
-        {
-          "offset_ms": 1073,
-          "dir": "right"
-        },
-        {
-          "offset_ms": 1610,
-          "dir": "up"
-        }
-      ],
-      "roll_offsets_ms": [
-        0,
-        1073,
-        1610
-      ],
-      "fever_max_taps": 3,
-      "duration_ms": 1677
-    },
-    {
-      "id": 80,
-      "type": "note",
-      "time_ms": 113894,
-      "enemy_type": "hermit",
-      "dir": "down"
-    },
-    {
-      "id": 81,
-      "type": "note",
-      "time_ms": 114700,
-      "enemy_type": "hermit",
-      "dir": "left"
-    },
-    {
-      "id": 82,
-      "type": "slash",
-      "time_ms": 116042,
-      "enemy_type": "hermit",
-      "sub_hits": [
-        {
-          "offset_ms": 0,
-          "dir": "down"
-        },
-        {
-          "offset_ms": 537,
-          "dir": "left"
         },
         {
           "offset_ms": 1074,
           "dir": "down"
+        },
+        {
+          "offset_ms": 2148,
+          "dir": "left"
         }
       ],
       "roll_offsets_ms": [
         0,
-        537,
-        1074
+        1074,
+        2148
       ],
       "fever_max_taps": 3,
-      "duration_ms": 1141
+      "duration_ms": 2215
     },
     {
-      "id": 83,
-      "type": "parry",
-      "time_ms": 118190,
-      "enemy_type": "leaf_fan",
-      "duration_ms": 1076,
-      "volley_offsets_ms": [
+      "id": 79,
+      "time_ms": 111747,
+      "type": "slash",
+      "enemy_type": "hermit",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "left"
+        },
+        {
+          "offset_ms": 805,
+          "dir": "right"
+        },
+        {
+          "offset_ms": 1879,
+          "dir": "up"
+        }
+      ],
+      "roll_offsets_ms": [
         0,
-        538,
-        1076
-      ]
+        805,
+        1879
+      ],
+      "fever_max_taps": 3,
+      "duration_ms": 1946
+    },
+    {
+      "id": 80,
+      "time_ms": 114700,
+      "type": "note",
+      "enemy_type": "hermit",
+      "dir": "down"
+    },
+    {
+      "id": 82,
+      "time_ms": 116042,
+      "type": "slash",
+      "enemy_type": "hermit",
+      "sub_hits": [
+        {
+          "offset_ms": 0,
+          "dir": "down"
+        },
+        {
+          "offset_ms": 806,
+          "dir": "left"
+        }
+      ],
+      "roll_offsets_ms": [
+        0,
+        806
+      ],
+      "fever_max_taps": 2,
+      "duration_ms": 873
     },
     {
       "id": 84,
-      "type": "note",
       "time_ms": 119805,
+      "type": "note",
       "enemy_type": "hermit",
       "dir": "right"
-    },
-    {
-      "id": 85,
-      "type": "note",
-      "time_ms": 121148,
-      "enemy_type": "hermit",
-      "dir": "right"
-    },
-    {
-      "id": 86,
-      "type": "note",
-      "time_ms": 121954,
-      "enemy_type": "hermit",
-      "dir": "up"
     },
     {
       "id": 87,
-      "type": "note",
       "time_ms": 122491,
+      "type": "note",
       "enemy_type": "hermit",
       "dir": "left"
     },
     {
       "id": 88,
-      "type": "note",
       "time_ms": 124644,
-      "enemy_type": "hermit",
-      "dir": "left"
-    },
-    {
-      "id": 89,
       "type": "note",
-      "time_ms": 125453,
       "enemy_type": "hermit",
       "dir": "down"
     },
@@ -2149,5 +1878,1363 @@
       74,
       81
     ]
-  }
+  },
+  "encounters": {
+    "1": {
+      "kind": "bamboo",
+      "contact_ms": 4569,
+      "motion_at_contact": [
+        1667.684,
+        698.769
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "right",
+        "anchor": [
+          1772.684,
+          408.346
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        1772.684,
+        589.769
+      ],
+      "support_root": [
+        1772.684,
+        697.543
+      ]
+    },
+    "2": {
+      "kind": "bamboo",
+      "contact_ms": 5638,
+      "motion_at_contact": [
+        2057.868,
+        660.77
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "right",
+        "anchor": [
+          2162.868,
+          401.656
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        2162.868,
+        551.77
+      ],
+      "support_root": [
+        2162.868,
+        659.544
+      ]
+    },
+    "3": {
+      "kind": "bamboo",
+      "contact_ms": 8049,
+      "motion_at_contact": [
+        2937.879,
+        549.549
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "down",
+        "anchor": [
+          3026.879,
+          323.137
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        3026.879,
+        501.549
+      ],
+      "support_root": [
+        3030.123,
+        926.005
+      ]
+    },
+    "5": {
+      "kind": "bamboo",
+      "contact_ms": 8854,
+      "motion_at_contact": [
+        3231.704,
+        495.593
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "right",
+        "anchor": [
+          3336.704,
+          234.351
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        3336.704,
+        386.593
+      ],
+      "support_root": [
+        3302.963,
+        1124.058
+      ]
+    },
+    "6": {
+      "kind": "archer_volley",
+      "contact_ms": 10997,
+      "motion_at_contact": [
+        4013.899,
+        457.636
+      ],
+      "cue": {
+        "mode": "guard",
+        "dir": "",
+        "offset": [
+          43,
+          -81
+        ]
+      },
+      "placement": "pine_planted",
+      "target": [
+        4876.095,
+        501.824
+      ],
+      "sole_y": [
+        489.028717041016,
+        508.271453857422
+      ],
+      "support_y": 501.823913574219,
+      "tree": {
+        "variant": 0,
+        "scale": 1.84102133009675,
+        "landing": [
+          4804.295,
+          499.983
+        ],
+        "root": [
+          4844.797,
+          1272.258
+        ]
+      },
+      "branch_shift": 0.0
+    },
+    "7": {
+      "kind": "archer_body",
+      "contact_ms": 13140,
+      "motion_at_contact": [
+        4796.095,
+        473.824
+      ],
+      "cue": {
+        "mode": "archer_head",
+        "dir": "down",
+        "offset": [
+          -24,
+          -74
+        ]
+      },
+      "placement": "pine_planted",
+      "target": [
+        4876.095,
+        501.824
+      ],
+      "sole_y": [
+        489.028717041016,
+        508.271453857422
+      ],
+      "support_y": 501.823913574219,
+      "tree": {
+        "variant": 0,
+        "scale": 1.84102133009675,
+        "landing": [
+          4804.295,
+          499.983
+        ],
+        "root": [
+          4844.797,
+          1272.258
+        ]
+      },
+      "branch_shift": 0.0
+    },
+    "10": {
+      "kind": "bamboo",
+      "contact_ms": 16622,
+      "motion_at_contact": [
+        6067.015,
+        403.914
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "up",
+        "anchor": [
+          6150.015,
+          119.146
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        6150.015,
+        271.914
+      ],
+      "support_root": [
+        6115.403,
+        1220.614
+      ]
+    },
+    "11": {
+      "kind": "bamboo",
+      "contact_ms": 18230,
+      "motion_at_contact": [
+        6665.991,
+        359.553
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "right",
+        "anchor": [
+          6770.991,
+          79.557
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        6770.991,
+        250.553
+      ],
+      "support_root": [
+        6737.085,
+        1249.465
+      ]
+    },
+    "13": {
+      "kind": "bamboo",
+      "contact_ms": 19569,
+      "motion_at_contact": [
+        7174.813,
+        459.059
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "left",
+        "anchor": [
+          7096.813,
+          204.031
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        7096.813,
+        354.059
+      ],
+      "support_root": [
+        7062.702,
+        1210.526
+      ]
+    },
+    "14": {
+      "kind": "bamboo",
+      "contact_ms": 21712,
+      "motion_at_contact": [
+        7989.155,
+        321.721
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "right",
+        "anchor": [
+          8094.155,
+          32.01
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        8094.155,
+        212.721
+      ],
+      "support_root": [
+        8099.224,
+        464.907
+      ]
+    },
+    "15": {
+      "kind": "bamboo",
+      "contact_ms": 22515,
+      "motion_at_contact": [
+        8294.296,
+        338.785
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "up",
+        "anchor": [
+          8377.296,
+          37.751
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        8377.296,
+        206.785
+      ],
+      "support_root": [
+        8394.158,
+        800.794
+      ]
+    },
+    "16": {
+      "kind": "archer_body",
+      "contact_ms": 23854,
+      "motion_at_contact": [
+        8803.104,
+        320.642
+      ],
+      "cue": {
+        "mode": "archer_head",
+        "dir": "down",
+        "offset": [
+          -24,
+          -74
+        ]
+      },
+      "placement": "pine_existing",
+      "target": [
+        8810.924,
+        313.058
+      ],
+      "sole_y": [
+        324.0,
+        321.874267578125
+      ],
+      "support_y": 313.057983398438,
+      "tree": {
+        "variant": 2,
+        "scale": 1.2594696969697,
+        "landing": [
+          8803.367,
+          320.615
+        ],
+        "root": [
+          8504.873,
+          973.615
+        ]
+      },
+      "branch_shift": 0.0
+    },
+    "18": {
+      "kind": "bamboo",
+      "contact_ms": 26804,
+      "motion_at_contact": [
+        9924.11,
+        291.678
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "up",
+        "anchor": [
+          10007.11,
+          1.229
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        10007.11,
+        159.678
+      ],
+      "support_root": [
+        10041.237,
+        1073.504
+      ]
+    },
+    "20": {
+      "kind": "bamboo",
+      "contact_ms": 30288,
+      "motion_at_contact": [
+        11248.03,
+        112.273
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "right",
+        "anchor": [
+          11353.03,
+          -180.96
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        11353.03,
+        3.273
+      ],
+      "support_root": [
+        11319.722,
+        1042.697
+      ]
+    },
+    "22": {
+      "kind": "bamboo",
+      "contact_ms": 33233,
+      "motion_at_contact": [
+        12367.131,
+        143.041
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "down",
+        "anchor": [
+          12456.131,
+          -78.869
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        12456.131,
+        95.041
+      ],
+      "support_root": [
+        12425.367,
+        913.117
+      ]
+    },
+    "23": {
+      "kind": "straw",
+      "contact_ms": 36712,
+      "motion_at_contact": [
+        13736.368,
+        178.713
+      ],
+      "cue": {
+        "mode": "straw_root",
+        "dir": "right",
+        "anchor": [
+          13812.368,
+          1.712
+        ],
+        "offset": [
+          0,
+          -178
+        ]
+      },
+      "placement": "soil",
+      "target": [
+        13812.368,
+        179.712
+      ],
+      "sole_y": [
+        179.070938110352,
+        180.444549560547
+      ],
+      "support_y": 179.711547851562
+    },
+    "25": {
+      "kind": "straw",
+      "contact_ms": 38854,
+      "motion_at_contact": [
+        14597.527,
+        190.001
+      ],
+      "cue": {
+        "mode": "straw_root",
+        "dir": "left",
+        "anchor": [
+          14673.527,
+          12.305
+        ],
+        "offset": [
+          0,
+          -178
+        ]
+      },
+      "placement": "soil",
+      "target": [
+        14673.527,
+        190.305
+      ],
+      "sole_y": [
+        190.109268188477,
+        190.52961730957
+      ],
+      "support_y": 190.305313110352
+    },
+    "26": {
+      "kind": "archer_body",
+      "contact_ms": 42336,
+      "motion_at_contact": [
+        15997.27,
+        203.282
+      ],
+      "cue": {
+        "mode": "archer_head",
+        "dir": "down",
+        "offset": [
+          -24,
+          -74
+        ]
+      },
+      "placement": "soil",
+      "target": [
+        16073.27,
+        204.67
+      ],
+      "sole_y": [
+        203.77717590332,
+        205.690795898438
+      ],
+      "support_y": 204.669631958008
+    },
+    "28": {
+      "kind": "straw",
+      "contact_ms": 43944,
+      "motion_at_contact": [
+        16643.736,
+        237.504
+      ],
+      "cue": {
+        "mode": "straw_root",
+        "dir": "right",
+        "anchor": [
+          16719.736,
+          66.167
+        ],
+        "offset": [
+          0,
+          -178
+        ]
+      },
+      "placement": "soil",
+      "target": [
+        16719.736,
+        244.167
+      ],
+      "sole_y": [
+        239.881195068359,
+        249.070159912109
+      ],
+      "support_y": 244.166625976562
+    },
+    "30": {
+      "kind": "bamboo",
+      "contact_ms": 46087,
+      "motion_at_contact": [
+        17505.342,
+        289.71
+      ],
+      "cue": {
+        "mode": "bamboo_crown",
+        "dir": "left",
+        "anchor": [
+          17427.342,
+          18.776
+        ],
+        "offset": [
+          0,
+          -56
+        ]
+      },
+      "placement": "bamboo_cut",
+      "target": [
+        17427.342,
+        184.71
+      ],
+      "support_root": [
+        17427.342,
+        297.508
+      ]
+    },
+    "32": {
+      "kind": "archer_body",
+      "contact_ms": 47426,
+      "motion_at_contact": [
+        18043.682,
+        297.991
+      ],
+      "cue": {
+        "mode": "archer_head",
+        "dir": "down",
+        "offset": [
+          -24,
+          -74
+        ]
+      },
+      "placement": "soil",
+      "target": [
+        18119.682,
+        295.9
+      ],
+      "sole_y": [
+        297.244476318359,
+        294.360565185547
+      ],
+      "support_y": 295.899505615234
+    },
+    "34": {
+      "kind": "stone",
+      "contact_ms": 51717,
+      "motion_at_contact": [
+        19768.453,
+        334.999
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone00"
+    },
+    "35": {
+      "kind": "stone",
+      "contact_ms": 52786,
+      "motion_at_contact": [
+        20185.355,
+        330.241
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "right",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone01"
+    },
+    "36": {
+      "kind": "stone",
+      "contact_ms": 53854,
+      "motion_at_contact": [
+        20601.877,
+        345.129
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "left",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone02"
+    },
+    "37": {
+      "kind": "stone",
+      "contact_ms": 54926,
+      "motion_at_contact": [
+        21019.955,
+        343.316
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone03"
+    },
+    "38": {
+      "kind": "stone",
+      "contact_ms": 55997,
+      "motion_at_contact": [
+        21437.664,
+        305.838
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone04"
+    },
+    "39": {
+      "kind": "stone",
+      "contact_ms": 57068,
+      "motion_at_contact": [
+        21855.365,
+        290.801
+      ],
+      "cue": {
+        "mode": "fan_head",
+        "dir": "right",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "fan_stone",
+      "support_id": "Stone05"
+    },
+    "40": {
+      "kind": "stone",
+      "contact_ms": 58140,
+      "motion_at_contact": [
+        22273.438,
+        332.143
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "left",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone06"
+    },
+    "41": {
+      "kind": "stone",
+      "contact_ms": 59212,
+      "motion_at_contact": [
+        22691.523,
+        361.371
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone07"
+    },
+    "42": {
+      "kind": "stone",
+      "contact_ms": 60283,
+      "motion_at_contact": [
+        23109.223,
+        321.171
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone08"
+    },
+    "43": {
+      "kind": "stone",
+      "contact_ms": 61357,
+      "motion_at_contact": [
+        23528.094,
+        272.653
+      ],
+      "cue": {
+        "mode": "fan_head",
+        "dir": "right",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "fan_stone",
+      "support_id": "Stone09"
+    },
+    "44": {
+      "kind": "stone",
+      "contact_ms": 62431,
+      "motion_at_contact": [
+        23946.941,
+        291.084
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "left",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone10"
+    },
+    "45": {
+      "kind": "stone",
+      "contact_ms": 63502,
+      "motion_at_contact": [
+        24364.654,
+        336.37
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone11"
+    },
+    "46": {
+      "kind": "stone",
+      "contact_ms": 64574,
+      "motion_at_contact": [
+        24782.742,
+        331.255
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone12"
+    },
+    "47": {
+      "kind": "stone",
+      "contact_ms": 65643,
+      "motion_at_contact": [
+        25199.662,
+        293.512
+      ],
+      "cue": {
+        "mode": "fan_head",
+        "dir": "right",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "fan_stone",
+      "support_id": "Stone13"
+    },
+    "48": {
+      "kind": "stone",
+      "contact_ms": 66712,
+      "motion_at_contact": [
+        25616.594,
+        285.413
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "left",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone14"
+    },
+    "49": {
+      "kind": "stone",
+      "contact_ms": 67786,
+      "motion_at_contact": [
+        26035.451,
+        299.783
+      ],
+      "cue": {
+        "mode": "stone",
+        "dir": "up",
+        "offset": [
+          0,
+          -82
+        ]
+      },
+      "placement": "stone",
+      "support_id": "Stone15"
+    },
+    "50": {
+      "kind": "leaf_fan",
+      "contact_ms": 69663,
+      "motion_at_contact": [
+        26763.471,
+        259.455
+      ],
+      "cue": {
+        "mode": "guard",
+        "dir": "",
+        "offset": [
+          43,
+          -81
+        ]
+      },
+      "placement": "guard_sage",
+      "target": [
+        26982.926,
+        232.856
+      ]
+    },
+    "52": {
+      "kind": "hermit",
+      "contact_ms": 73145,
+      "motion_at_contact": [
+        28104.037,
+        -52.95
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "right",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        28104.432,
+        -52.992
+      ]
+    },
+    "53": {
+      "kind": "leaf_fan",
+      "contact_ms": 78233,
+      "motion_at_contact": [
+        30062.912,
+        -86.479
+      ],
+      "cue": {
+        "mode": "guard",
+        "dir": "",
+        "offset": [
+          43,
+          -81
+        ]
+      },
+      "placement": "guard_sage",
+      "target": [
+        30580.232,
+        -30.343
+      ]
+    },
+    "58": {
+      "kind": "hermit",
+      "contact_ms": 80374,
+      "motion_at_contact": [
+        30887.25,
+        -145.986
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "down",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        30580.232,
+        -30.343
+      ]
+    },
+    "60": {
+      "kind": "leaf_fan",
+      "contact_ms": 81717,
+      "motion_at_contact": [
+        31404.295,
+        -156.932
+      ],
+      "cue": {
+        "mode": "guard",
+        "dir": "",
+        "offset": [
+          43,
+          -81
+        ]
+      },
+      "placement": "guard_sage",
+      "target": [
+        31818.104,
+        45.597
+      ]
+    },
+    "61": {
+      "kind": "hermit",
+      "contact_ms": 83859,
+      "motion_at_contact": [
+        32228.994,
+        -110.771
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "up",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        32643.355,
+        58.558
+      ]
+    },
+    "63": {
+      "kind": "hermit",
+      "contact_ms": 86007,
+      "motion_at_contact": [
+        33055.965,
+        56.99
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        33232.188,
+        50.392
+      ]
+    },
+    "65": {
+      "kind": "hermit",
+      "contact_ms": 90293,
+      "motion_at_contact": [
+        34812.906,
+        -19.41
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        34989.227,
+        -17.018
+      ]
+    },
+    "68": {
+      "kind": "hermit",
+      "contact_ms": 94584,
+      "motion_at_contact": [
+        36572.402,
+        5.96
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        36748.688,
+        -5.78
+      ]
+    },
+    "71": {
+      "kind": "hermit",
+      "contact_ms": 99674,
+      "motion_at_contact": [
+        38659.363,
+        -115.806
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        38835.668,
+        -116.883
+      ]
+    },
+    "75": {
+      "kind": "hermit",
+      "contact_ms": 104234,
+      "motion_at_contact": [
+        40545.164,
+        -312.375
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "up",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        41001.523,
+        -165.465
+      ]
+    },
+    "76": {
+      "kind": "hermit",
+      "contact_ms": 106380,
+      "motion_at_contact": [
+        41457.168,
+        -361.471
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "down",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        42142.566,
+        -174.781
+      ]
+    },
+    "77": {
+      "kind": "hermit",
+      "contact_ms": 107451,
+      "motion_at_contact": [
+        41912.297,
+        -273.941
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        42142.566,
+        -174.781
+      ]
+    },
+    "79": {
+      "kind": "hermit",
+      "contact_ms": 111747,
+      "motion_at_contact": [
+        43738.168,
+        -344.155
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        44196.555,
+        -179.042
+      ]
+    },
+    "80": {
+      "kind": "hermit",
+      "contact_ms": 114700,
+      "motion_at_contact": [
+        44993.207,
+        -270.585
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "down",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        45109.438,
+        -244.462
+      ]
+    },
+    "82": {
+      "kind": "hermit",
+      "contact_ms": 116042,
+      "motion_at_contact": [
+        45563.613,
+        -441.07
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        46250.438,
+        -255.913
+      ]
+    },
+    "84": {
+      "kind": "hermit",
+      "contact_ms": 119805,
+      "motion_at_contact": [
+        47162.844,
+        -334.054
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "right",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        47391.492,
+        -258.011
+      ]
+    },
+    "87": {
+      "kind": "hermit",
+      "contact_ms": 122491,
+      "motion_at_contact": [
+        48196.57,
+        -288.622
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "left",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        48357.734,
+        -294.75
+      ]
+    },
+    "88": {
+      "kind": "hermit",
+      "contact_ms": 124644,
+      "motion_at_contact": [
+        49004.07,
+        -280.541
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "down",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        49165.383,
+        -275.992
+      ]
+    },
+    "90": {
+      "kind": "hermit",
+      "contact_ms": 127876,
+      "motion_at_contact": [
+        50216.375,
+        -294.499
+      ],
+      "cue": {
+        "mode": "sage",
+        "dir": "up",
+        "offset": [
+          0,
+          -212
+        ]
+      },
+      "placement": "sage_choreography",
+      "target": [
+        50377.648,
+        -300.359
+      ]
+    }
+  },
+  "valley_jump_profile": [
+    {
+      "a": 7624.0,
+      "b": 17426.0,
+      "scale": 0.64
+    },
+    {
+      "a": 17426.0,
+      "b": 34569.0,
+      "scale": 0.78
+    }
+  ]
 }

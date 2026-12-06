@@ -36,6 +36,7 @@ var _beat_index := 0
 var _rhythm_bars := PackedByteArray()
 var _score_grid: ChartBeatGrid
 var _judge_label: InkVerdict = null
+var _compact_verdict := false
 var _hint_time := 0.0
 var _judge_detail_label: Label = null
 var _judge_timer: float = 0.0
@@ -106,7 +107,7 @@ func _process(delta: float) -> void:
 			var elapsed := .54-_judge_timer
 			_judge_ink.set_shader_parameter("written",lerpf(.24,1.08,smoothstep(0,.115,elapsed)))
 			var press := 1.0+.060*(1.0-smoothstep(0,.12,elapsed))
-			_judge_label.scale = Vector2.ONE*press
+			_judge_label.scale = Vector2.ONE*press*(.42 if _compact_verdict else 1.)
 			_judge_label.modulate.a = smoothstep(0,.14,_judge_timer)
 			_judge_detail_label.modulate.a = _judge_label.modulate.a
 	_beat_dots.queue_redraw()
@@ -684,6 +685,24 @@ func _draw_beat_dots() -> void:
 			_beat_dots.draw_arc(at,radius,-.9,4.96,20,col,1.8,true)
 		else:
 			_beat_dots.draw_circle(at,radius,col,true,-1,true)
+
+func reserve_verdict_corner() -> void:
+	_compact_verdict=true
+	if _judge_label==null: return
+	# A compact verdict stays with the HUD, not over the attacker and next cue.
+	_judge_label.anchor_left=.78
+	_judge_label.anchor_right=.78
+	_judge_label.anchor_top=.085
+	_judge_label.anchor_bottom=.085
+	_judge_label.scale=Vector2.ONE*.42
+	_judge_detail_label.anchor_left=.78
+	_judge_detail_label.anchor_right=.78
+	_judge_detail_label.anchor_top=.085
+	_judge_detail_label.anchor_bottom=.085
+	_judge_detail_label.offset_top=39.
+	_judge_detail_label.offset_bottom=67.
+	_judge_detail_label.add_theme_font_size_override("font_size",21)
+
 
 func protect_cue(viewport_point: Vector2, radius: float) -> void:
 	var local := _judge_label.get_global_transform_with_canvas().affine_inverse()*viewport_point

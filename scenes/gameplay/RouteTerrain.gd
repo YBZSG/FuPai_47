@@ -4,6 +4,10 @@ extends Node2D
 const BAMBOO := preload("res://assets/art/valley_bamboo.png")
 const MATURE_BAMBOO := preload("res://assets/art/valley_bamboo_mature.png")
 var bamboo: Dictionary[int,Dictionary] = {}
+var _archer_supports: Dictionary[float,Dictionary] = {}
+var _encounter_plan: Dictionary = {}
+var _placed_r2_trees: Dictionary[String, bool] = {}
+var _valley_jump_profile: Array = []
 
 const TREES := preload("res://assets/art/valley_grove.png")
 const EARTH := preload("res://assets/art/mountain_earth.png")
@@ -73,6 +77,8 @@ func build_chart(chart: Dictionary, chapter: int, endless_section := false, scen
 		song_marks.append(mark[1])
 	var layout := chart_layout(chart, chapter)
 	ink_valley = chart.get("stage_profile", chart["song_id"]) == "valley"
+	_encounter_plan=chart.get("encounters", {}) if ink_valley else {}
+	_valley_jump_profile=chart.get("valley_jump_profile", []) if ink_valley else []
 	chapter_style = chapter if not endless_section and Campaign.IDS.find(chart["song_id"]) > 0 else -1
 	var duration := float(chart["phrases"][-1]["end_ms"])
 	build(layout, duration, horizontal_at.bind(chart["speed_segments"]), chart.get("motion_path", []), scenery_enabled)
@@ -119,6 +125,11 @@ func build(plan: Array, duration_ms: float, x_at: Callable, points: Array = [], 
 			var leap := 0.0
 			if kind in ["pine","roof","scaffold","stone","ascent"]:
 				leap = minf(210, (stop-next)*0.076) * (1.0 if kind in ["pine","ascent"] else 0.68)
+			if ink_valley and kind=="pine":
+				for passage: Dictionary in _valley_jump_profile:
+					if next>=float(passage["a"]) and stop<=float(passage["b"]):
+						leap*=clampf(float(passage["scale"]),.35,1.)
+						break
 			spans.append({"a":next,"b":stop,"y0":origin,"y1":dest,"lift":leap,"kind":kind,"n":n})
 			footprints.append(Vector2(float(x_at.call(next)),origin))
 			if kind=="bridge" and chapter_style in [1,4,5]:
@@ -214,20 +225,126 @@ func landing_near(ms: float) -> Vector2:
 		at = float(span["a"]) if _ratio(span,ms) < 0.5 else float(span["b"])
 	return curve.sample_baked(sample_distance(at))
 
-func archer_perch(ms: float, foot_offset := 0.) -> Vector2:
-	var landing := landing_near(ms)
-	for tree: Dictionary in grove:
-		var crown: Vector2 = tree["landing"]
-		if crown.distance_squared_to(landing)<16.0:
-			var variant := int(tree["variant"])
-			var factor := float(tree["scale"])
-			var sample := clampf(5.+foot_offset/(factor*9.),0.,10.)
-			var top: Array = PERCH_SURFACES[variant]
-			var y := lerpf(top[floori(sample)],top[ceili(sample)],fmod(sample,1.))
-			var pixel := Vector2(ARCHER_PERCH_X[variant]+foot_offset/factor,y)
-			return crown+(pixel-Vector2(CROWNS[variant]))*factor
-	var x := landing.x+79.+foot_offset
+func _tree_shoe(tree: Dictionary, offset: float) -> Vector2:
+	var variant := int(tree["variant"])
+	var factor := float(tree["scale"])
+	var sample := clampf(5.+offset/(factor*9.),0.,10.)
+	var top: Array = PERCH_SURFACES[variant]
+	var y := lerpf(top[floori(sample)],top[ceili(sample)],fmod(sample,1.))
+	return Vector2(tree["landing"])+(Vector2(ARCHER_PERCH_X[variant]+offset/factor,y)-Vector2(CROWNS[variant]))*factor
+
+
+func _plan_point(values: Array) -> Vector2:
+	return Vector2(float(values[0]),float(values[1])) if values.size()==2 else Vector2.INF
+
+
+func planned_point(id: int) -> Vector2:
+	var plan: Dictionary = _encounter_plan.get(str(id), {})
+	return _plan_point(plan.get("target", []))
+
+
+func archer_perch(ms: float, foot_offset := 0., encounter_id := -1) -> Vector2:
+	var plan: Dictionary = _encounter_plan.get(str(encounter_id), {})
+	var tree: Dictionary = plan.get("tree", {}).duplicate()
+	if not tree.is_empty():
+		tree["root"]=_plan_point(tree["root"])
+		tree["landing"]=_plan_point(tree["landing"])
+		if plan.get("placement")=="pine_planted":
+			var key := str(tree["landing"])
+			if not _placed_r2_trees.has(key):
+				_placed_r2_trees[key]=true
+				_draw_new_perch(tree)
+		return _tree_shoe(tree,foot_offset+float(plan.get("branch_shift",0.)))
+	if plan.get("placement")=="soil":
+		var target := planned_point(encounter_id)
+		var x := target.x+foot_offset
+		return Vector2(x,soil_height(x))
+	return _legacy_archer_perch(ms,foot_offset)
+
+
+func _legacy_archer_perch(ms: float, foot_offset := 0.) -> Vector2:
+	if not _archer_supports.has(ms):
+		_archer_supports[ms] = _pick_archer_support(ms)
+	var support: Dictionary = _archer_supports[ms]
+	if support.has("tree"):
+		return _tree_shoe(support["tree"],foot_offset+float(support.get("branch_shift",0.)))
+	var x := float(support["x"])+foot_offset
 	return Vector2(x,soil_height(x))
+
+
+func _pick_archer_support(ms: float) -> Dictionary:
+	var foot := position_at_time(ms)
+	var want := foot.x+80.
+	var best := INF
+	var chosen: Dictionary = {}
+	# A branch is only useful if it is close enough to the actual strike, not
+	# merely the nearest take-off or landing far behind the traveler.
+	for tree: Dictionary in grove:
+		var landing: Vector2 = tree["landing"]
+		if not landing.is_finite() or absf(landing.x-want)>290.: continue
+		for shift: float in [-25.,-18.,-12.,-6.,0.,6.,12.,18.,25.]:
+			var half_width := 45.*float(tree["scale"])
+			if absf(shift-49.)>half_width or absf(shift+56.)>half_width: continue
+			var center := _tree_shoe(tree,shift)
+			if center.x<foot.x-14. or center.x>foot.x+203. or absf(center.y-foot.y)>115.: continue
+			var step := absf(_tree_shoe(tree,shift-49.).y-_tree_shoe(tree,shift+56.).y)
+			if step>26.: continue
+			var cost := absf(center.x-want)+absf(center.y-foot.y)*.85+step*1.5
+			if cost<best:
+				best=cost
+				chosen={"tree":tree,"branch_shift":shift}
+	for offset: int in range(36,212,8):
+		var x := foot.x+offset
+		var y := soil_height(x)
+		if absf(y-foot.y)>115.: continue
+		var support_slice := [soil_height(x-49.),soil_height(x-24.),y,soil_height(x+28.),soil_height(x+56.)]
+		var step: float = support_slice.max()-support_slice.min()
+		if step>21.: continue
+		var cost := absf(x-want)+absf(y-foot.y)*.72+step*1.9
+		if cost<best:
+			best=cost
+			chosen={"x":x}
+	if not chosen.is_empty(): return chosen
+	# When the attack is above a ravine, plant an actual supporting pine.
+	# The sprite and both feet use the same authored canopy coordinates.
+	var variant := 0
+	var stem_x: float = ROOTS[variant].x-ARCHER_PERCH_X[variant]
+	var stem_h: float = ROOTS[variant].y-float(PERCH_SURFACES[variant][5])
+	var factor := 1.
+	var canopy_y := foot.y+28.
+	for i in 6:
+		var floor_y := soil_height(want+stem_x*factor)+8.
+		factor = maxf(.38,(floor_y-(foot.y+28.))/stem_h)
+		canopy_y = soil_height(want+stem_x*factor)+8.-stem_h*factor
+	var crown := Vector2(want-(ARCHER_PERCH_X[variant]-CROWNS[variant].x)*factor,
+		canopy_y-(PERCH_SURFACES[variant][5]-CROWNS[variant].y)*factor)
+	var root: Vector2 = crown+(ROOTS[variant]-CROWNS[variant])*factor-Vector2(0.,12.)
+	var planted := {"root":root,"variant":variant,"scale":factor,"landing":crown}
+	planted["r2_generated"]=true
+	_draw_new_perch(planted)
+	grove.append(planted)
+	return {"tree":planted}
+
+
+func _draw_new_perch(tree: Dictionary) -> void:
+	if not is_inside_tree(): return
+	var variant := int(tree["variant"])
+	var factor := float(tree["scale"])
+	var location: Vector2 = tree["root"]
+	var pine := Sprite2D.new()
+	pine.texture=TREES
+	pine.centered=false
+	pine.region_enabled=true
+	pine.region_rect=FRAMES[variant]
+	pine.region_filter_clip_enabled=true
+	pine.position=location+Vector2(0.,12.)-ROOTS[variant]*factor
+	pine.scale=Vector2.ONE*factor
+	var mat := ShaderMaterial.new()
+	mat.shader=preload("res://scenes/gameplay/ValleyPine.gdshader")
+	pine.material=mat
+	pine.show_behind_parent=true
+	add_child(pine)
+
 
 func _plant_landscape() -> void:
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR
@@ -348,8 +465,10 @@ func _add_cliff_shelves(a: Vector2, b: Vector2, index: int) -> void:
 func plant_bamboo(id: int, foot: Vector2, dir: String) -> void:
 	var reach: Vector2 = {"left":Vector2(-78,-105),"right":Vector2(105,-109),
 		"up":Vector2(83,-132),"down":Vector2(89,-48)}[dir]
-	var cut := foot+reach
+	var anchor := planned_point(id)
+	var cut := anchor if anchor.is_finite() else foot+reach
 	var crown := 112.+18.*sin(id*2.3)
+	cut.y = minf(cut.y,soil_height(cut.x)-36.)
 	var depth := soil_height(cut.x)+9.-cut.y
 	var mature := depth>260.
 	var width := clampf((depth+crown)*.46,175.,405.) if mature else 126.+20.*cos(id*1.9)

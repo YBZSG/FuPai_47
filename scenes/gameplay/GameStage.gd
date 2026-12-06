@@ -82,6 +82,9 @@ var _phrase_score: int = 0
 var _phrase_perfects: int = 0
 var _phrase_goods: int = 0
 var _splash: bool = false
+var _independent_encounters := false
+const R2_CUES := preload("res://scenes/gameplay/EncounterCueLayout.gd")
+
 var _laps: int = 0
 var _ink_material := ShaderMaterial.new()
 var _paper_ink := ShaderMaterial.new()
@@ -108,6 +111,8 @@ func _ready() -> void:
 		player.material = traveler_ink
 	_chart_data = GameManager.editor_session["chart"] if GameManager.editor_preview else Campaign.chart("res://data/charts/endless_chasing_boat.json" if endless_range!=Vector2.ZERO else GameManager.current_chart_path)
 	_chart_data = ChartDocument.gameplay_data(_chart_data)
+	_independent_encounters=not _chart_data.get("encounters",{}).is_empty() and endless_range==Vector2.ZERO
+	if _independent_encounters: hud.reserve_verdict_corner()
 	if endless_range != Vector2.ZERO:
 		_chart_data["notes"] = initial_endless_notes
 	var performance: Dictionary = _chart_data.get("performance", {})
@@ -465,6 +470,10 @@ func _spawn_notes() -> void:
 			var kind := str(note["enemy_type"])
 			if kind == "bamboo":
 				terrain.plant_bamboo(nid,world_pos,str(note["dir"]))
+				var plant: Dictionary=terrain.bamboo[nid]
+				node.valley_bamboo_crown=Vector2(plant["cut"])-Vector2(0.,float(plant["crown"]))
+			elif kind=="straw":
+				node.valley_straw_root=terrain.archer_perch(t_ms,0.,nid)
 		notes_layer.add_child(node)
 		if _chapter_paper:
 			node.visibility_layer=CampaignPassage.ACTORS
@@ -577,8 +586,10 @@ func _process(delta: float) -> void:
 	var cue_time := INF
 	var next_cut := INF
 	var next_dir := ""
+	var awaiting: Array[NoteObject] = []
 	for key: Variant in _note_nodes.keys():
 		var n_obj: NoteObject = _note_nodes[key] as NoteObject
+		n_obj.r2_cue_displacement=Vector2.ZERO
 		if _passage:
 			n_obj.position=n_obj.route_point
 			n_obj.projected_cue=Vector2.INF
@@ -619,6 +630,8 @@ func _process(delta: float) -> void:
 		if GameManager.endless and n_obj.note_data["rescue_role"] == "optional":
 			n_obj.rescue_cue_enabled = judge_engine.chase_returning
 		var eta := float(n_obj.note_data["time_ms"])-now_ms
+		if _independent_encounters and not _rhythm_lane and (n_obj.visible or (eta>=0. and eta<1300.)) and n_obj.note_data["state"] not in ["completed","missed"] and eta>=-170. and eta<1400. and not bool(n_obj.note_data.get("hold_body_done",false)):
+			awaiting.append(n_obj)
 		if n_obj.note_data["state"] not in ["completed","missed"]:
 			var lead := eta
 			var direction := str(n_obj.note_data["dir"])
@@ -640,6 +653,19 @@ func _process(delta: float) -> void:
 		_passage.hero.finish_hero_pose(now_ms,player)
 		if GameManager.endless: _passage.reach_chase_passenger(now_ms)
 	player.prepare_cut(next_dir,next_cut)
+	if _independent_encounters and not awaiting.is_empty():
+		awaiting.sort_custom(func(a: NoteObject,b: NoteObject)->bool: return float(a.note_data["time_ms"])<float(b.note_data["time_ms"]))
+		var targets: Array[Vector3] = []
+		for n: NoteObject in awaiting:
+			var at := n.get_global_transform_with_canvas()*n.authored_cue_center()
+			targets.append(Vector3(at.x,at.y,clampf(n.cue_scale*n.scale.x*60.,43.,84.)))
+		var positions := R2_CUES.solve(targets,Rect2(Vector2(0.,118.),vp_size-Vector2(0.,220.)))
+		for i in awaiting.size():
+			var n: NoteObject=awaiting[i]
+			var local := n.get_global_transform_with_canvas().affine_inverse()*positions[i]
+			n.r2_cue_displacement=local-n.authored_cue_center()
+		cue_at=positions[0]
+		cue_radius=targets[0].z
 	if _rhythm_lane:
 		cue_at = get_canvas_transform() * _rhythm_lane.target_position()
 		cue_radius = 40.
@@ -758,7 +784,7 @@ func _update_active_phrase(now_ms: float) -> void:
 				var hint := str(p["hint"])
 				if OS.has_feature("pc"):
 					match i:
-						1: hint = "听竹声隔拍应答，第三拍顺箭出刀"
+						1: hint = "听重拍和错半拍应答，空拍不用补刀"
 						2: hint = "按住起始方向推敌，线尾按箭头收刀"
 						4: hint = "按住空格接竹叶，收扇后出刀"
 						6: hint = "跟金点连按 WASD 或方向键"
