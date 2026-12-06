@@ -56,9 +56,9 @@ jobs:
             fi
           done
           timeout 720 "$godot" --headless --editor --import --path . --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
-          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
           timeout 45 "$godot" --headless --path . --quit-after 150 2>&1 | tee "$RUNNER_TEMP/boot.log"
-          ! grep -Eq 'SCRIPT ERROR:|Failed to load|Invalid access' "$RUNNER_TEMP/boot.log"
+          if grep -Eq 'SCRIPT ERROR:|Failed to load|Invalid access' "$RUNNER_TEMP/boot.log"; then exit 1; fi
       - name: Export and verify a separately installable APK
         shell: bash
         run: |
@@ -75,15 +75,33 @@ jobs:
           mkdir -p "$RUNNER_TEMP/fupai-release"
           apk="$RUNNER_TEMP/fupai-release/FuPai-0.5.5-Android-Parallel.apk"
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release Android "$apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
-          ! grep -Eq 'SCRIPT ERROR:|Export failed|Error exporting' "$RUNNER_TEMP/export.log"
+          if grep -Eq 'SCRIPT ERROR:|Export failed|Error exporting' "$RUNNER_TEMP/export.log"; then exit 1; fi
           test "$(stat -c %s "$apk")" -gt 100000000
           unzip -tq "$apk"
           sdk_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           "$sdk_tools/apksigner" verify --verbose --print-certs "$apk"
-          "$sdk_tools/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/badging.log"
-          grep -F "package: name='game.fupai.rhythm.parallel.v055' versionCode='14' versionName='0.5.5-parallel'" "$RUNNER_TEMP/badging.log"
-          ! grep -q 'application-debuggable' "$RUNNER_TEMP/badging.log"
-          grep -F 'arm64-v8a' "$RUNNER_TEMP/badging.log"
+          analyzer="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | sort -V | tail -1)"
+          test -x "$analyzer"
+          "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/manifest.xml"
+          python - "$RUNNER_TEMP/manifest.xml" "$apk" <<'PY'
+          from pathlib import Path
+          import sys, xml.etree.ElementTree as ET, zipfile
+          p, apk = sys.argv[1:]
+          root = ET.fromstring(Path(p).read_text())
+          ns = "{http://schemas.android.com/apk/res/android}"
+          assert root.attrib.get("package") == "game.fupai.rhythm.parallel.v055", root.attrib
+          assert root.attrib.get(ns+"versionCode") == "14", root.attrib
+          assert root.attrib.get(ns+"versionName") == "0.5.5-parallel", root.attrib
+          app = root.find("application")
+          assert app is not None and app.get(ns+"debuggable", "false") in ("0", "false")
+          for tag in root.findall("uses-feature"):
+              value = tag.get(ns+"required", "true")
+              assert value in ("false", "true", "0", "1"), tag.attrib
+          assert any("android.intent.action.MAIN" == a.get(ns+"name") for a in app.findall(".//action"))
+          with zipfile.ZipFile(apk) as z:
+              assert any(x.startswith("lib/arm64-v8a/") and x.endswith(".so") for x in z.namelist())
+          print("Verified manifest XML: separate package, v0.5.5-parallel / code 14, arm64, no debug flag.")
+          PY
           cd "$RUNNER_TEMP/fupai-release"
           sha256sum FuPai-0.5.5-Android-Parallel.apk > SHA256SUMS.txt
       - name: Publish the verified package in the private repository
