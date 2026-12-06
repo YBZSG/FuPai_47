@@ -4,7 +4,7 @@ name: Android parallel preview 0.5.5
     branches: [build/android-parallel-055]
 concurrency:
   group: fupai-parallel-055
-  cancel-in-progress: false
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -85,6 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/git/ref/heads/build/android-parallel-055" --jq .object.sha)" = "$GITHUB_SHA"
           tag=v0.5.5-android-parallel
           if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
             echo 'Release already exists; refusing to overwrite it.'
