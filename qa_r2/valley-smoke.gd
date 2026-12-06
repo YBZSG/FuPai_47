@@ -13,6 +13,53 @@ func sample(stage: Node,clock: Node,ms: float) -> Vector2:
 	stage._process(1./60.)
 	return stage.path_follow.position
 
+# Use actual node transforms and actual chapter data at the reported transitions.
+# This probes two resolution paths, not physical touch or human judgement.
+func cue_transition(stage: Node, clock: Node, first_id: int, next_id: int, beat: float, tail: bool, success: bool) -> void:
+	stage._reset_notes(0.)
+	await process_frame
+	var leader: Node = stage._note_nodes[first_id]
+	var next: Node = stage._note_nodes[next_id]
+	for id: int in stage._note_nodes:
+		var obj: Node = stage._note_nodes[id]
+		if id!=first_id and float(obj.note_data["time_ms"])<beat-310.:
+			obj.note_data["state"]="completed"
+	if tail:
+		leader.note_data["state"]="active"
+		leader.note_data["hold_body_done"]=true
+		require(is_inf(leader.r2_body_cue_ms()),"held start must not compete with its release")
+		require(leader.r2_tail_cue_ms()==beat,"release timing remains reserved after body completion")
+	else:
+		for shot: Dictionary in leader.note_data["volley"]:
+			if float(shot["time_ms"])<beat: shot["state"]="hit"
+		require(leader.r2_body_cue_ms()==beat,"guard deadline follows its last unresolved projectile")
+	var paired := 0
+	for frame in range(42):
+		var ms := beat-310.+float(frame)*1000./60.
+		clock.song_time_ms=ms
+		leader._process(0.)
+		next._process(0.)
+		sample(stage,clock,ms)
+		var a := 2*first_id+(1 if tail else 0)
+		var b := 2*next_id
+		if stage._r2_cue_offsets.has(a) and stage._r2_cue_offsets.has(b):
+			var local: Vector2 = leader.r2_tail_center()+leader.r2_tail_displacement if tail else leader.cue_center()
+			var pa: Vector2 = leader.get_global_transform_with_canvas()*local
+			var pb: Vector2 = next.get_global_transform_with_canvas()*next.cue_center()
+			require(pa.distance_to(pb)>103.,"overlapping actionable centers near "+str(ms))
+			paired+=1
+		var release_ms := beat+(6. if success else 185.)
+		if ms>=release_ms and leader.note_data["state"]!="completed":
+			# Prime the hit/timeout aftermath; the smoke's opening verifies real input.
+			if tail:
+				leader.note_data["end_note_state"]="hit" if success else "missed"
+			else:
+				leader.note_data["volley"][-1]["state"]="hit" if success else "missed"
+			leader.note_data["state"]="completed"
+	require(paired>1,"transition did not exercise two simultaneously scheduled cues")
+	print("R2_CUE_TRANSITION ",first_id," -> ",next_id," resolved_as=",("hit" if success else "miss")," paired_frames=",paired)
+
+
 func run() -> void:
 	var manager := root.get_node("GameManager")
 	var clock := root.get_node("Conductor")
@@ -56,5 +103,9 @@ func run() -> void:
 	require(stage.creek.duel.contacts.has(57068.),"three-dimensional fan strike still registered")
 	_pos=sample(stage,clock,127876.)
 	require(stage._note_nodes.has(90),"coda authored last note remains")
+	for success: bool in [true,false]:
+		await cue_transition(stage,clock,28,30,45283.,true,success)
+		await cue_transition(stage,clock,53,58,79569.,false,success)
+		await cue_transition(stage,clock,60,61,83056.,false,success)
 	print("R2_NATIVE_SMOKE failures=",failed)
 	quit(1 if failed else 0)

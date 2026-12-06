@@ -84,6 +84,7 @@ var _phrase_goods: int = 0
 var _splash: bool = false
 var _independent_encounters := false
 const R2_CUES := preload("res://scenes/gameplay/EncounterCueLayout.gd")
+var _r2_cue_offsets: Dictionary = {}
 
 var _laps: int = 0
 var _ink_material := ShaderMaterial.new()
@@ -402,6 +403,7 @@ func _connect_signals() -> void:
 
 
 func _reset_notes(from_ms: float) -> void:
+	_r2_cue_offsets.clear()
 	_strike_ms = -1000
 	_shake_intensity = 0.
 	if _valley:
@@ -558,8 +560,9 @@ func _process(delta: float) -> void:
 		camera.global_position = path_camera.follow(motion_ms, vp_size, anchor_x, delta, terrain.canopy_camera_offset(motion_ms), Vector2(64., -26.)*bank_pan)
 	else:
 		camera.global_position = camera.global_position.lerp(Vector2(target_cam_x+64.*bank_pan, target_cam_y-26.*bank_pan), minf(1.0, delta * 9.0))
-	if _chapter_paper:
+	if _independent_encounters or _chapter_paper:
 		camera.force_update_scroll()
+	if _chapter_paper:
 		_position_chapter_paper(motion_ms, now_ms, vp_size)
 		_passage.set_time(Conductor.song_time_ms if endless_range!=Vector2.ZERO else now_ms,Rect2(camera.get_screen_center_position()-vp_size*.5,vp_size),path_follow.position)
 		if GameManager.endless: terrain.hide()
@@ -586,10 +589,13 @@ func _process(delta: float) -> void:
 	var cue_time := INF
 	var next_cut := INF
 	var next_dir := ""
-	var awaiting: Array[NoteObject] = []
+	var awaiting: Array[Dictionary] = []
+	var cue_reach := 900. * GameManager.get_approach_multiplier()
 	for key: Variant in _note_nodes.keys():
 		var n_obj: NoteObject = _note_nodes[key] as NoteObject
 		n_obj.r2_cue_displacement=Vector2.ZERO
+		n_obj.r2_tail_displacement=Vector2.ZERO
+		n_obj.r2_encounter_cues=_independent_encounters and not _rhythm_lane
 		if _passage:
 			n_obj.position=n_obj.route_point
 			n_obj.projected_cue=Vector2.INF
@@ -630,8 +636,16 @@ func _process(delta: float) -> void:
 		if GameManager.endless and n_obj.note_data["rescue_role"] == "optional":
 			n_obj.rescue_cue_enabled = judge_engine.chase_returning
 		var eta := float(n_obj.note_data["time_ms"])-now_ms
-		if _independent_encounters and not _rhythm_lane and (n_obj.visible or (eta>=0. and eta<1300.)) and n_obj.note_data["state"] not in ["completed","missed"] and eta>=-170. and eta<1400. and not bool(n_obj.note_data.get("hold_body_done",false)):
-			awaiting.append(n_obj)
+		if n_obj.r2_encounter_cues and (n_obj.visible or (eta>=0. and eta<=cue_reach)):
+			var body_eta := n_obj.r2_body_cue_ms()-now_ms
+			var tail_eta := n_obj.r2_tail_cue_ms()-now_ms
+			# Leave unresolved inputs in the layout through the real late window.
+			# A parry symbol can stay on screen between projectiles, even when the
+			# next one is farther out than the approach window.
+			if is_finite(body_eta) and (body_eta<=cue_reach or n_obj.visible):
+				awaiting.append({"note":n_obj,"eta":body_eta,"tail":false,"key":2*int(key)})
+			if is_finite(tail_eta) and tail_eta<=cue_reach:
+				awaiting.append({"note":n_obj,"eta":tail_eta,"tail":true,"key":2*int(key)+1})
 		if n_obj.note_data["state"] not in ["completed","missed"]:
 			var lead := eta
 			var direction := str(n_obj.note_data["dir"])
@@ -653,19 +667,33 @@ func _process(delta: float) -> void:
 		_passage.hero.finish_hero_pose(now_ms,player)
 		if GameManager.endless: _passage.reach_chase_passenger(now_ms)
 	player.prepare_cut(next_dir,next_cut)
-	if _independent_encounters and not awaiting.is_empty():
-		awaiting.sort_custom(func(a: NoteObject,b: NoteObject)->bool: return float(a.note_data["time_ms"])<float(b.note_data["time_ms"]))
+	var next_offsets: Dictionary = {}
+	if not awaiting.is_empty():
+		awaiting.sort_custom(func(a: Dictionary,b: Dictionary)->bool:
+			return int(a["key"])<int(b["key"]) if a["eta"]==b["eta"] else float(a["eta"])<float(b["eta"]))
 		var targets: Array[Vector3] = []
-		for n: NoteObject in awaiting:
-			var at := n.get_global_transform_with_canvas()*n.authored_cue_center()
-			targets.append(Vector3(at.x,at.y,clampf(n.cue_scale*n.scale.x*60.,43.,84.)))
-		var positions := R2_CUES.solve(targets,Rect2(Vector2(0.,118.),vp_size-Vector2(0.,220.)))
+		var prior := PackedVector2Array()
+		for cue: Dictionary in awaiting:
+			var n: NoteObject = cue["note"]
+			var tail: bool = cue["tail"]
+			var at := n.get_global_transform_with_canvas()*(n.r2_tail_center() if tail else n.authored_cue_center())
+			var cue_size := (n.trail_scales[-1] if n.spatial_world and not n.trail_scales.is_empty() else 1.) if tail else n.cue_scale
+			targets.append(Vector3(at.x,at.y,clampf(cue_size*n.scale.x*66.,46.,92.)))
+			prior.append(_r2_cue_offsets.get(cue["key"],Vector2.INF))
+		var field := Rect2(Vector2(0.,118.),vp_size-Vector2(0.,220.))
+		var positions := R2_CUES.solve(targets,field,prior)
 		for i in awaiting.size():
-			var n: NoteObject=awaiting[i]
+			var cue: Dictionary = awaiting[i]
+			var n: NoteObject = cue["note"]
 			var local := n.get_global_transform_with_canvas().affine_inverse()*positions[i]
-			n.r2_cue_displacement=local-n.authored_cue_center()
+			if cue["tail"]:
+				n.r2_tail_displacement=local-n.r2_tail_center()
+			else:
+				n.r2_cue_displacement=local-n.authored_cue_center()
+			next_offsets[cue["key"]]=positions[i]-R2_CUES.safe_anchor(targets[i],field)
 		cue_at=positions[0]
 		cue_radius=targets[0].z
+	_r2_cue_offsets=next_offsets
 	if _rhythm_lane:
 		cue_at = get_canvas_transform() * _rhythm_lane.target_position()
 		cue_radius = 40.

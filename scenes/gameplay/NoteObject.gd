@@ -35,6 +35,8 @@ var fighter: ChapterFighter
 var spatial_world := false
 var projected_cue := Vector2.INF
 var r2_cue_displacement := Vector2.ZERO
+var r2_tail_displacement := Vector2.ZERO
+var r2_encounter_cues := false
 var projected_trail := PackedVector2Array()
 var cue_scale := 1.0
 var cue_opacity := 1.0
@@ -99,6 +101,37 @@ func authored_cue_center() -> Vector2:
 		return Vector2(0,-212)
 	return Vector2(cue_clearance,-72.0-141.0*stone_turn-opponent_clearance)
 
+# Match the drawn symbol: one guard or slash marker represents its next unresolved beat.
+func r2_body_cue_ms() -> float:
+	if str(note_data["state"]) in ["completed", "missed"]: return INF
+	match str(note_data["type"]):
+		"hold":
+			if note_data["state"] != "pending": return INF
+		"parry", "slash":
+			var steps: Array = note_data["volley"] if note_data["type"] == "parry" else note_data["sub_hits"]
+			for step: Dictionary in steps:
+				if step["state"] == "pending": return float(step["time_ms"])
+			return INF
+	return float(note_data["time_ms"])
+
+
+func r2_tail_cue_ms() -> float:
+	if note_data["type"] != "hold" or note_data["state"] in ["completed", "missed"]: return INF
+	if note_data["end_note_state"] != "pending" or str(note_data["end_note_dir"]).is_empty(): return INF
+	var trail := projected_trail if spatial_world else trail_local_points
+	if trail.size() < 2: return INF
+	return float(note_data["time_ms"])+float(note_data["duration_ms"])
+
+
+func r2_tail_center() -> Vector2:
+	var trail := projected_trail if spatial_world else trail_local_points
+	return authored_cue_center()+trail[-1]
+
+
+func _r2_hold_tail_on_screen() -> bool:
+	return r2_tail_cue_ms()-Conductor.song_time_ms <= 900. * GameManager.get_approach_multiplier()
+
+
 func is_light_impact() -> bool:
 	if _grade=="good": return true
 	match note_data["type"]:
@@ -159,7 +192,7 @@ func _process(delta: float) -> void:
 				arrow_origins[i] = fan_source.fan_position()
 	if _cue_ring:
 		var kind := str(note_data["type"])
-		_cue_ring.visible = not custom_lane and not resolved and kind not in ["slash","parry"] and not bool(note_data["hold_body_done"])
+		_cue_ring.visible = not custom_lane and not resolved and kind not in ["slash","parry"] and not bool(note_data["hold_body_done"]) and (not r2_encounter_cues or is_finite(r2_body_cue_ms()))
 		if _cue_ring.visible:
 			_cue_ring.position = cue_center()
 			_cue_ring.scale = Vector2.ONE * (110.0 / _cue_ring.texture.get_width()) * cue_scale
@@ -205,7 +238,10 @@ func _draw() -> void:
 			"parry":
 				_paper(center,RADIUS)
 				Brush.arc_stroke(self,center,RADIUS-4,-1.68,3.45,20,Color(OCHRE,_ink))
-				_guide(center,_approach)
+				var guard_approach := _approach
+				if r2_encounter_cues:
+					guard_approach = clampf((r2_body_cue_ms()-Conductor.song_time_ms)/900.,0.,1.)
+				_guide(center,guard_approach)
 				for i in note_data["volley"].size():
 					var shot: Dictionary = note_data["volley"][i]
 					if fighter or spatial_world: continue
@@ -308,8 +344,11 @@ func _round_note(c: Vector2, dir: String, ratio: float, size: float = 1., opacit
 func _hold(c: Vector2) -> void:
 	if trail_local_points.size() > 1:
 		var path := PackedVector2Array()
-		for p: Vector2 in (projected_trail if spatial_world else trail_local_points):
-			path.append(p+c)
+		var trail := projected_trail if spatial_world else trail_local_points
+		var tail_offset := r2_tail_displacement if r2_encounter_cues and _r2_hold_tail_on_screen() else r2_cue_displacement
+		for i in trail.size():
+			var displacement := r2_cue_displacement.lerp(tail_offset,float(i)/maxi(1,trail.size()-1))
+			path.append(trail[i]+c-r2_cue_displacement+displacement)
 		var active: bool = note_data["state"] == "active"
 		var trail_ink := Color("#a6a18c") if spatial_world else Ink.BLACK
 		if spatial_world:
@@ -319,10 +358,10 @@ func _hold(c: Vector2) -> void:
 			Brush.stroke(self,path,10 if active else 7,Color(trail_ink,_ink*.32),2.0)
 			if active: Brush.stroke(self,path,6,Color(CINNABAR,_ink*.42),2.0)
 		var tail := str(note_data["end_note_dir"])
-		if not tail.is_empty() and note_data["end_note_state"] == "pending":
+		if not tail.is_empty() and note_data["end_note_state"] == "pending" and (not r2_encounter_cues or _r2_hold_tail_on_screen()):
 			var remaining := float(note_data["time_ms"])+float(note_data["duration_ms"])-Conductor.song_time_ms
 			_round_note(path[-1],tail,clampf(remaining/900.0,0,1),trail_scales[-1] if spatial_world else 1.,(trail_opacities[-1] if spatial_world else 1.)*_direction_opacity(remaining))
-	if not note_data["hold_body_done"]:
+	if not note_data["hold_body_done"] and (not r2_encounter_cues or is_finite(r2_body_cue_ms())):
 		_round_note(c,str(note_data["dir"]),_approach,cue_scale,cue_opacity*_direction_opacity(float(note_data["time_ms"])-Conductor.song_time_ms))
 
 func _slash(c: Vector2) -> void:
