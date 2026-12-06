@@ -18,6 +18,8 @@ var _ink_material := ShaderMaterial.new()
 
 
 func _ready() -> void:
+	# Keep one player alive from the title page through the loading screen into the menu.
+	SceneLoader.play_standby()
 	$Paper.color = Layout.PAPER_BACKGROUND
 	$Backdrop/InkRiver.self_modulate = Layout.IDLE_TINT
 	%Enter.pressed.connect(_enter_game)
