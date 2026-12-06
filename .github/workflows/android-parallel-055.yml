@@ -1,0 +1,101 @@
+name: Android parallel preview 0.5.5
+"on":
+  push:
+    branches: [build/android-parallel-055]
+concurrency:
+  group: fupai-parallel-055
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  apk:
+    if: github.repository == 'YBZSG/FuPai_47' && github.ref == 'refs/heads/build/android-parallel-055'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout pinned workflow revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          lfs: true
+          persist-credentials: false
+      - name: Install verified Godot editor and Android template
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          root=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          editor=Godot_v4.7.2-stable_linux.x86_64.zip
+          templates=Godot_v4.7.2-stable_export_templates.tpz
+          curl --fail --location --retry 3 -o "$editor" "$root/$editor"
+          curl --fail --location --retry 3 -o "$templates" "$root/$templates"
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 "$editor" \
+            f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011 "$templates" | sha256sum -c -
+          unzip -q "$editor" -d godot-bin
+          chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64
+          echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$dest" "$HOME/.config/godot"
+          unzip -q -j "$templates" templates/android_release.apk templates/version.txt -d "$dest"
+          test -f "$dest/android_release.apk"
+          sdk="$ANDROID_HOME"
+          jdk="$JAVA_HOME_17_X64"
+          test -d "$sdk/build-tools" && test -x "$jdk/bin/keytool"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$sdk" "$jdk" > "$HOME/.config/godot/editor_settings-4.7.tres"
+      - name: Import and smoke-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot=Godot_v4.7.2-stable_linux.x86_64
+          "$godot" --version | grep -F '4.7.2.stable'
+          "$godot" --headless --editor --import --path . --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          ! grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"
+          "$godot" --headless --path . --quit-after 150 2>&1 | tee "$RUNNER_TEMP/boot.log"
+          ! grep -Eq 'SCRIPT ERROR:|Failed to load|Invalid access' "$RUNNER_TEMP/boot.log"
+      - name: Export and verify a separately installable APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/fupai-parallel.p12"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=fupai_parallel
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
+          keytool -genkeypair -alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname 'CN=FuPai Android Parallel Preview' -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" -storetype PKCS12 \
+            -storepass:env GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD -noprompt
+          mkdir -p "$RUNNER_TEMP/fupai-release"
+          apk="$RUNNER_TEMP/fupai-release/FuPai-0.5.5-Android-Parallel.apk"
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --export-release Android "$apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          ! grep -Eq 'SCRIPT ERROR:|Export failed|Error exporting' "$RUNNER_TEMP/export.log"
+          test "$(stat -c %s "$apk")" -gt 100000000
+          unzip -tq "$apk"
+          sdk_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$sdk_tools/apksigner" verify --verbose --print-certs "$apk"
+          "$sdk_tools/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/badging.log"
+          grep -F "package: name='game.fupai.rhythm.parallel.v055' versionCode='14' versionName='0.5.5-parallel'" "$RUNNER_TEMP/badging.log"
+          ! grep -q 'application-debuggable' "$RUNNER_TEMP/badging.log"
+          grep -F 'arm64-v8a' "$RUNNER_TEMP/badging.log"
+          cd "$RUNNER_TEMP/fupai-release"
+          sha256sum FuPai-0.5.5-Android-Parallel.apk > SHA256SUMS.txt
+      - name: Publish the verified package in the private repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag=v0.5.5-android-parallel
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite it.'
+            exit 1
+          fi
+          dir="$RUNNER_TEMP/fupai-release"
+          cat > "$dir/notes.md" <<'RELEASE_NOTES'
+          《符拍》Android 并装预览版。无需卸载旧版，使用独立包名 game.fupai.rhythm.parallel.v055，不读取旧版存档。
+          包含六关 R1 谱面、路线及场景资源，以及从启动页进入主页时音乐不断播的修复。
+          APK 已做完整性、包名、版本号与签名校验。尚未做实体手机整关验收。不替换原正式版下载。
+          RELEASE_NOTES
+          gh release create "$tag" "$dir/FuPai-0.5.5-Android-Parallel.apk" "$dir/SHA256SUMS.txt" \
+            --repo "$repo" --target "$GITHUB_SHA" --title '符拍 v0.5.5 安卓并装版' --notes-file "$dir/notes.md" --prerelease
+          gh release view "$tag" --repo "$repo" --json url,assets

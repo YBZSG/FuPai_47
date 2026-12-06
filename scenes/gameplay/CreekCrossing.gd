@@ -18,7 +18,6 @@ var terrain: RouteTerrain
 var landings := PackedVector2Array()
 var stones := PackedVector3Array()
 var first_ms := 0.0
-var far_station_shift_z := 0.0
 var last_ms := 0.0
 var bank_end_ms := 0.
 var bank_wash := 0.
@@ -184,22 +183,9 @@ func configure(route: RouteTerrain, notes: Array, timeline: PerformanceTimeline 
 	var sword_mesh := joints["Dao"] as MeshInstance3D
 	blade_in_hand = joints["WristR"].global_transform.affine_inverse()*sword_mesh.global_transform
 	cutting_edge = figure.cutting_edge
-	# Use the same walked distance as the 2D route. Keep each stone rigid.
-	var first_rock := world.find_child("Stone00",true,false) as Node3D
-	var final_rock := world.find_child("Stone%02d"%(landings.size()-1),true,false) as Node3D
-	var z0 := first_rock.global_position.z
-	var target_end := z0-(landings[-1].x-landings[0].x)*.01
-	far_station_shift_z = target_end-final_rock.global_position.z
 	for i in landings.size():
 		var rock := world.find_child("Stone%02d"%i,true,false) as Node3D
-		var planted := rock.global_position
-		planted.z = z0-(landings[i].x-landings[0].x)*.01
-		rock.global_position = planted
-		stones.append(planted)
-	for key: String in ["FarSpur","PavilionIsle","FordPavilion"]:
-		var prop := world.find_child(key,true,false) as Node3D
-		if prop:
-			prop.global_position += Vector3(0.,0.,far_station_shift_z)
+		stones.append(rock.global_position)
 	ink.shader = preload("res://scenes/gameplay/CreekInk.gdshader")
 	ink.set_shader_parameter("side_paint",BANK_ART)
 	ink.set_shader_parameter("pigment",preload("res://assets/art/valley_rock_wash.png"))
@@ -385,7 +371,7 @@ func to_world(p: Vector2) -> Vector3:
 	var u := slot-i
 	var at := stones[i].lerp(stones[j],u)
 	at.x = lerpf(stones[i].x,stones[j].x,smoothstep(0,1,u))
-	at.z = stones[0].z-(p.x-landings[0].x)*.01
+	at.z = -(p.x-landings[0].x)*.01
 	at.y += (lerpf(landings[i].y,landings[j].y,u)-p.y)*.016
 	return at
 
@@ -519,8 +505,8 @@ func set_view(ms: float, p: Vector2, rect: Rect2, actor: Player, sage: ValleyDue
 		camera.fov-=.95*impulse
 	if painted_bank.visible:
 		# Register the ridge and estimate magnification from its height above the water.
-		var roof := camera.unproject_position(ROOF_PIN+Vector3(0.,0.,far_station_shift_z))/Vector2(view.size)*area.size
-		var shore := camera.unproject_position(ROOF_WATER_PIN+Vector3(0.,0.,far_station_shift_z))/Vector2(view.size)*area.size
+		var roof := camera.unproject_position(ROOF_PIN)/Vector2(view.size)*area.size
+		var shore := camera.unproject_position(ROOF_WATER_PIN)/Vector2(view.size)*area.size
 		var plate_size := Vector2(BANK_ART.get_size())
 		var near_edges := roof/(plate_size*PAINTED_PIN)
 		var far_edges := (area.size-roof)/(plate_size*(Vector2.ONE-PAINTED_PIN))
@@ -654,8 +640,8 @@ func _pose(ms: float, actor: Player, opponent: Vector3, exchange: float, attack_
 	var side := -1.0 if left_supports else 1.0
 	var previous := maxi(0,i-1)
 	var next := mini(i+1,stones.size()-1)
-	var prior_yaw := -atan2(stones[i].x-stones[previous].x,maxf(.01,absf(stones[i].z-stones[previous].z)))
-	var next_yaw := -atan2(stones[next].x-stones[i].x,maxf(.01,absf(stones[next].z-stones[i].z)))
+	var prior_yaw := -atan2(stones[i].x-stones[previous].x,3.90)
+	var next_yaw := -atan2(stones[next].x-stones[i].x,3.90)
 	heading = lerp_angle(prior_yaw,next_yaw,smootherstep(.01,.37,u))*hop_weight
 	var path_heading := heading
 	var facing := opponent-foot

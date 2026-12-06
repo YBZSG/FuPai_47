@@ -79,9 +79,6 @@ func cue_center() -> Vector2:
 		return Vector2(125.+64.*smoothstep(-256.,-170.,y),y)
 	if valley and note_data["enemy_type"]=="straw":
 		return Vector2(68,maxf(-212.,cue_top_limit))
-	if valley and note_data["enemy_type"] == "archer_body" and archer and archer.bones.size()>ValleyPuppet.HEAD:
-		var head := archer.bones[ValleyPuppet.HEAD]*archer.anchor[ValleyPuppet.HEAD]
-		return planted_at-position+(head-Vector2(181,337))*.47+Vector2(0,-56)
 	if valley and note_data["enemy_type"] in ["hermit","archer_body"]:
 		return Vector2(0,-212)
 	return Vector2(cue_clearance,-72.0-141.0*stone_turn-opponent_clearance)

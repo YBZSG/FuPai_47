@@ -586,7 +586,6 @@ func _process(delta: float) -> void:
 		if _valley and n_obj.note_data["enemy_type"] in ["bamboo","straw"]:
 			n_obj.cue_top_limit = camera.get_screen_center_position().y-vp_size.y*.37-n_obj.position.y
 		if _valley and n_obj.note_data["enemy_type"] == "stone":
-			n_obj.projected_cue = Vector2.INF
 			n_obj.stone_turn = creek.coverage
 			n_obj.position = creek.project(n_obj.route_point)
 			n_obj.scale = Vector2.ONE*clampf(creek.depth_scale(n_obj.route_point.x),.76,1.2)
@@ -600,13 +599,6 @@ func _process(delta: float) -> void:
 				var head_y := minf(creek.camera.unproject_position(crown).y,creek.camera.unproject_position(hat).y)
 				var cap := creek.area.position.y+maxf(creek.area.size.y*.165,head_y/creek.view.size.y*creek.area.size.y-73.)
 				n_obj.opponent_clearance = maxf(0.,n_obj.cue_center().y+(n_obj.position.y-cap)/n_obj.scale.y)*creek.coverage
-				# Near the actual exchange, locate the cue above the visible fan master's head.
-				var beat := float(n_obj.note_data["time_ms"])
-				if creek.coverage > .72 and absf(now_ms-beat) < 600. and not creek.camera.is_position_behind(crown):
-					var head_xy := creek.camera.unproject_position(crown)/Vector2(creek.view.size)*creek.area.size+creek.area.position
-					var pad := creek.area.grow(-48.)
-					if pad.has_point(head_xy):
-						n_obj.projected_cue = n_obj.to_local(Vector2(head_xy.x,cap))
 		if n_obj.visible and str(n_obj.note_data["type"]) in ["parry","slash","frenzy"]:
 			var until := float(n_obj.note_data["time_ms"]) + maxf(float(n_obj.note_data["duration_ms"]), 1400)
 			if now_ms >= float(n_obj.note_data["time_ms"]) and now_ms <= until:

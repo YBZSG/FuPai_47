@@ -12,7 +12,7 @@ const DEPTH_PHRASES := [[],
 	[Vector2(15500,35000),Vector2(65500,82500),Vector2(109500,124000)],
 	[Vector2(30500,39500),Vector2(47500,57000),Vector2(77500,98500)],
 	[Vector2(29500,41750),Vector2(61500,88250),Vector2(110000,124000)],
-	[Vector2(47500,56500),Vector2(61000,71500),Vector2(79000,98500),Vector2(109500,124000)],
+	[Vector2(47500,56500),Vector2(61000,71500),Vector2(109500,124000)],
 	[Vector2(30500,41750),Vector2(76500,89250),Vector2(110000,124000)]]
 const TURN_MS := 2500.
 const FERRY_TAKEOFF_MS := 118600.
@@ -26,11 +26,7 @@ const SURFACE_RELIEF := {
 	"Stone": [preload("res://assets/art/campaign/normals/dressed_stone.png"), .10],
 }
 const HARBOUR := preload("res://assets/world/campaign/harbour.glb")
-const HARBOUR_DAY_R1 := "res://assets/world/campaign/r1/harbour_day_r1/harbour_day_r1.tscn"
-const HARBOUR_DAY_PATH_R1 := "res://assets/world/campaign/harbour_day_path_r1.json"
-const BEACONS_HARBOUR := "res://assets/world/campaign/r1/beacons_harbour/beacons_harbour.tscn"
-const BEACONS_ROUTE := "res://assets/world/campaign/beacons_harbour_path.json"
-const SETS := [null,preload("res://assets/world/campaign/r1/bridge_village/bridge_village.tscn"),preload("res://assets/world/campaign/r1/stockade_fort/stockade_fort.tscn"),preload("res://assets/world/campaign/r1/night_feature/night_feature.tscn"),HARBOUR,HARBOUR]
+const SETS := [null,preload("res://assets/world/campaign/bridge_village.glb"),preload("res://assets/world/campaign/stockade_fort.glb"),preload("res://assets/world/campaign/night_feature.glb"),HARBOUR,HARBOUR]
 var chapter: int
 var entrance: float
 var exit_ms: float
@@ -81,19 +77,6 @@ var depth_shots: Array[Vector4] = []
 var bind_glint := MeshInstance3D.new()
 
 func _frame_route() -> void:
-	if chapter==1:
-		# For both bridges, full depth starts as the shoe meets the first sill.
-		var crossings: Array[Vector3] = [
-			Vector3(stage.terrain.song_at_cue(16000.), stage.terrain.song_at_cue(32000.), 420.),
-			Vector3(stage.terrain.song_at_cue(64000.), stage.terrain.song_at_cue(80000.), 680.)]
-		for crossing in crossings:
-			depth_shots.append(Vector4(crossing.x-1.,crossing.x,crossing.y,crossing.y+crossing.z))
-		var coda := stage.terrain.song_at_cue(112000.)
-		var final_ms := stage.terrain.song_at_cue(120000.)
-		depth_shots.append(Vector4(coda,coda+620.,final_ms,final_ms+1.))
-		entrance=depth_shots[0].x
-		exit_ms=depth_shots[0].w
-		return
 	for phrase: Vector2 in DEPTH_PHRASES[chapter]:
 		depth_shots.append(Vector4(stage.terrain.song_at_cue(phrase.x),stage.terrain.song_at_cue(phrase.x+TURN_MS),stage.terrain.song_at_cue(phrase.y-TURN_MS),stage.terrain.song_at_cue(phrase.y)))
 	var spans := stage.terrain.spans
@@ -143,9 +126,6 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 		_frame_route()
 	var charts := [null,preload("res://assets/world/campaign/bridge_path.json"),preload("res://assets/world/campaign/stockade_path.json"),preload("res://assets/world/campaign/night_path.json")]
 	var route: Dictionary=(charts[chapter] as JSON).data if chapter<4 else (preload("res://assets/world/campaign/harbour_path.json") as JSON).data
-	if stage.endless_range==Vector2.ZERO:
-		if chapter==4: route=(load(HARBOUR_DAY_PATH_R1) as JSON).data
-		if chapter==5: route=(load(BEACONS_ROUTE) as JSON).data
 	route_samples=route["samples"]
 	route_step=float(route["step"])
 	DEPTH_RENDER.configure_view(world, Viewport.MSAA_4X if chapter in [1,2,3] else Viewport.MSAA_2X)
@@ -323,17 +303,11 @@ func configure(owner_stage: GameStage, loading: bool) -> void:
 		water_ink.set_shader_parameter("reflection",reflection.get_texture())
 	water_ink.set_shader_parameter("wash",preload("res://assets/art/creek_water_pigment.png"))
 	water_ink.set_shader_parameter("moonlit",chapter==5)
-	var set_scene := SETS[chapter] as PackedScene
-	if stage.endless_range==Vector2.ZERO:
-		if chapter==4: set_scene=load(HARBOUR_DAY_R1) as PackedScene
-		if chapter==5: set_scene=load(BEACONS_HARBOUR) as PackedScene
-	var scenery := set_scene.instantiate() as Node3D
+	var scenery := (SETS[chapter] as PackedScene).instantiate() as Node3D
 	var riverbanks: Node3D
 	if chapter==1:
 		riverbanks=(preload("res://assets/world/campaign/bridge_banks.glb") as PackedScene).instantiate()
 		scenery.add_child(riverbanks)
-		var sills := (preload("res://assets/world/campaign/bridge_thresholds.glb") as PackedScene).instantiate()
-		scenery.add_child(sills)
 	world.add_child(scenery)
 	silk_ink.shader=preload("res://scenes/gameplay/PassageSilk.gdshader")
 	silk_ink.set_shader_parameter("night",night)
@@ -814,11 +788,6 @@ func set_time(ms: float, rect: Rect2, foot: Vector2) -> void:
 		if board:
 			var show_drop := smoothstep(118325.,FERRY_TAKEOFF_MS,cue_ms)*(1.-smoothstep(119040.,119670.,cue_ms))
 			focus=focus.lerp(upper_step.global_position.lerp(lower_step.global_position,.48),show_drop)
-		elif chapter==5 and ending and porters.size()>1 and stage.endless_range==Vector2.ZERO:
-			# Last strike remains in the same camera; only then show the child.
-			var handover := CreekCrossing.smootherstep(118120.,119420.,cue_ms)
-			focus=focus.lerp(hero.position.lerp(porters[1].position,.46),handover)
-			framing.x*=1.-.62*handover
 		lens.global_transform=Transform3D(view,focus+view*(framing/zoom+Vector3.BACK*depth))
 		lens.fov=rad_to_deg(2.*atan(rect.size.y*.5*METRE/(zoom*depth)))
 	if orbit_mix<1.:
@@ -1210,7 +1179,7 @@ func reach_chase_passenger(ms: float) -> void:
 func knife_track(ms: float,note: NoteObject,reaction_ms: float) -> Transform3D:
 	var data := note.note_data
 	var contact := float(data["time_ms"])
-	var at := note.route_point+Vector2(float(data["actor_lead_units"]),0)
+	var at := note.route_point+Vector2(112,0)
 	if data["type"] in ["hold","slash","frenzy"]:
 		var ending := float(data["sub_hits"][-1]["time_ms"]) if data["type"]=="slash" else contact+float(data["duration_ms"])
 		if data["type"]=="frenzy": ending=float(data["frenzy_end_ms"])
@@ -1228,20 +1197,8 @@ func knife_track(ms: float,note: NoteObject,reaction_ms: float) -> Transform3D:
 		at.x+=165.*(1.-pow(1.-skid,3.))
 	return Transform3D(Basis(Vector3.UP,route_angle(at.x)+PI*.5),point(at))
 
-func _stockade_near_support(origin: Vector3, along: Vector3) -> Vector3:
-	var space := world.find_world_3d().direct_space_state
-	for step: float in [0., .18, .33, .49, .66, -.16, -.32]:
-		var p := origin + along * step
-		var query := PhysicsRayQueryParameters3D.create(p + Vector3.UP*.42,p - Vector3.UP*.52,GROUND)
-		var support := space.intersect_ray(query)
-		if not support.is_empty() and support["normal"].y>.57:
-			return support["position"]
-	return origin
-
 func update_note(note: NoteObject,ms: float) -> void:
 	note.spatial_world=turning
-	if stage.endless_range==Vector2.ZERO:
-		note.projected_cue=Vector2.INF
 	note.cue_scale=1.
 	note.cue_opacity=1.
 	# A missed fighter passes behind the runner. Its fading ink cannot paint
@@ -1295,7 +1252,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 		actor.set_page_opacity(cast_mix)
 		actor.retreat_feet.clear()
 		actor.retreat_weight=0.
-		var at := anchor.route_point+Vector2(float(anchor.note_data["actor_lead_units"]),0)
+		var at := anchor.route_point+Vector2(112,0)
 		if data["type"] in ["hold","slash","frenzy"] and ms>contact:
 			at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(minf(ms,ending)))+Vector2(120,0)
 		elif data["type"]=="parry" and anchor==note:
@@ -1305,18 +1262,12 @@ func update_note(note: NoteObject,ms: float) -> void:
 		if chapter in [1,2] and data["type"]=="parry":
 			var landing_span := stage.terrain._span_at(float(anchor.note_data["time_ms"]))
 			if float(landing_span["lift"])>0.:
-				var step_forward := 0. if chapter==2 else 80.
-				at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(float(landing_span["b"])))+Vector2(step_forward,0)
+				at=stage.terrain.curve.sample_baked(stage.terrain.sample_distance(float(landing_span["b"])))+Vector2(80,0)
 		if berth and data["type"] == "parry":
 			at.x = berth.lane_x + 420. + 55.*sin(float(id))
 		actor.position=point(at)
 		actor.rotation.y=route_angle(at.x)+PI*.5
 		if berth: _follow_chase_route(actor, data, ms, contact, ending, lead)
-		if chapter in [4,5] and not berth and cast_visible and data["type"]=="note":
-			# Run only once we actually see the landed actor. Never alter hero position or flight.
-			var ray := PhysicsRayQueryParameters3D.create(actor.position+Vector3.UP*.45,actor.position-Vector3.UP*.45,GROUND)
-			var pad := world.find_world_3d().direct_space_state.intersect_ray(ray)
-			if not pad.is_empty(): actor.position.y=pad["position"].y
 		var air := 0.
 		var compression := 0.
 		var ascent := 0.
@@ -1345,7 +1296,7 @@ func update_note(note: NoteObject,ms: float) -> void:
 				if data["type"] in ["hold","slash","frenzy"]:
 					actor.retreat_steps(ms,contact-200.,Conductor.get_ms_per_beat(),func(t: float) -> Transform3D: return knife_track(t,note,ms))
 			if float(span["lift"])>0.:
-				var arrival := point(anchor.route_point+Vector2(float(anchor.note_data["actor_lead_units"]),0))
+				var arrival := point(anchor.route_point+Vector2(112,0))
 				var surface := -stage.terrain.ground_at(contact)*METRE
 				var lifted := arrival.y-surface>.08
 				var takeoff := contact-650.
@@ -1394,8 +1345,6 @@ func update_note(note: NoteObject,ms: float) -> void:
 			var lane := sin(float(cast_id)*2.27)
 			actor.position+=actor.basis.x*(.43*lane)
 			actor.rotate_object_local(Vector3.UP,.24*lane)
-		if chapter==2 and air<.001 and data["state"] not in ["completed","missed"]:
-			actor.position=_stockade_near_support(actor.position,forward_at(at.x))
 		actor.enemy_pose(ms,physical_note,air,compression,ascent)
 		if berth and ms < contact - 300.:
 			actor.chase_run(ms, 1. - smoothstep(contact - 730., contact - 300., ms))
@@ -1466,37 +1415,16 @@ func update_note(note: NoteObject,ms: float) -> void:
 	# above for actors who are already preparing a strike.
 	if not turning or ms<contact-maxf(1750.,900.*GameManager.get_approach_multiplier()) or ms>ending+1000.:
 		note.spatial_world=false
-		if not turning and stage.endless_range==Vector2.ZERO and note.fighter.painted and not note.fighter.horse and data["type"]!="parry":
-			var paper_crown := note.fighter.paper_root+Vector2(0.,-166.*note.fighter.paper_scale)
-			note.projected_cue=Vector2(paper_crown.x,maxf(paper_crown.y,note.cue_top_limit))
 		return
 	var original := note.position
 	note.position=area.position+project_actor(original)
 	if note.fighter.painted: note.fighter.paper_root+=original-note.position
 	note.projected_cue=Vector2.INF
 	var badge := note.cue_center()
-	var stamp := point(original+badge)
-	var stamp_screen := area.position+project_actor(original+badge)
-	if stage.endless_range==Vector2.ZERO and not berth and cast_visible and data["type"]!="parry":
-		var head: Node3D
-		if note.fighter.horse and mounted and mounted.visible and not mounted.paper.visible:
-			head=mounted.rider.rig.get("Head") as Node3D
-		elif not note.fighter.horse:
-			var foe := opponents.get(cast_id) as CampaignActor
-			if is_instance_valid(foe) and foe.visible and foe.note_id==cast_id:
-				head=foe.rig.get("Head") as Node3D
-		if is_instance_valid(head):
-			var crown := head.global_position+Vector3.UP*.34
-			if not lens.is_position_behind(crown):
-				var projected := project_point(crown)
-				if area.grow(-18.).has_point(projected):
-					var reveal := smoothstep(.54,.91,cast_mix)
-					stamp=stamp.lerp(crown,reveal)
-					stamp_screen=stamp_screen.lerp(projected,reveal)
-	note.projected_cue=stamp_screen-note.position
-	note.cue_scale=cue_size(stamp)
+	note.projected_cue=area.position+project_actor(original+badge)-note.position
+	note.cue_scale=cue_size(point(original+badge))
 	note.cue_opacity=cue_fade(note.cue_scale)
-	var cue_depth := -lens.to_local(stamp).z
+	var cue_depth := -lens.to_local(point(original+badge)).z
 	if cue_depth>lens.near: note.z_index=clampi(roundi(32./cue_depth),0,8)
 	if data["type"]=="hold":
 		note.projected_trail.clear()
