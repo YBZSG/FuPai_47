@@ -4,7 +4,7 @@
 
 ![Dora SSR 1.10.2](https://img.shields.io/badge/Dora%20SSR-1.10.2-526D82?style=for-the-badge)
 ![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478CBF?style=for-the-badge)
-[![代码许可 MIT](https://img.shields.io/badge/License-MIT-527A35?style=for-the-badge)](LICENSE)
+[![原创代码 AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-527A35?style=for-the-badge)](LICENSE)
 [![原创资产 CC BY 4.0](https://img.shields.io/badge/Assets-CC%20BY%204.0-647B36?style=for-the-badge)](LICENSES/CC-BY-4.0.txt)
 
 ## 游戏介绍
@@ -42,9 +42,15 @@
 
 | 范围 | 适用许可证 | 署名 |
 | --- | --- | --- |
-| 项目原创代码 | [MIT](LICENSE) | FuPai contributors（《符拍》项目贡献者），保留版权和许可声明 |
-| 团队有权授权的原创非代码资产，包括美术、关卡数据、剧情文本及七首团队自制配乐 | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) | 《符拍》项目贡献者，注明作品来源、许可证及所做修改 |
+| 团队有权授权的项目原创代码，包括游戏脚本、原创着色器代码及启动入口 | [GNU AGPL-3.0](LICENSE)（SPDX 标识为 `AGPL-3.0-only`） | Copyright (c) 2026 FuPai contributors（《符拍》项目贡献者） |
+| 团队有权授权的原创非代码资产，包括美术、关卡数据、剧情文本及七首团队自制配乐 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（[许可全文](LICENSES/CC-BY-4.0.txt)） | 署名《符拍》项目贡献者，注明作品来源和许可链接。如有修改，请标明修改情况 |
 | 第三方组件、素材和服务生成的合成音频 | 文件原有许可或相应服务条款 | 按下表所列来源保留声明 |
+
+### 参赛版本的补充授权
+
+自 2026 年 12 月 22 日起，《符拍》项目贡献者将本仓库中的原创代码按 [GNU Affero General Public License 第 3 版](LICENSE)（AGPL-3.0-only）授权。本授权明确涵盖 2026 开源游戏开发大赛锁定的评审提交 [`3f34f93eb9c0ef6f7492daa5552ce1ca1983101c`](https://atomgit.com/YBZSG/FuPai_47/commit/3f34f93eb9c0ef6f7492daa5552ce1ca1983101c) 中由团队享有授权权利的原创代码。此次补充授权仅更新许可及说明，保留原评审提交和游戏内容。
+
+此前按 MIT 许可取得代码的使用者仍享有原许可授予的权利。[原 MIT 许可与版权声明](LICENSES/FuPai-MIT-2026.txt)留作历史记录。原创非代码资产和第三方内容分别按上表及下列声明处理。
 
 ## 第三方素材与组件
 
@@ -53,6 +59,7 @@
 
 | 素材或组件 | 来源与作者 | 许可证或授权依据 | 用途 |
 | --- | --- | --- | --- |
+| shader-skills 着色器片段 | [gokayfem](https://github.com/gokayfem/shader-skills) | [MIT 许可与版权声明](scenes/gameplay/InkFields.gdshaderinc#L1-L22) | `InkFields.gdshaderinc` 中引用的水面波动、反射与吸收等着色器代码片段，保留原许可 |
 | Godot Engine | [Godot Engine 及贡献者](https://github.com/godotengine/godot) | [MIT](LICENSES/Godot-LICENSE.txt) · [随附第三方声明](LICENSES/Godot-COPYRIGHT.txt) | 游戏逻辑、资源加载与独立版运行 |
 | Dora SSR | [Dora SSR 及贡献者](https://github.com/IppClub/Dora-SSR) | [MIT](https://github.com/IppClub/Dora-SSR/blob/v1.10.2/LICENSE) | 通过 GodotNode 加载工程 |
 | 马善政楷书 | [The MaShanZheng Project Authors](https://github.com/googlefonts/mashanzheng) | [SIL OFL 1.1](LICENSES/MaShanZheng-OFL-1.1.txt) | 标题与书法文字 |
